@@ -53,7 +53,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  const active=()=>!closed&&current()&&host.isConnected
  const sheet=host.closest('dialog')
  sheet?.classList.add('day-expanded')
- const dispose=()=>{closed=true;clearTimeout(timer);sheet?.classList.remove('day-expanded');void session?.flush()}
+ const dispose=()=>{closed=true;stopTimer();document.removeEventListener('visibilitychange',resume);sheet?.classList.remove('day-expanded');void session?.flush()}
  const focus=()=>host.querySelector<HTMLElement>('[role=status]')?.focus({preventScroll:true})
  const btn=(action:string,label:string,primary=false)=>`<button type="button" class="${primary?'':'secondary'}" data-day="${html(action)}">${html(label)}</button>`
  let reviewing:HTMLFormElement|undefined
@@ -75,7 +75,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   }
  }
  const ask=(label:string,detail:string,change:DayAction,form?:HTMLFormElement)=>{
-  clearTimeout(timer)
+  stopTimer()
   dismiss()
   const box=host.querySelector<HTMLElement>('[data-confirm]')!
   if(form){
@@ -96,17 +96,31 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})
   }else{confirm.focus();box.scrollIntoView({block:'center'})}
  }
- function schedule(){
+ // Retain the original due time while backgrounded. One overdue read uses
+ // the existing budget, even if the OS suspended several timer intervals.
+ let due=0
+ function stopTimer(){clearTimeout(timer);due=0}
+ const editing=()=>Boolean(host.querySelector('details[open], [data-confirm] button'))
+ function refreshIfDue(){
+  if(!active()||!due||busy||document.hidden)return
+  if(editing()){schedule();return}
+  budget--;void sync({kind:'read'},true)
+ }
+ function resume(){
   clearTimeout(timer)
-  if(budget>0&&active())timer=window.setTimeout(()=>{
-   if(!active())return
-   if(document.hidden||host.querySelector('details[open], [data-confirm] button')){schedule();return}
-   budget--;void sync({kind:'read'},true)
-  },60000)
+  if(!active()||document.hidden||!due||busy)return
+  if(Date.now()>=due)refreshIfDue()
+  else timer=window.setTimeout(refreshIfDue,due-Date.now())
+ }
+ function schedule(){
+  stopTimer()
+  if(budget<=0||!active())return
+  due=Date.now()+60000
+  if(!document.hidden)timer=window.setTimeout(refreshIfDue,60000)
  }
  async function sync(change:DayAction,quiet=false){
   if(!active()||busy)return
-  busy=true;clearTimeout(timer)
+  busy=true;stopTimer()
   const state=host.querySelector<HTMLElement>('[role=status]')
   if(!quiet&&state)state.textContent=change.kind==='read'?'Loading Match Day…':'Saving…'
   if(!quiet)host.querySelectorAll<HTMLButtonElement|HTMLInputElement>('button,input').forEach(b=>b.disabled=true)
@@ -116,6 +130,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   try{
    const [result]=await Promise.all([requestMatchDay(client,owner,room,snap,change,active),session?.load()])
    if(!active())return
+   if(quiet&&editing()){schedule();return}
    if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
    if(result.posted){
@@ -129,7 +144,6 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    if(result.conflict){
     day=undefined;notice=change.kind==='report'?'This court changed, another score was submitted or the match date hasn’t arrived. Refresh before trying again.':'Details changed or this action is no longer available. Reload the lineup before continuing.'
    }else{
-    if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
     const gaps=result.day.captain&&!result.day.draft&&result.day.requests.some(r=>!r.pending&&!r.offered)
     if(gaps&&!unchanged){
@@ -144,7 +158,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      const [saved,records]=await Promise.all([!quiet||!backups?loadPlan():{stamp:sharedStamp,picks:backups},
       !details&&dayBench(result.day,lineup.courts).length?loadCover():details])
      if(!active())return
-     if(quiet&&host.querySelector('details[open], [data-confirm] button')){schedule();return}
+     if(quiet&&editing()){schedule();return}
      backups=saved?.picks;sharedStamp=saved?.stamp??null;details=records
     }else if(!gaps){backups=undefined;sharedStamp=null}
     day=result.day
@@ -161,6 +175,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
     schedule()
    }
   }catch{
+   if(quiet&&editing()){schedule();return}
    if(!active())return
    day=undefined
    notice='Couldn’t confirm the latest match. Refresh to try again.'
@@ -375,6 +390,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    else void sync(action)
   }
  }
+ document.addEventListener('visibilitychange',resume)
  render();void sync({kind:'read'})
  return {dispose,busy:()=>busy}
 }

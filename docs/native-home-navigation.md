@@ -28,3 +28,11 @@ Opening a league or tournament retains the underlying search and returns focus t
 More and Coach group secondary destinations into compact lists with separators. Compete keeps Leagues and Tournaments prominent with distinct blue/green surfaces. Existing approved icons and court artwork are reused. No new artwork, credentials, permissions, statistics, billing or server changes.
 
 The dedicated `tests/playwright.native-navigation.config.ts` runs the actual-entry-point navigation fixture in Chromium and WebKit. It covers 320/390px phones with enlarged text, no-request filtering, accents/spacing, keyboard focus, no results, sheet return, session refresh, account invalidation and horizontal bounds. It requires no development server or production account.
+
+### Check the WebKit split
+
+Run `node scripts/verify-navigation-shards.mjs` from the repository root after upgrading Playwright or changing test groups. It uses local test discovery to check that each WebKit case runs in exactly one of eight jobs and that the seven general jobs receive the expected shares. Coach and practice cases keep their dedicated job. Chromium runs the complete suite.
+
+The locked Playwright runner reads `PWTEST_SHARD_WEIGHTS` as relative case counts. A shared `beforeAll` or `afterAll` hook can group cases before the runner applies the weights. Cache the static navigation assets per worker and keep accounts, routes and storage isolated per test.
+
+The weights in `.github/workflows/ci.yml` use successful WebKit timings from builds 486 and 487. To recalibrate, concatenate the seven general lists in shard order and choose boundaries near each seventh of cumulative test time. Check the resulting split against both a recent run and an earlier one. Allow for browser setup and cleanup separately. The 35-minute limit applies to each general job. Individual test deadlines and retries are unchanged.

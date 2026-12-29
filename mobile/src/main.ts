@@ -36,7 +36,7 @@ import {mountCompeteTeams,type CompeteTeamDestination} from './compete-teams'
 import {storePurchases} from './store-memberships'
 import {showEmailAuth} from './email-auth'
 import {openAccountSettings} from './account-settings'
-import {openingPreferences,resolveOpeningScreen} from './opening-screen'
+import {openingPreferences,resolveOpeningScreen,type OpeningTab} from './opening-screen'
 import {createNativeSignOut} from './native-sign-out'
 import {mountBiometricSignIn} from './biometric-sign-in'
 import {showGuestExplore} from './guest-explore'
@@ -1286,24 +1286,17 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
        today,dailySchedule:dailyFocus?.schedule,
-       team:firstPartyBuild?async(button,team,live)=>{
+       team:firstPartyBuild?(button,team,live)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         if(button.disabled)return
         const room={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
-        const stillHere=()=>active()&&button.isConnected&&!document.querySelector('dialog[open]')&&!connection?.isSaving()
-        if(!live){
-          button.disabled=true
-          button.setAttribute('aria-busy','true')
-          try{
-            const verified=(await loadTeamRoom(client,current.user.id,stillHere,team.scope)).room
-            room.canScheduleMatch=verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
-          }catch{/* Keep the player view when captain access cannot be confirmed. */}
-          finally{button.disabled=false;button.removeAttribute('aria-busy')}
-          if(!stillHere())return
+        const verifyCaptain=async(stillHere:()=>boolean)=>{
+          const verified=(await loadTeamRoom(client,current.user.id,stillHere,team.scope)).room
+          return verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
         }
         const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}
         labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done,teamScoreDrafts):
-         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,room.canScheduleMatch?{}:{focusSection:'availability'})
+         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{verifyCaptain})
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event,startNow)=>{
@@ -1631,6 +1624,10 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
  const check=async(choice?:AgeChoice)=>{
   if(!current())return
   app.innerHTML='<p class="app-opening-status" role="status">Checking privacy settings…</p>'
+  // Only the device's tab choice can overlap the privacy check. No member
+  // content is requested until the adult session and its workspaces are ready.
+  const opening=appLinks.peek()||choice==='teen'?undefined:
+   resolveOpeningScreen(owner,()=>visit===privacyVisit).catch(()=>null)
   try{
    let data=await readFamily(privacyOwner??next,choice?{action:'declare',band:choice}:{action:'screen'})
    if(!current())return
@@ -1645,7 +1642,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
    if(data.band==='adult'){
     const approved=privacyOwner??next
     privacyOwner=null
-    applySession('SIGNED_IN',approved)
+    applySession('SIGNED_IN',approved,opening)
    }else if(data.band==='unknown'){
     ageScreen(app,band=>void check(band),()=>home('unknown'),true)
    }else home(data.band)
@@ -1712,7 +1709,7 @@ function openPreferredSpace(owner:string){
  const trigger=brand?.parentElement??app
  if(prefs.start&&!nativePush.hasPendingGuardian(owner)&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
 }
-function applySession(_event:string,next:Session|null){
+function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTab|null>){
  void recapReminders?.setOwner(next?.user.id??null)
   const ownerChanged=next?.user.id!==session?.user.id
  if(ownerChanged||!next)recapIncoming.hidden=true
@@ -1730,6 +1727,13 @@ function applySession(_event:string,next:Session|null){
   // Keep the public visit and its sign-in handoff through late signed-out events.
   if(!next&&!session&&(guest||emailAuth||guestExploreResume)){setTimeout(()=>setNativeSession(null),0);return}
   if(next){guest?.dispose();guest=null}
+  // A token rotation rechecks family access in the auth listener. Preserve
+  // the already mounted Lab, its scroll position and its in-flight reads.
+  if(firstPartyBuild&&next&&!ownerChanged&&_event==='TOKEN_REFRESHED'&&authReady&&app.dataset.state==='ready'){
+    session=next
+    setTimeout(()=>{if(session===next)setNativeSession(next)},0)
+    return
+  }
   if (next?.user.id === session?.user.id && (hasOpenLabEdit() || agenda?.isOpen() || courtInvite?.isOpen() || labTeamMatch?.isOpen() || updates?.isOpen() || sharedMatch?.isOpen() || teamInvite?.isOpen() || accountSettings?.isOpen() || details?.isOpen() || connection || explore || following || comparison || teamRoom || goals?.isOpen() || training?.isOpen() || competitions?.isOpen() || tournaments?.isOpen() || coachWorkspace?.isOpen() || hub || leagueOffice?.isOpen() || dataImports?.isOpen())) { session = next; setTimeout(()=>setNativeSession(next),0); return }
   session = next
   if(ownerChanged){openingOwner=null;clearAccountEntryViews()}
@@ -1744,7 +1748,7 @@ function applySession(_event:string,next:Session|null){
         if(resume&&!appLinks.peek()){openingOwner=session.user.id;openExplore(resume)}
         else if(openingOwner!==session.user.id){
           const owner=session.user.id,current=()=>owner===session?.user.id&&authRevision===revision
-          const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await resolveOpeningScreen(owner,current).catch(()=>null)
+          const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await (opening??resolveOpeningScreen(owner,current).catch(()=>null))
           if(!current()||!destination)return
           openingOwner=owner
           if(appLinks.peek()||destination==='lab')await lab()
@@ -1760,8 +1764,22 @@ client.auth.getSession().catch(() => {
   storageUnavailable=true
   if(!session&&!guest)login()
 })
+// Reconnecting on court often coincides with waking the phone. Neither
+// event should unmount the match or conversation that owns the current view.
+function canRefreshLab(){
+ return session&&authReady&&!hasOpenLabEdit()&&!agenda?.isOpen()&&!courtInvite?.isOpen()&&!labTeamMatch?.isOpen()&&
+  !playerChats?.isOpen()&&!updates?.isOpen()&&!sharedMatch?.isOpen()&&!teamInvite?.isOpen()&&!accountSettings?.isOpen()&&
+  !details?.isOpen()&&!labRatingTrends?.isScorecardOpen()&&!connection&&!explore&&!following&&!comparison&&!teamRoom&&
+  !goals?.isOpen()&&!training?.isOpen()&&!competitions?.isOpen()&&!tournaments?.isOpen()&&!coachWorkspace?.isOpen()&&
+  !hub&&!leagueOffice?.isOpen()&&!dataImports?.isOpen()
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { if(session)void nativePurchases.recover(session.user.id).catch(()=>{}); client.auth.startAutoRefresh(); if (session && !hasOpenLabEdit() && !agenda?.isOpen() && !courtInvite?.isOpen() && !labTeamMatch?.isOpen() && !updates?.isOpen() && !sharedMatch?.isOpen() && !teamInvite?.isOpen() && !accountSettings?.isOpen() && !details?.isOpen() && !labRatingTrends?.isScorecardOpen() && !connection && !explore && !following && !comparison && !teamRoom && !goals?.isOpen() && !training?.isOpen() && !competitions?.isOpen() && !tournaments?.isOpen() && !coachWorkspace?.isOpen() && !hub && !leagueOffice?.isOpen() && !dataImports?.isOpen()) void lab().finally(()=>activityHandoff.resume()); else activityHandoff.resume() }
+  if (document.visibilityState === 'visible') {
+    if(session)void nativePurchases.recover(session.user.id).catch(()=>{})
+    client.auth.startAutoRefresh()
+    if(canRefreshLab())void lab().finally(()=>activityHandoff.resume())
+    else activityHandoff.resume()
+  }
   else {if(!updates?.hasChild()){updates?.dispose();updates=null}labRatingTrends?.dispose();labRatingTrends=null;client.auth.stopAutoRefresh()}
 })
-window.addEventListener('online', () => { if (session && !hasOpenLabEdit() && !agenda?.isOpen() && !courtInvite?.isOpen() && !updates?.isOpen() && !sharedMatch?.isOpen() && !teamInvite?.isOpen() && !accountSettings?.isOpen() && !details?.isOpen() && !labRatingTrends?.isScorecardOpen() && !connection && !explore && !following && !comparison && !teamRoom && !goals?.isOpen() && !training?.isOpen() && !competitions?.isOpen() && !tournaments?.isOpen() && !coachWorkspace?.isOpen() && !hub && !leagueOffice?.isOpen() && !dataImports?.isOpen()) void lab() })
+window.addEventListener('online', () => {if(!document.hidden&&canRefreshLab())void lab()})

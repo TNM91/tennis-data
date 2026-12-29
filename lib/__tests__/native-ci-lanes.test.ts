@@ -7,6 +7,7 @@ type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers
 type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number|string;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
+const mobileTimeout="${{ matrix.navigation_group == 'general' && 35 || (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}"
 const lanes=['captain-weekly-continuity','native-league-browser','native-match-readiness-browser','native-tournament-browser'] as const
 const steps=lanes.flatMap(key=>jobs[key].steps)
 const suites=[
@@ -31,13 +32,17 @@ describe('independent native browser CI lanes',()=>{
    ...Array.from({length:7},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/7`,navigation_group:'general'})),
    {name:'Native navigation (WebKit 8/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'coach-practice'},
   ])
-  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe("${{ matrix.shard == '4/7' && 45 || (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7' || matrix.tournament_event_day == true || matrix.navigation_group == 'all') && 40 || (matrix.shard == '2/3' || matrix.shard == '7/7') && 30 || 25 }}")
+  expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe(mobileTimeout)
   expect(job.strategy?.['fail-fast']).toBe(false)
   expect(job.if).toBeUndefined();expect(job['continue-on-error']).toBeUndefined()
   const checks=job.steps.filter(step=>step.if==="matrix.suite == 'navigation'"&&step.run)
   expect(checks).toHaveLength(1)
   expect(checks[0].run).toBe('npx playwright test --config=tests/playwright.native-navigation.config.ts --project="$PLAYWRIGHT_PROJECT" --workers="$PLAYWRIGHT_WORKERS" --shard="$PLAYWRIGHT_SHARD" --output=.next/navigation-results --reporter=list,github')
-  expect(checks[0].env).toEqual({PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4283',PLAYWRIGHT_PROJECT:'${{ matrix.project }}',PLAYWRIGHT_WORKERS:'${{ matrix.workers }}',PLAYWRIGHT_SHARD:'${{ matrix.shard }}',PLAYWRIGHT_NAVIGATION_GROUP:'${{ matrix.navigation_group }}'})
+  expect(checks[0].env).toEqual({
+   PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4283',PLAYWRIGHT_PROJECT:'${{ matrix.project }}',PLAYWRIGHT_WORKERS:'${{ matrix.workers }}',
+   PLAYWRIGHT_SHARD:'${{ matrix.shard }}',PLAYWRIGHT_NAVIGATION_GROUP:'${{ matrix.navigation_group }}',
+   PWTEST_SHARD_WEIGHTS:expect.stringMatching(/^\$\{\{ matrix\.navigation_group == 'general' && '[1-9]\d*(?::[1-9]\d*){6}' \|\| '' \}\}$/),
+  })
   for(const step of job.steps)expect(step['continue-on-error']).toBeUndefined()
  })
 
@@ -153,7 +158,7 @@ describe('independent native browser CI lanes',()=>{
   expect(mobile.strategy?.matrix.include.filter(row=>row.tournament_event_day)).toEqual([
    {name:'Native Coach assessments (WebKit 3/3)',suite:'coach-assessment',browsers:'webkit',project:'mobile-webkit',shard:'3/3',tournament_event_day:true,tournament_event_day_group:'event-day-results-main'},
   ])
-  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe("${{ matrix.shard == '4/7' && 45 || (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7' || matrix.tournament_event_day == true || matrix.navigation_group == 'all') && 40 || (matrix.shard == '2/3' || matrix.shard == '7/7') && 30 || 25 }}")
+  expect(mobile['runs-on']).toBe('ubuntu-24.04');expect(mobile['timeout-minutes']).toBe(mobileTimeout)
   expect(mobile.strategy?.matrix.include.filter(row=>row.suite==='coach-assessment'&&row.project==='mobile-webkit').map(row=>row.shard)).toEqual(['1/3','2/3','3/3'])
   const assessment=mobile.steps.filter(step=>step.run?.includes('--config=tests/playwright.coach-assessment.config.ts'))
   expect(assessment).toHaveLength(1);expect(assessment[0].if).toBe("matrix.suite == 'coach-assessment'")

@@ -89,7 +89,8 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
 
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
  onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts,backupStamp}:{
+ {previousMatch,calendarSchedule,openResults,focusSection,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts,backupStamp,verifyCaptain}:{
+  verifyCaptain?:(current:()=>boolean)=>Promise<boolean>
   backupStamp?:string
   scoreDrafts?:TeamScoreDraftSession
   seasonStart?:'schedule'|'answers'|'lineups'
@@ -304,7 +305,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  }
  let captain=room.manualFixture&&room.canScheduleMatch
  let jumpToGap=shortageId??reviewDate
- const season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
+ let season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
  let selectedDraft:ReviewedNextMatch|null=null
  let startNew=Boolean(captain&&previousMatch)
  const blankMatch=():ReviewedNextMatch=>({opponent:'',date:'',time:'',timeZone:localZone,facility:''})
@@ -406,7 +407,20 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     captain=true
     room.canScheduleMatch=true
    }
-   schedule=await teamNextMatchRequest(client,owner,active,room);notice=''
+   // My Lab knows the team, but not the member's current role. The schedule
+   // authorizes its own read. Wait for both before exposing captain controls.
+   const [latest,access]=await Promise.all([
+    teamNextMatchRequest(client,owner,active,room),
+    verifyCaptain?.(active).catch(()=>false),
+   ])
+   if(!active())return
+   if(access!==undefined){
+    room.canScheduleMatch=captain=access
+    season=captain&&firstPartyBuild?seasonDrafts(owner,room.id):null
+    if(!captain)entrySection='availability'
+    verifyCaptain=undefined
+   }
+   schedule=latest;notice=''
    if(jumpToGap&&jumpToGap!==schedule.revision)entrySection=undefined
    if(jumpToGap===schedule.revision)jumpToGap=undefined
    if(seasonReminder&&remindedRevision&&schedule.revision!==remindedRevision){

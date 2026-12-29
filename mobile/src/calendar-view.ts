@@ -45,7 +45,10 @@ import {openPracticeCompletion} from './practice-completion-view'
 import {matchTargetLimit,readScorecardPractice,calendarPracticeFocusVersion} from '../../lib/level-up/scorecard-practice'
 import websiteUi from '../generated/website-ui.json'
 
-const label=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})
+// Date-only labels are the same for every viewer's timezone. Reuse one
+// formatter across the date grid, its accessible labels and the agenda.
+const dayLabels=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
+const label=(day:string)=>dayLabels.format(new Date(day+'T12:00:00Z'))
 const weekDates=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 function previousMatchSchedule(before:Pick<CalendarOccurrence,'date'|'time'>&{location?:string},after:CalendarOccurrence){
  const beforeTime=before.time.slice(0,5),afterTime=after.time.slice(0,5)
@@ -373,10 +376,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    personal:schedule.personal.filter(item=>item.date<=week.to&&(item.date>=week.from||item.recurrenceRule)),
   }
  }
- const refresh=async(context:RefreshContext={})=>{
+ const refresh=async(context:RefreshContext={},refreshSchools=true)=>{
   if(!active())return
   reuseDatesUntil=0
-  void schoolDates.refresh()
+  if(refreshSchools)void schoolDates.refresh()
   const {message='',reviewReply}=context
   const calendarPracticeSnapshot=calendar?.practices&&calendar.range.from===range().from&&calendar.range.to===range().to?JSON.stringify(calendar.practices):undefined
   const previousGroups=calendar?.groupPractices&&calendar.range.from===range().from&&calendar.range.to===range().to?calendar.groupPractices:undefined
@@ -1497,7 +1500,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    selected=null
    panel='agenda'
   }else if(panel!=='agenda')return
-  void refresh()
+  // workspaceCalendar already rechecks access on every visibility change.
+  void refresh({},false)
  }
  document.addEventListener('visibilitychange',resumeCalendar)
  window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,updatePracticeStatus)

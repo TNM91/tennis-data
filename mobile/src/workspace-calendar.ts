@@ -46,14 +46,15 @@ export function workspaceCalendar(client:SupabaseClient,owner:string,current:()=
   const visit=turn
   loading=true;paint()
   const upcoming:DateRow[]=[]
-  for(const space of list){
-   if(visit!==turn||!current())return
+  const read=async(space:typeof list[number])=>{
+   const valid=()=>visit===turn&&current()&&!document.hidden&&enabled().some(s=>s.id===space.id&&s.role===space.role)
+   if(!valid())return
    try{
     const session=(await client.auth.getSession()).data.session
-    if(visit!==turn||!current())return
+    if(!valid())return
     if(session?.user.id!==owner)throw Error()
     const result=await familyRequest(session,{action:'school',scope:space.id,intent:'overview'})
-    if(visit!==turn||!current())return
+    if(!valid())return
     const b=schoolBoard(result.board,space.id)
     const expires=Math.min(Date.parse(b.expires),space.expires??Infinity)
     if(b.role!==space.role||expires<=Date.now())throw Error()
@@ -63,10 +64,16 @@ export function workspaceCalendar(client:SupabaseClient,owner:string,current:()=
        title:events[p.topic as keyof typeof events]})
      }
     }
-   }catch{if(visit===turn)failed=true}
+   }catch{if(valid())failed=true}
+  }
+  // A guardian may have several teams. Bound concurrent requests and keep
+  // one ordered paint so a late response cannot move the selected date.
+  for(let i=0;i<list.length;i+=2){
+   if(visit!==turn||!current()||document.hidden)return
+   await Promise.all(list.slice(i,i+2).map(read))
   }
   if(visit!==turn||!current())return
-  rows=upcoming.sort((a,b)=>a.when.getTime()-b.when.getTime())
+  rows=upcoming.sort((a,b)=>a.when.getTime()-b.when.getTime()||a.school.localeCompare(b.school)||a.post.localeCompare(b.post))
   loading=false;paint()
   const expire=()=>{
    const remaining=rows.map(row=>row.expires).filter(t=>t>Date.now())

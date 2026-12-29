@@ -418,8 +418,9 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
-    # All 1,468 Chromium navigation cases still run together. Allow time to finish on two workers.
-    timeout-minutes: ${{ matrix.shard == '4/7' && 45 || (matrix.tournament_player_results == true || matrix.navigation_group == 'coach-practice' || matrix.shard == '3/7' || matrix.tournament_event_day == true || matrix.navigation_group == 'all') && 40 || (matrix.shard == '2/3' || matrix.shard == '7/7') && 30 || 25 }}
+    # General WebKit navigation averaged ~23 minutes of tests on 486–487.
+    # Reserve time for runner variability, browser installation and cleanup.
+    timeout-minutes: ${{ matrix.navigation_group == 'general' && 35 || (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -463,8 +464,7 @@ jobs:
             workers: 2
             shard: 1/1
             navigation_group: all
-          # Keep eight Safari lanes with one worker each. Practice coverage on 7/7 needs the 30-minute window.
-          # Lanes 1-7 share general coverage; lane 8 isolates long coach/practice flows.
+          # Seven weighted general shards and one dedicated coach/practice job.
           - name: Native navigation (WebKit 1/8)
             suite: navigation
             browsers: webkit
@@ -631,6 +631,8 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
+          # Relative case counts from 486–487 WebKit timings, in shard order.
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '22:20:17:17:22:21:16' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts

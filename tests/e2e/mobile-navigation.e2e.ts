@@ -57,20 +57,23 @@ import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {TeamResultEntry} from '../../lib/team-results-contract'
 const origin='http://127.0.0.1:4283'
-let javascript='',stylesheet='',documentHtml=''
 // Multi-screen flows need room to finish on the Linux WebKit runner.
 test.describe.configure({retries:0,timeout:45000})
 const bundleNavigation=(firstParty=false)=>build({entryPoints:['tests/fixtures/mobile-navigation.ts'],bundle:true,platform:'browser',format:'esm',outfile:'fixture.js',write:false,jsx:'automatic',define:{TIQ_FIRST_PARTY_BUILD:String(firstParty)},loader:{'.module.css':'local-css'},alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')},plugins:[{name:'synthetic-account',setup(b){b.onResolve({filter:/^\.\/recap-device$/},()=>({path:path.resolve('tests/fixtures/mobile-recap-device.ts')}));b.onResolve({filter:/^\.\.\/\.\.\/lib\/native-auth-storage$/},args=>/(?:team-score-drafts|player-chats-view)\.ts$/.test(args.importer)?{path:path.resolve('tests/fixtures/mobile-native-draft-storage.ts')}:undefined);b.onResolve({filter:/^\.\/native-push$/},args=>args.importer.replace(/\\/g,"/").endsWith("/mobile/src/main.ts")?{path:path.resolve("tests/fixtures/mobile-native-coach-alerts.ts")}:undefined);b.onResolve({filter:/^@capacitor\/app$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-app.ts')}));b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:path.resolve('tests/fixtures/mobile-navigation-client.ts')}))}}]})
-// Only cache the compiled assets in each worker. Each page still initializes its own accounts and storage.
-let standardBundle:ReturnType<typeof bundleNavigation>|undefined
+// A file-level beforeAll makes Playwright shard this file in equal-size blocks
+// before it applies weights. Cache only the compiled assets in each worker.
+let standardAssets:ReturnType<typeof loadNavigationAssets>|undefined
 let firstPartyScript:Promise<string>|undefined
-test.beforeAll(async()=>{
- const bundle=await (standardBundle??=bundleNavigation())
- javascript=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text
- stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>file==='app.css'?Promise.resolve(bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text):readFile('mobile/bundled/'+file,'utf8')))).join('\n')+'\n.preview-controls{padding:24px 12px 120px}.preview-controls button{min-height:44px}'
- documentHtml=await readFile('mobile/bundled/index.html','utf8')
-})
+async function loadNavigationAssets(){
+ const bundle=await bundleNavigation()
+ const javascript=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text
+ const stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>file==='app.css'?Promise.resolve(bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text):readFile('mobile/bundled/'+file,'utf8')))).join('\n')+'\n.preview-controls{padding:24px 12px 120px}.preview-controls button{min-height:44px}'
+ const documentHtml=await readFile('mobile/bundled/index.html','utf8')
+ return {javascript,stylesheet,documentHtml}
+}
+const navigationAssets=()=>standardAssets??=loadNavigationAssets()
 test.beforeEach(async({page})=>{
+ const {javascript,stylesheet,documentHtml}=await navigationAssets()
  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());if(url.origin!==origin)return route.abort()
@@ -5028,8 +5031,12 @@ test('group practice calendar checks the confirmed spot, notices edits and only 
  await expect(dialog.getByText('Spot claimed. You’re on the list.',{exact:true})).toBeVisible()
  await expect(card).toContainText('You’re on the list.')
  await expect(card).toContainText('In your TenAceIQ calendar')
- await button('Calendar options').click()
- await expect(button('Calendar options')).toHaveAttribute('aria-expanded','true')
+ const options=button('Calendar options')
+ await options.scrollIntoViewIfNeeded()
+ await expect(options).toBeInViewport({ratio:1})
+ await expect(options).toHaveAttribute('aria-expanded','false')
+ await options.click()
+ await expect(options).toHaveAttribute('aria-expanded','true')
  await expect(card).toContainText('TenAceIQ follows schedule changes automatically')
  await expect(card).toContainText('90 min estimated')
  await expect(card.locator('.practice-estimate time')).toHaveAttribute('datetime','2026-11-19T02:30:00.000Z')
@@ -6604,6 +6611,80 @@ test('first-party captain doubles corrections survive a lost receipt and count o
  await expect(form.getByText('1W · 0L',{exact:true}).first()).toBeVisible()
  await expect(page.getByRole('button',{name:'Open scorecard for Baseline Aces',exact:true})).toHaveCount(1)
  await expect(page.getByText('3-6 4-6',{exact:true})).toHaveCount(0)
+})
+
+test('App startup reads only the preferred tab during the privacy check and retains My Lab on token rotation',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.addInitScript(()=>{
+  const owner='11111111-1111-4111-8111-111111111111'
+  const key='opening-screen:v1:'+owner
+  localStorage.setItem(key,'teams')
+  const get=Storage.prototype.getItem
+  Storage.prototype.getItem=function(name){
+   if(name===key)Reflect.set(window,'readTab',true)
+   return get.call(this,name)
+  }
+  const gate=new Promise<void>(resolve=>Reflect.set(window,'approveEntry',resolve))
+  Reflect.set(window,'pairedFamily',async()=>{
+   await gate
+   Reflect.set(window,'familyReads',(Reflect.get(window,'familyReads')??0)+1)
+   return {ok:true,owner,band:'adult',offices:[],links:[]}
+  })
+ })
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1')
+ await expect(page.getByText('Checking privacy settings…')).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'readTab'))).toBe(true)
+ await expect(page.locator('.lab-today,.inbox-loading,[data-chats-find]')).toHaveCount(0)
+ await page.evaluate(()=>Reflect.get(window,'approveEntry')())
+ await expect(page.getByRole('searchbox',{name:'Search chats'})).toBeVisible()
+ await page.locator('.app-navigation [data-screen="lab"]').click()
+ const today=page.locator('.lab-today')
+ await expect(today).toBeVisible()
+ await today.evaluate(el=>{
+  el.setAttribute('data-original','yes')
+  Reflect.get(window,'refreshNavigationSession')()
+ })
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'familyReads'))).toBe(2)
+ await expect(today).toHaveAttribute('data-original','yes')
+ await page.evaluate(()=>{
+  Reflect.deleteProperty(window,'pairedFamily')
+  Reflect.get(window,'familyFixture').band='review'
+  Reflect.get(window,'refreshNavigationSession')()
+ })
+ await expect(today).toHaveCount(0)
+ await expect(page.locator('.app-navigation')).toBeHidden()
+})
+
+test('Opening a native chat skips the contact list and stays usable during a slow read receipt',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1')
+ await page.locator('.app-navigation [data-screen="teams"]').click()
+ const group=page.getByRole('button',{name:/^Friday Rally/}).first()
+ await expect(group).toBeVisible()
+ await page.evaluate(()=>{
+  const original=window.fetch,reads={contacts:0,receipts:0}
+  Reflect.get(window,'playerChatFixture').receive()
+  const gate=new Promise<void>(resolve=>Reflect.set(window,'releaseReceipt',resolve))
+  Reflect.set(window,'roomReads',reads)
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname==='/api/mobile/first-party/player-chats'){
+    if(init?.body&&JSON.parse(String(init.body)).action==='read'){reads.receipts++;await gate}
+    else if(!init?.body&&!url.searchParams.has('room'))reads.contacts++
+   }
+   return original(input,init)
+  }
+ })
+ await group.click()
+ const chat=page.locator('dialog.player-chats-dialog')
+ await expect(chat.getByText('I can make Friday.')).toBeVisible()
+ const message=chat.locator('#player-chat-message')
+ await message.fill('How about 6?')
+ await chat.locator('[data-player-refresh]').click()
+ await expect(message).toBeEnabled()
+ expect(await page.evaluate(()=>Reflect.get(window,'roomReads'))).toEqual({contacts:0,receipts:1})
+ await page.evaluate(()=>Reflect.get(window,'releaseReceipt')())
+ await expect(message).toHaveValue('How about 6?')
 })
 
 test('Chats starts independent reads together and retries a failed player list without losing the search',async({page})=>{
@@ -21338,6 +21419,48 @@ async function openLiveScoreFixture(page:Page,width:number,captain:boolean,recov
  return dialog
 }
 
+test('Match Day catches up once on return and protects an open score entry',async({page})=>{
+ const dialog=await openLiveScoreFixture(page,390,false,true)
+ const court=dialog.locator('.team-day article[data-line="1"]')
+ await expect(court).toContainText('6-3, 5-4')
+ const start=await page.evaluate(()=>{
+  const original=window.fetch
+  Reflect.set(window,'dayReads',0)
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname.endsWith('/team-rooms')&&init?.body){
+    const data=JSON.parse(String(init.body))
+    if(data.action==='match_day'&&data.change.kind==='read')
+     Reflect.set(window,'dayReads',Reflect.get(window,'dayReads')+1)
+   }
+   return original(input,init)
+  }
+  return Date.now()
+ })
+ const visibility=(hidden:boolean)=>page.evaluate(hidden=>{
+  Object.defineProperty(document,'hidden',{configurable:true,value:hidden})
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:hidden?'hidden':'visible'})
+  document.dispatchEvent(new Event('visibilitychange'))
+ },hidden)
+ await visibility(true)
+ await page.clock.setFixedTime(new Date(start+61000))
+ await page.evaluate(()=>{Reflect.get(window,'dayData').board.games[0].score='6-3, 5-5'})
+ await visibility(false)
+ await visibility(false)
+ await expect(court).toContainText('6-3, 5-5')
+ await court.getByText('Report score',{exact:true}).click()
+ await court.getByText('Use live score · 6-3, 5-5').click()
+ const entry=court.locator('[data-board="report"]')
+ await entry.locator('[data-games="7"]').click()
+ await expect(entry.locator('.score-readout')).toContainText('6-3, 7-5')
+ await visibility(true)
+ await page.clock.setFixedTime(new Date(start+125000))
+ await visibility(false)
+ await expect(entry.locator('.score-readout')).toContainText('6-3, 7-5')
+ expect(await page.evaluate(()=>Reflect.get(window,'dayReads'))).toBe(1)
+ expect(await page.evaluate(()=>Reflect.get(window,'dayWrites'))).toEqual([])
+})
+
 test('Match Day 478 keeps a player score after a drop and never replays a lost receipt',async({page},info)=>{
  test.setTimeout(90000)
  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
@@ -22454,7 +22577,26 @@ for(const width of [320,390,768])test('Match centre opens a scheduled team match
  await expect(highlight).toContainText('Tomorrow · Sun, Jun 9 · 6:00 PM CDT')
  await bounded(page)
  await highlight.screenshot({path:info.outputPath('team-'+width+'.png'),scale:'css'})
+ // Hold only the role lookup. The independently authorized schedule starts
+ // immediately, and no lineup actions are exposed until both checks finish.
+ await page.evaluate(()=>{
+  const original=window.fetch
+  const gate=new Promise<void>(resolve=>Reflect.set(window,'releaseRole',resolve))
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname.endsWith('/team-rooms')&&url.searchParams.has('team')){
+    if(!url.searchParams.has('op')){Reflect.set(window,'checkingRole',true);await gate}
+    if(url.searchParams.get('op')==='next-match')Reflect.set(window,'checkingMatch',true)
+   }
+   return original(input,init)
+  }
+ })
  await card.getByText('RSVP & lineup').click()
+ await expect.poll(()=>page.evaluate(()=>[Reflect.get(window,'checkingRole'),Reflect.get(window,'checkingMatch')])).toEqual([true,true])
+ await expect(page.locator('dialog[open]')).toContainText('Loading your next match')
+ await expect(page.locator('dialog[open] .team-readiness')).toHaveCount(0)
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+ await page.evaluate(()=>Reflect.get(window,'releaseRole')())
  await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
  await expect(page.locator('dialog[open] .team-readiness')).toHaveCount(0)
 })
@@ -26852,6 +26994,7 @@ for(const width of [320,390,430])test('My Lab shortcut clearance and match date 
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:width===320?640:844})
  // Desktop WebKit reports zero for the iPhone safe area.
+ const {stylesheet}=await navigationAssets()
  await page.route(origin+'/style.css',route=>route.fulfill({contentType:'text/css',body:stylesheet.replace(/env\(safe-area-inset-top[^)]*\)/g,'59px')}))
  await page.goto(origin+'/?unlinked=1&empty-calendar=1')
  const fast=page.getByRole('navigation',{name:'My Lab shortcuts'})

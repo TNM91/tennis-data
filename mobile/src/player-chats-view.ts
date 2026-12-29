@@ -316,8 +316,13 @@ export function openPlayerChats(
     watchRoom(id)
     const newest = next.messages.findLast(post=>post.author!==owner)
     if (newest && lastRead.get(id)!==newest.id) {
-      const result = await transport.act({action:'read',room:next.id,id:newest.id}).catch(()=>null)
-      if (result && active()) lastRead.set(id,newest.id)
+      // Rendering an authorized room doesn't depend on the receipt. A live
+      // refresh can overlap this write, so claim the message before sending.
+      lastRead.set(id,newest.id)
+      const receipt=transport.act({action:'read',room:next.id,id:newest.id}).catch(()=>{
+        if(lastRead.get(id)===newest.id)lastRead.delete(id)
+      })
+      if(initial.browser)await receipt
     }
   }
   async function loadHit(id: string,hit: string) {
@@ -1888,7 +1893,9 @@ export function openPlayerChats(
   else if (directDraft) void act({action:'direct',target:directDraft.target})
   else if (initial.connection) void act({action:'direct',target:initial.connection.id},initial.connection.plan)
   else if (initial.room) void run(async ()=>{
-    if (!initial.hit) inbox=await readInbox()
+    // Only the web form embeds a contact picker. Native Add people and Back
+    // request the current contacts when the user actually opens those views.
+    if (initial.browser&&!initial.hit) inbox=await readInbox()
     if (initial.hit) await loadHit(initial.room!,initial.hit)
     else {
       await loadRoom(initial.room!,undefined,initial.practice)

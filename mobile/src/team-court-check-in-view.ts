@@ -273,5 +273,8 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  dialog.oncancel=event=>{event.preventDefault();close()}
  document.addEventListener('visibilitychange',visibility)
  dialog.showModal();void load()
- return {dispose,close,back:close,isOpen:()=>dialog.open&&dialog.isConnected}
+ // The live board owns its refresh and draft lifecycle. Team chat should
+ // leave it mounted just as My Lab does when the phone is locked.
+ return {dispose,close,back:close,isOpen:()=>dialog.open&&dialog.isConnected,
+  get keepWhileHidden(){return Boolean(live)}}
 }

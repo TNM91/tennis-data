@@ -534,6 +534,58 @@ export function registerSchoolWorkspaceCases(setup:(page:Page)=>Promise<void>,or
   await expect(page.locator('.app-navigation')).toBeHidden()
  })
 
+ test('School workspace · calendar checks both schools together and discards a late response after resume',async({page})=>{
+  await setup(page)
+  await page.clock.setFixedTime(new Date('2028-03-13T10:00:00Z'))
+  await page.addInitScript(()=>{
+   localStorage.setItem('tennis-workspaces:v1:11111111-1111-4111-8111-111111111111',JSON.stringify({
+    calendar:['1fbb42fa-fda8-4199-bf05-5d10c08baf0f','b695be93-cf84-40f8-b81c-36fe59f69fc4'],
+   }))
+  })
+  await page.goto(origin+'/?program=1&school-link=1&older-lesson=1&player-chat=1&group-practice=1&empty-calendar=1')
+  await expect(page.locator('.lab-today')).toBeVisible()
+  await page.evaluate(()=>{
+   const f=Reflect.get(window,'playerChatFixture')
+   f.title='Friday doubles';f.group=true
+   f.practice={id:crypto.randomUUID(),revision:crypto.randomUUID(),court:'Court 1',
+    startsAt:'2028-03-14T19:00:00Z',capacity:4,inCount:2,mine:'in'}
+   const original=window.fetch,requests:string[]=[]
+   const gate=new Promise<void>(resolve=>Reflect.set(window,'releaseSchool',resolve))
+   Reflect.set(window,'schoolReads',requests)
+   window.fetch=async(input,init)=>{
+    const url=new URL(input instanceof Request?input.url:input,location.href)
+    if(url.pathname==='/api/mobile/family'&&init?.body){
+     const data=JSON.parse(String(init.body))
+     if(data.action==='school'&&data.intent==='overview'){
+      requests.push(data.scope)
+      if(requests.length===1){const response=await original(input,init);await gate;return response}
+     }
+    }
+    return original(input,init)
+   }
+  })
+  const reads=()=>page.evaluate(()=>Reflect.get(window,'schoolReads') as string[])
+  await page.getByRole('button',{name:'Open calendar',exact:true}).click()
+  await expect.poll(reads).toHaveLength(2)
+  await expect(page.locator('[data-cal-event^="group-practice-"]')).toHaveCount(1)
+  await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:true})
+   document.dispatchEvent(new Event('visibilitychange'))
+   Reflect.get(window,'familyFixture').revoked=true
+  })
+  await page.clock.setFixedTime(new Date('2028-03-13T10:02:00Z'))
+  await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:false})
+   document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const dates=page.locator('[data-ws-dates]')
+  await expect(dates).toContainText('couldn’t be verified')
+  await page.evaluate(()=>Reflect.get(window,'releaseSchool')())
+  await expect(page.locator('[data-cal-refresh]')).toBeEnabled()
+  await expect(dates.getByRole('button')).toHaveCount(0)
+  expect(await reads()).toHaveLength(4)
+ })
+
  test('School workspace · calendar stays separate unless enabled and school entries reopen the checked board',async({page})=>{
   await setup(page)
   await page.clock.setFixedTime(new Date('2028-03-13T10:00:00Z'))
