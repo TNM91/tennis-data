@@ -6,7 +6,7 @@ import SiteShell from '@/app/components/site-shell'
 import InfoPage from '@/app/components/info-page'
 import InfoActionGrid, { type InfoActionCard } from '@/app/components/info-action-grid'
 import TierPathway from '@/app/components/tier-pathway'
-import { APP_STORY, DATA_ASSIST_STORY, PRODUCT_MOTTO, PRODUCT_UPGRADE_MESSAGE } from '@/lib/product-story'
+import { DATA_ASSIST_STORY, APP_STORY, PRODUCT_MOTTO, PRODUCT_UPGRADE_MESSAGE } from '@/lib/product-story'
 import { buildRouteMetadata } from '@/lib/route-metadata'
 import { buildPublicSectionBreadcrumbJsonLd } from '@/lib/structured-data'
 
