@@ -54,12 +54,18 @@ export function chatsStartActionHtml(kind:keyof typeof chatStartActions){
  </div>`
 }
 
-export function chatsInboxHtml(data:NativeTeamData){
+function chatsHeading(loading=false){
  return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading':''}"><h1 tabindex="-1">Chats</h1>
- ${firstPartyBuild?`<div class="chats-compose-actions">
+ ${loading?'<span class="inbox-progress" role="status">Loading chats…</span>':firstPartyBuild?`<div class="chats-compose-actions">
  <button type="button" class="secondary" data-player-chats>Contacts</button>
  <button type="button" class="secondary" data-chat-start aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>New</button>
- </div>`:''}</header>
+ </div>`:''}</header>`
+}
+export function chatsLoadingHtml(){
+ return chatsHeading(true)+'<div class="inbox-loading" aria-hidden="true"><div></div><div></div><div></div></div>'
+}
+export function chatsInboxHtml(data:NativeTeamData){
+ return `${chatsHeading()}
  ${firstPartyBuild?`<section class="connection-update" aria-label="New connections" data-connection-updates hidden></section>
  <div class="chats-inbox-find" role="search" aria-label="Chat inbox">
  <label class="chats-inbox-search" for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span>

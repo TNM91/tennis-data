@@ -26,7 +26,7 @@ import {nativeActionIcon as actionIcon} from './native-action-icons'
 import {openChatRooms} from './named-chat-rooms'
 import {openChatManagement} from './chat-management'
 import {isTeamChatReaction} from '../../lib/team-chat-reaction-kinds'
-import {chatsInboxHtml,bindChatsInbox,type ChatsInboxFilter} from './chats-inbox'
+import {chatsInboxHtml,chatsLoadingHtml,bindChatsInbox,type ChatsInboxFilter} from './chats-inbox'
 import {openChatStart} from './chat-start-view'
 import type {ChatUnread} from './chat-unread'
 import {chatEmojiPickerHtml,insertChatEmoji} from './chat-emoji'
@@ -55,6 +55,7 @@ import type {TeamScoreDraftSession} from './team-score-drafts'
 import type {CalendarScorecardSeed} from './personal-match-data'
 import {openPrivateTeam} from './private-team-view'
 import {openPlayerChats,playerChatsForAccount} from './player-chats-view'
+import type {PlayerChatInbox} from '../../lib/player-chats-contract'
 import {showConnectionUpdate,type ConnectionIntent} from './player-connection-cards'
 import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,type ChatInboxFilters} from './chat-inbox-order'
 import {openCaptainInvites} from './captain-invite-view'
@@ -615,8 +616,21 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   historyLoading=false
   fullLoads++
   const version=++revision
+  // The three inboxes authorize independently. Start them in the same visit,
+  // without preloading private conversations for a team or alert deep link.
+  const openingInbox=firstPartyBuild&&inbox&&!preserve
+  const players=openingInbox
+   ?playerChatsForAccount(client,userId,()=>valid()&&inbox&&version===revision).inbox().catch(()=>null)
+   :undefined
+  if(openingInbox){
+   coachInbox.start()
+   void alerts?.refresh()
+  }
   if(!preserve){
-   snapshot=null;app.innerHTML=`<h1 tabindex="-1">${entry?html(selected?.teamName||'Team'):'Chats'}</h1><p role="status">Loading your linked team…</p>`
+   snapshot=null
+   app.innerHTML=openingInbox
+    ?chatsLoadingHtml()
+    :`<h1 tabindex="-1">${entry?html(selected?.teamName||'Team'):'Chats'}</h1><p role="status">Loading your linked team…</p>`
    if(entry){const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='Back to Compete';back.onclick=entry.back;app.append(back);app.querySelector<HTMLElement>('h1')?.focus()}
   }
   try{
@@ -629,11 +643,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    replyReturn=null;historyFocusId='';historyBefore='';historyNotice='';historyLoading=false;const first=result.room?.messages[0];historyNext=result.nextCursor??(result.room?.messages.length===75 && first?teamChatCursor(first.createdAt,first.id):'')
    snapshot=result;matchDetailsDirty=false;selected=result.room?{teamName:result.room.teamName,leagueName:result.room.leagueName,flight:result.room.flight,...(result.room.chatRoom?{chatRoomId:result.room.chatRoom.id}:{})}:undefined
-   alerts?.refresh()
+   if(!openingInbox)void alerts?.refresh()
    if(result.room)updateUnread(result.room)
    if(initialMessageId)initialCatchup=false
    if(result.room&&!inbox)ensureLive(result.room)
-   render(latest || !preserve)
+   render(latest || !preserve,players)
    if(!preserve&&!historySearch?.isOpen()&&!teamDialog?.isOpen()&&(entry||result.room?.chatRoom))
     app.querySelector<HTMLElement>(result.room?.chatRoom?'#open-team-rooms':'.chat-room-heading h1')?.focus({preventScroll:true})
    if(initialMessageId&&result.room&&!inbox){const id=initialMessageId;initialMessageId='';await focusChatMessage(id)}
@@ -701,7 +715,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   freshDraft();inbox=true;render()
   if(firstPartyBuild)void alerts?.refresh()
  }
- const render=(latest=false)=>{
+ const render=(latest=false,openingPlayers?:Promise<PlayerChatInbox|null>)=>{
   inboxView?.dispose();inboxView=null
   organizedInbox?.dispose();organizedInbox=null
   pressActions?.dispose();pressActions=null
@@ -748,10 +762,13 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     let request=0
     organizedInbox=mountChatInboxOrder(app,snapshot.teams,inboxOrder,async()=>{
      const current=++request
-     const latest=await ownerChats.inbox().catch(error=>{
+     const read=openingPlayers??ownerChats.inbox()
+     openingPlayers=undefined
+     const latest=await read.catch(()=>null)
+     if(!latest){
       if(updates&&current===request){updates.hidden=true;updates.replaceChildren()}
-      throw error
-     })
+      throw Error('Player conversations unavailable.')
+     }
      if(updates?.isConnected&&players&&valid()&&inbox&&current===request){
       showConnectionUpdate(updates,latest,trigger=>openPlayer(undefined,trigger),action=>openPlayer(undefined,players,false,action))
      }

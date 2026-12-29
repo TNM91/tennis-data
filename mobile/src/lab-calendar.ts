@@ -76,7 +76,7 @@ type CalendarHighlightShortcuts={
 }
 export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>string|undefined){
  let version=0
- let cached:{owner:string;from:string;today:string;expires:number;read:Promise<NativeCalendar|null>}|null=null
+ let cached:{owner:string;from:string;today:string;expires:number;read:Promise<NativeCalendar|null>;value?:NativeCalendar|null}|null=null
  const clear=()=>{version++;cached=null}
  let refreshPractice=(calendarChanged:boolean)=>{if(calendarChanged)clear()}
  const readWeek=(owner:string)=>{
@@ -88,8 +88,19 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
   const active=()=>request===version&&currentOwner()===owner
   const read=loadCalendarSources(client,owner,active,{from,to:shiftCalendarDay(today,6)}).catch(()=>null)
   cached={owner,from,today,expires:Date.now()+5*60_000,read}
-  void read.then(value=>{if(active()&&cached&&(!value||value.warnings.length))cached.expires=Date.now()+30_000})
+  void read.then(value=>{
+   if(!active()||cached?.read!==read)return
+   cached.value=value
+   if(!value||value.warnings.length)cached.expires=Date.now()+30_000
+  })
   return read
+ }
+ // On a warm tab switch, place the actual event before the rest of the page
+ // measures or restores focus. readWeek still checks owner, day and expiry.
+ const paintWeek=(owner:string,paint:(calendar:NativeCalendar|null)=>void)=>{
+  const read=readWeek(owner)
+  if(cached?.read===read&&cached.value!==undefined)paint(cached.value)
+  else void read.then(calendar=>{if(cached?.read===read)paint(calendar)})
  }
  const mount=(host:HTMLElement,owner:string,current:()=>boolean,linked:boolean,
   open:OpenCalendarHighlight,kind:'up-next'|'match'='up-next',
@@ -350,10 +361,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     details.append(' ',venue)
    }
   }
-  const refresh=()=>{
-   const read=readWeek(owner)
-   void read.then(calendar=>{if(cached?.read===read)paint(calendar)})
-  }
+  const refresh=()=>paintWeek(owner,paint)
   const afterClose=(changed:boolean)=>{
    if(!changed)return
    clear()
@@ -443,10 +451,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    kicker.hidden=!lesson
    button.toggleAttribute('data-next-lesson',Boolean(lesson))
   }
-  const refresh=()=>{
-   const read=readWeek(owner)
-   void read.then(calendar=>{if(cached?.read===read)paint(calendar)})
-  }
+  const refresh=()=>paintWeek(owner,paint)
   refresh()
   return ()=>{
    if(!active())return

@@ -105,6 +105,7 @@ import { showRecentResults } from './results-view'
 import { connectPlayer, findPlayers, showPlayerConnection, type PlayerLink } from './player-connection'
 import { createMatchDetails, html as escape } from './match-details'
 import {showExplore,type ExploreSearchState,type ExploreVisit} from './explore-directory'
+import type {ExploreLayout} from './explore-nearby'
 import { accountLinksHtml, bindAccountLinks, showPasswordRecovery } from './account-actions'
 
 const client = createClient(supabaseUrl, supabaseKey, { auth: {
@@ -179,6 +180,7 @@ let tiqAssessment:ReturnType<typeof mountStarterTiq>|undefined
 let teamScoreDrafts:TeamScoreDraftSession|undefined
 let linkedLabOwner:string|undefined
 let exploreSearch:ExploreSearchState|undefined
+let exploreLayout:ExploreLayout={}
 let guestExploreResume:{visit:ExploreVisit;owner?:string}|undefined
 const calendarHighlights=createCalendarHighlights(client,()=>session?.user.id)
 window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
@@ -722,7 +724,7 @@ function openExplore(resume?:ExploreVisit) {
       resume,
       onLeave:state=>{exploreSearch=state},
       onCompetitions:(trigger,query,id)=>launchCompetitions('discover',trigger,query,id),
-      nearby:firstPartyBuild?{owner:userId,onTournaments:launchTournaments,calendar:{
+      nearby:firstPartyBuild?{owner:userId,layout:exploreLayout,onTournaments:launchTournaments,calendar:{
         changed:calendarHighlights.clear,
         open:(trigger,event)=>launchCalendar(trigger,{event,onClose:changed=>{if(changed)calendarHighlights.clear()}}),
       }}:undefined,
@@ -782,7 +784,8 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
     void lab({scorecard,backToTeamResults:()=>openTeamRoom(source.scope,fromCompete,source)})
    }),
   }:undefined,startAsCaptain)
-  void chatUnread.refresh()
+  // The first-party inbox refreshes counts alongside its first team read.
+  if(!firstPartyBuild||initialScope)void chatUnread.refresh()
 }
 
 navigation.querySelector<HTMLButtonElement>('[data-screen="teams"]')!.onclick=()=>openTeamRoom()
@@ -1716,6 +1719,7 @@ function applySession(_event:string,next:Session|null){
   if(ownerChanged){
     closeFirstWeek?.();closeFirstWeek=undefined;firstWeek.forget()
     calendarHighlights.clear();coachNextAssignment.clear();recentTraining=undefined;refreshLabTraining=undefined;linkedLabOwner=undefined;exploreSearch=undefined
+    exploreLayout={}
     personalMatchForm={}
     teamScoreDrafts=firstPartyBuild&&next?createTeamScoreDraftSession(next.user.id):undefined
     if(!session&&next&&_event==='SIGNED_IN'&&guestExploreResume)guestExploreResume.owner=next.user.id

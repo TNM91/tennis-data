@@ -6606,6 +6606,88 @@ test('first-party captain doubles corrections survive a lost receipt and count o
  await expect(page.getByText('3-6 4-6',{exact:true})).toHaveCount(0)
 })
 
+test('Chats starts independent reads together and retries a failed player list without losing the search',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:700})
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1&large=1')
+ await expect(page.locator('.lab-today')).toBeVisible()
+ await page.evaluate(()=>{
+  const original=window.fetch,reads={teams:0,unread:0,coach:0,players:0}
+  const gate=new Promise<void>(resolve=>Object.assign(window,{releaseTeams:resolve}))
+  Object.assign(window,{inboxReads:reads})
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname==='/api/mobile/first-party/team-rooms'){
+    if(url.searchParams.get('op')==='unread')reads.unread++
+    else if(!url.search){reads.teams++;await gate}
+   }
+   if(url.pathname==='/api/mobile/coach/messages')reads.coach++
+   if(url.pathname==='/api/mobile/first-party/player-chats'&&++reads.players===1)return Response.json({ok:false},{status:503})
+   return original(input,init)
+  }
+ })
+ const counts=()=>page.evaluate(()=>Reflect.get(window,'inboxReads'))
+ await page.locator('.app-navigation [data-screen="teams"]').click()
+ const opening={teams:1,unread:1,coach:1,players:1}
+ await expect.poll(counts).toEqual(opening)
+ await expect(page.locator('.inbox-loading')).toBeVisible()
+ await bounded(page)
+ await page.evaluate(()=>Reflect.get(window,'releaseTeams')())
+ const search=page.getByRole('searchbox',{name:'Search chats'})
+ await search.fill('Taylor Morgan')
+ const results=page.locator('[data-chats-find]')
+ await expect(results.getByRole('button',{name:/^Taylor Morgan/})).toBeVisible()
+ await search.fill('Friday Rally')
+ await expect(results.getByRole('status')).toContainText('Some chats couldn’t be checked')
+ expect(await counts()).toEqual(opening)
+ await results.getByRole('button',{name:'Refresh chats'}).click()
+ await expect(results.getByRole('button',{name:/^Friday Rally/})).toBeVisible()
+ await expect(search).toHaveValue('Friday Rally')
+ expect((await counts()).players).toBe(2)
+})
+
+test('warm tab returns paint the current calendar immediately and ignore a late Chats response',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date(2026,10,8,8))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1&training-inbox-review=1')
+ const event='.lab-up-next [data-calendar-state=event]'
+ await expect(page.locator(event)).toBeVisible()
+ const title=await page.locator(event+' [data-next-title]').innerText()
+ await page.evaluate(()=>{
+  const original=window.fetch
+  const gate=new Promise<void>(resolve=>Object.assign(window,{releaseLists:resolve}))
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname==='/api/mobile/first-party/team-rooms'&&url.searchParams.get('op')!=='unread'){
+    const response=await original(input,init)
+    if(!url.search)Object.assign(window,{chatWaiting:true})
+    await gate
+    return response
+   }
+   return original(input,init)
+  }
+ })
+ await page.locator('.app-navigation [data-screen="teams"]').click()
+ await page.waitForFunction(()=>Reflect.get(window,'chatWaiting'))
+ const top=await page.evaluate(()=>{
+  document.querySelector<HTMLButtonElement>('.app-navigation [data-screen="compete"]')!.click()
+  return {match:document.querySelector('[data-compete-next-match] [data-calendar-state]')?.getAttribute('data-calendar-state'),
+   y:document.querySelector('#app-tool-results')!.getBoundingClientRect().top}
+ })
+ expect(top.match).toBe('event')
+ await expect(page.locator('.compete-teams-loading')).toBeVisible()
+ await page.evaluate(()=>Reflect.get(window,'releaseLists')())
+ await expect(page.locator('[data-compete-team-list] [data-team-action="chat"]').first()).toBeVisible()
+ expect(Math.abs(await page.locator('#app-tool-results').evaluate(e=>e.getBoundingClientRect().top)-top.y)).toBeLessThan(4)
+ await expect(page.locator('.chats-intro')).toHaveCount(0)
+ expect(await page.evaluate(selector=>{
+  document.querySelector<HTMLButtonElement>('.app-navigation [data-screen="lab"]')!.click()
+  return document.querySelector(selector+' [data-next-title]')?.textContent
+ },event)).toBe(title)
+ await bounded(page)
+})
+
 test('first-party team chat keeps the existing inbox and uses only scoped routes',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin)
@@ -16275,6 +16357,56 @@ for(const guest of [false,true])test(`first-party Explore searches reviewed leag
  expect(requests).toEqual([{...expected,query:''},...Array(4).fill(expected)])
 })
 
+test('Explore shows the first available event, retries only the missing source and stabilizes a return visit',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date('2026-11-11T18:00:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?nearby-explore=local')
+ await expect(page.locator('.lab-today')).toBeVisible()
+ await page.evaluate(()=>{
+  const original=window.fetch,reads={leagues:0,tournaments:0}
+  const firstLeague=new Promise<void>(resolve=>Object.assign(window,{failLeague:resolve}))
+  const returning=new Promise<void>(resolve=>Object.assign(window,{releaseReturn:resolve}))
+  Object.assign(window,{playReads:reads})
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname==='/api/mobile/first-party/competitions'){
+    if(++reads.leagues===1){await firstLeague;return Response.json({ok:false},{status:503})}
+    if(reads.leagues===3)await returning
+   }
+   if(url.pathname==='/api/mobile/first-party/tournaments'&&++reads.tournaments===2)await returning
+   return original(input,init)
+  }
+ })
+ const readCounts=()=>page.evaluate(()=>Reflect.get(window,'playReads'))
+ const tab=page.locator('.app-navigation [data-screen="explore"]')
+ const events=page.locator('[data-explore-kind]')
+ const tournament=page.getByRole('button',{name:'View tournament Northside Open'})
+ const position=()=>page.locator('#explore-courts-title').evaluate(e=>e.getBoundingClientRect().top)
+ await tab.click()
+ await expect(tournament).toBeEnabled()
+ await expect(events).toHaveCount(1)
+ const original=await tournament.elementHandle()
+ await page.evaluate(()=>Reflect.get(window,'failLeague')())
+ await page.locator('[data-nearby-retry]').click()
+ await expect(events).toHaveCount(2)
+ await expect(events.first()).toHaveAttribute('data-explore-kind','league')
+ expect(await original!.evaluate(e=>e.isConnected)).toBe(true)
+ expect(await readCounts()).toEqual({leagues:2,tournaments:1})
+ const top=await position()
+ await page.locator('.app-navigation [data-screen="more"]').click()
+ await tab.click()
+ await expect.poll(readCounts).toEqual({leagues:3,tournaments:2})
+ await expect(events).toHaveCount(0)
+ expect(Math.abs(await position()-top)).toBeLessThan(2)
+ await page.getByRole('combobox',{name:'Area',exact:true}).selectOption('stl')
+ await page.evaluate(()=>Reflect.get(window,'releaseReturn')())
+ await expect(page.locator('[data-explore-events][data-checking]')).toHaveCount(0)
+ await expect(events).toHaveCount(1)
+ await expect(events.first()).toHaveAttribute('data-explore-kind','league')
+ await bounded(page)
+})
+
 for(const guest of [false,true])test(`first-party Explore shows upcoming play and public courts for ${guest?'guests':'members'}`,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-11T18:00:00Z'))
@@ -19346,7 +19478,8 @@ test('Compete opens Needs reply in the first unanswered match’s week',async({p
  const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
  const close=calendar.getByRole('button',{name:'Close',exact:true})
  await expect(calendar.getByRole('combobox',{name:'Show',exact:true})).toHaveValue('needs-reply')
- await expect(calendar.locator('.cal-period h3')).toHaveText('Mon, Nov 9, 2026 – Sun, Nov 15, 2026')
+ await expect(calendar.locator('.cal-period h3')).toHaveAccessibleName('Mon, Nov 9, 2026 – Sun, Nov 15, 2026')
+ await expect(calendar.locator('.cal-period h3')).toHaveText(/Nov 9\s*–\s*15, 2026/)
  await expect(calendar.locator('.cal-event')).toHaveCount(1)
  const match=calendar.locator('.cal-event').filter({hasText:'Parkside'})
  await expect(match).toBeVisible()
@@ -19362,6 +19495,49 @@ test('Compete opens Needs reply in the first unanswered match’s week',async({p
  await expect(shortcut).toBeHidden()
  await expect(nextMatch).toBeFocused()
 })
+test('Calendar switches views without reloading current dates and rechecks on refresh, expiry and reopen',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const now=new Date('2026-11-11T18:00:00Z')
+ await page.clock.setFixedTime(now)
+ await page.setViewportSize({width:320,height:700})
+ await page.goto(origin+'/?large=1')
+ await expect(page.locator('.lab-up-next [data-calendar-state=event]')).toBeVisible()
+ const calendar=page.getByRole('dialog',{name:'Your calendar',exact:true})
+ const open=page.locator('.native-calendar-entry')
+ const click=async(selector:string)=>{
+  await calendar.locator(selector).click()
+  await expect(calendar.locator('[data-cal-refresh]')).toBeEnabled()
+ }
+ await open.click()
+ await expect(calendar.locator('[data-cal-day]:enabled')).toHaveCount(7)
+ const week=await calendarRequestCount(page)
+ await click('[data-cal-today]')
+ await expect(calendar.locator('[aria-current=date]')).toHaveAttribute('aria-pressed','true')
+ await click('[data-cal-mode=week]')
+ expect(await calendarRequestCount(page)).toBe(week)
+ await click('[data-cal-mode=month]')
+ await expect(calendar.locator('[data-cal-day]')).toHaveCount(30)
+ expect(await calendarRequestCount(page)).toBe(week+1)
+ const input=calendar.locator('[data-cal-query]')
+ await input.fill('Riverside')
+ await click('[data-cal-mode=agenda]')
+ await expect(calendar.locator('[data-cal-mode=agenda]')).toBeFocused()
+ await expect(input).toHaveValue('Riverside')
+ await expect(calendar.locator('.cal-event-time').first()).toHaveText('7:30 PM')
+ await expect(calendar.locator('.cal-grid')).toHaveCount(0)
+ expect(await calendarRequestCount(page)).toBe(week+1)
+ await click('[data-cal-refresh]')
+ expect(await calendarRequestCount(page)).toBe(week+2)
+ await page.clock.setFixedTime(new Date(now.getTime()+61_000))
+ await click('[data-cal-mode=month]')
+ expect(await calendarRequestCount(page)).toBe(week+3)
+ await calendar.locator('[data-cal-close]').click()
+ await open.click()
+ await expect(calendar.locator('[data-cal-day]:enabled')).toHaveCount(7)
+ expect(await calendarRequestCount(page)).toBe(week+4)
+ expect(await calendar.locator('.cal-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+})
+
 test('Compete opens the next match, updates availability and hides a withdrawn match',async({page},info)=>{
  const now=new Date(2026,10,8,8)
  await page.clock.setFixedTime(now)
@@ -19552,7 +19728,8 @@ test('Compete follows a match into another week and opens that week in Calendar'
  const exactMatch=calendar.locator('[data-cal-event="competition:league:city-league:match-one"]')
  await expect(exactMatch).toBeFocused()
  await expect(exactMatch).toBeInViewport()
- await expect(calendar.locator('.cal-period h3')).toHaveText('Mon, Nov 9, 2026 – Sun, Nov 15, 2026')
+ await expect(calendar.locator('.cal-period h3')).toHaveAccessibleName('Mon, Nov 9, 2026 – Sun, Nov 15, 2026')
+ await expect(calendar.locator('.cal-period h3')).toHaveText(/Nov 9\s*–\s*15, 2026/)
  await expect(calendar.locator('.cal-event.competition')).toHaveCount(1)
  expect(await calendar.locator('.cal-body').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
  await calendar.getByRole('button',{name:'Close',exact:true}).click()

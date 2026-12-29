@@ -157,8 +157,14 @@ export function createCoachChatsInbox(client:SupabaseClient,owner:string,current
    if(restoreFocus&&element.isConnected)element.querySelector<HTMLButtonElement>('[data-coach-chat-refresh]')?.focus({preventScroll:true})
   }
  }
+ const start=()=>{
+  if(!active()||started)return
+  started=true
+  void refresh()
+ }
  return {
-  mount(host:HTMLElement){if(!active())return;host.append(element);if(!started){started=true;void refresh()}},
+  start,
+  mount(host:HTMLElement){if(!active())return;host.append(element);start()},
   update(value:ChatUnread|null){if(!active())return;summary=value?.owner===owner?value:null;paintRows()},
   setPins(keys:readonly string[],toggle:(key:string)=>void){
    togglePin=toggle

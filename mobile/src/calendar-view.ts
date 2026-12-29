@@ -46,6 +46,7 @@ import {matchTargetLimit,readScorecardPractice,calendarPracticeFocusVersion} fro
 import websiteUi from '../generated/website-ui.json'
 
 const label=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})
+const weekDates=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
 function previousMatchSchedule(before:Pick<CalendarOccurrence,'date'|'time'>&{location?:string},after:CalendarOccurrence){
  const beforeTime=before.time.slice(0,5),afterTime=after.time.slice(0,5)
  return [
@@ -97,6 +98,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let disposed=false,busy=false,calendar:NativeCalendar|null=null,notice='',mode:'week'|'month'=tournamentShortcut||highlight?.filter==='competition'?'month':'week',anchor=initialTournamentMatch?.date??highlight?.event?.date??localCalendarDate(),day='',shown=100,panel:Panel=linkedPractice?'linked-practice':'agenda',returnPanel:Panel='agenda'
  let practiceLookupFailed=false
  let failedRefresh:RefreshContext|null=null
+ let reuseDatesUntil=0
  let filter:CalendarFilter=tournamentShortcut?'competition':typeof initial==='string'?initial:highlight?.filter??'all'
  let practiceView:ReturnType<typeof openPlayerPractices>|ReturnType<typeof openCaptainPractices>|null=null
  let teamMatchView:ReturnType<typeof openTeamNextMatch>|null=null
@@ -373,6 +375,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const refresh=async(context:RefreshContext={})=>{
   if(!active())return
+  reuseDatesUntil=0
   void schoolDates.refresh()
   const {message='',reviewReply}=context
   const calendarPracticeSnapshot=calendar?.practices&&calendar.range.from===range().from&&calendar.range.to===range().to?JSON.stringify(calendar.practices):undefined
@@ -400,9 +403,22 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     }
    }
    calendar=value;shown=100;panel='agenda'
+   if(!document.hidden&&!value.warnings.length)reuseDatesUntil=Date.now()+60_000
   }
   catch{if(active()){calendar=null;failedRefresh=context;notice=(message?message+' ':'')+'Your calendar couldn’t load. Check your connection and retry.'}}
   finally{if(active())finishAgendaRead(context)}
+ }
+ // Today/Week and Month/Agenda can be different views of the same dates.
+ // Only reuse the open dialog's successful read. Refresh and writes always
+ // follow the normal read path, as do date changes and incomplete results.
+ const changeView=(focusControl:string)=>{
+  const expected=range()
+  if(calendar&&calendar.range.from===expected.from&&calendar.range.to===expected.to&&
+   Date.now()<reuseDatesUntil&&!pending&&!notice&&!failedRefresh&&!initialEvent&&!initialTournamentMatch){
+   shown=100
+   render()
+   dialog.querySelector<HTMLElement>(focusControl)?.focus({preventScroll:true})
+  }else void refresh({focusControl})
  }
  const unlinkPractice=(id:string)=>{
   if(id===scheduledPracticeId)scheduledPracticeId=''
@@ -484,7 +500,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const hitRemoved={message:'Hitting plan removed.',focusControl:'[data-cal-filter]'}
  const perform=async(intent:CalendarIntent)=>{
   if(!active()||busy||pending)return
-  busy=true;pending=intent;notice='Saving your calendar change…';render()
+  busy=true;reuseDatesUntil=0;pending=intent;notice='Saving your calendar change…';render()
   try{
    const result=await calendarRequest(client,owner,active,{},intent);if(!active())return
    if(intent.action==='respond'){
@@ -636,7 +652,9 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(event)eyebrow=isPracticeInProgress(event,now)?'Scheduled now':event.date===today?'Today':'Next in this view'
   const top=`<div class="cal-hero-top"><small class="stat-eyebrow">${eyebrow}</small><span aria-hidden="true">${websiteUi.icons.leagues}</span></div>`
   if(!event)return top+'<h2>Your tennis calendar</h2><p>Personal plans and shared dates.</p>'
-  const time=event.groupPractice?formatCaptainPracticeTimeRange(event.time):event.hittingPlan||event.chatHit?formatCaptainPracticeTimeRange(event.time)+' CT':event.time?event.time.slice(0,5)+(event.endTime?' – '+event.endTime:''):''
+  const hit=event.hittingPlan||event.chatHit
+  const start=event.time.slice(0,5)
+  const time=hit?formatCaptainPracticeTimeRange(start)+' CT':start?formatCaptainPracticeTimeRange(start,event.groupPractice?undefined:event.endTime?.slice(0,5)):''
   const dateAndTime=[event.date===today?'':label(event.date),time].filter(Boolean).join(' · ')
   const replyStatus=event.matchNeedsReply||event.hittingPlan||event.chatHit||event.groupPractice||firstPartyBuild&&event.source==='team'&&event.kind==='practice'?`<p id="cal-highlight-reply"${event.matchNeedsReply?' data-cal-reply-needed':''}>${event.groupPractice?'Group practice · ':''}${html(event.readiness)}</p>`:''
   const invite=firstPartyBuild&&event.source==='team'&&event.kind==='practice'
@@ -667,7 +685,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const heading=e.date!==last?'<h3 class="cal-date">'+html(label(e.date))+'</h3>':''
    last=e.date
    const hit=e.hittingPlan||e.chatHit
-   const time=hit||e.groupPractice?formatCaptainPracticeTimeRange(e.time):e.time?e.time.slice(0,5):e.source==='team'?'TBD':'All day'
+   const time=e.time?formatCaptainPracticeTimeRange(e.time.slice(0,5)):e.source==='team'?'TBD':'All day'
    const type=e.groupPractice?'Group practice':hit?'Hitting plan':e.practiceFocus?'Practice':e.source==='competition'?e.kind:e.source==='coach'?'Coach':e.source==='team'?(e.kind==='match'?'Team match':'Team practice · '+(calendar?.practices?.find(p=>p.id===e.id)?.scope.teamName||'')):'Personal'
    const readiness=(e.readiness?`<span${needsMatchReply(e,now)?' data-cal-reply-needed':''}>${html(e.readiness)}</span>`:'')+completionBadge(e)
    const scheduled=canOpenPractice(e)
@@ -740,8 +758,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   for(let d=window.from;d<=window.to;d=shiftCalendarDay(d,1))dates.push(d)
   const lead=mode==='month'?(new Date(window.from+'T12:00:00Z').getUTCDay()+6)%7:0
   const now=new Date()
-  const list=visible(events),local=localCalendarDate(now),period=mode==='month'?new Date(window.from+'T12:00:00').toLocaleDateString(undefined,{month:'long',year:'numeric'}):label(window.from)+' – '+label(window.to)
-  const days=dates.map(date=>{
+  const list=visible(events),local=localCalendarDate(now)
+  const fullPeriod=mode==='month'?new Date(window.from+'T12:00:00').toLocaleDateString(undefined,{month:'long',year:'numeric'}):label(window.from)+' – '+label(window.to)
+  const period=mode==='week'&&weekDates.formatRange?weekDates.formatRange(new Date(window.from),new Date(window.to)):fullPeriod
+  const days=agendaOnly?'':dates.map(date=>{
    const matches=byDate.get(date)??[]
    return `<button data-cal-day="${date}" aria-label="${html(dateLabel(date,matches.length))}" aria-pressed="${day===date}" ${date===local?'aria-current="date"':''} ${busy?'disabled':''}><span>${Number(date.slice(8))}</span><span class="cal-dots" aria-hidden="true">${dateDots(matches)}</span></button>`
   }).join('')
@@ -750,7 +770,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    ${(['week','month','agenda'] as const).map(m=>'<button data-cal-mode="'+m+'" aria-pressed="'+(agendaOnly?m==='agenda':mode===m&&day!==local)+'" '+(busy?'disabled':'')+'>'+m[0].toUpperCase()+m.slice(1)+'</button>').join('')}
   </div>
   <div class="cal-page">
-   <div class="cal-period"><button class="secondary" data-cal-step="-1" aria-label="Previous ${mode}" ${busy?'disabled':''}>‹</button><h3>${html(period)}</h3><button class="secondary" data-cal-step="1" aria-label="Next ${mode}" ${busy?'disabled':''}>›</button></div>
+   <div class="cal-period"><button class="secondary" data-cal-step="-1" aria-label="Previous ${mode}" ${busy?'disabled':''}>‹</button><h3 aria-label="${html(fullPeriod)}">${html(period)}</h3><button class="secondary" data-cal-step="1" aria-label="Next ${mode}" ${busy?'disabled':''}>›</button></div>
    ${agendaOnly?'':`<div class="cal-grid" aria-label="Choose a date">${['M','T','W','T','F','S','S'].map(d=>'<span class="cal-weekday" aria-hidden="true">'+d+'</span>').join('')}${'<span></span>'.repeat(lead)}${days}</div>`}
    <div data-cal-plan>${planSummary(events)}</div>
   </div>
@@ -1088,7 +1108,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   on('[data-cal-discard]',()=>{if(discardDestination==='agenda')returnAgenda();else dispose()})
   on('[data-cal-refresh]',()=>void refresh(failedRefresh??{focusControl:'[data-cal-refresh]'}));on('[data-cal-new]',()=>{rememberAgenda({kind:'new'});setDraft()});on('[data-cal-recover]',()=>void recover())
   on('[data-cal-practice-retry]',()=>void readLinkedPractice())
-  on('[data-cal-today]',()=>{agendaOnly=false;mode='week';anchor=localCalendarDate();day=anchor;void refresh({focusControl:'[data-cal-today]'})})
+  on('[data-cal-today]',()=>{agendaOnly=false;mode='week';anchor=localCalendarDate();day=anchor;changeView('[data-cal-today]')})
   on('[data-cal-mode]',b=>{
    const compact=b.dataset.calMode==='agenda'
    const next=compact?'month':b.dataset.calMode as typeof mode
@@ -1098,7 +1118,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    anchor=nextAnchor
    if(compact||day===localCalendarDate()||mode===next)day=''
    mode=next;agendaOnly=compact
-   void refresh({focusControl:`[data-cal-mode="${b.dataset.calMode}"]`})
+   changeView(`[data-cal-mode="${b.dataset.calMode}"]`)
   })
   const page=dialog.querySelector<HTMLElement>('.cal-page')
   if(page){
@@ -1465,7 +1485,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const agendaClock=window.setInterval(tickAgenda,30000)
  let hiddenAt:number|undefined
  const resumeCalendar=()=>{
-  if(document.hidden){hiddenAt=Date.now();return}
+  if(document.hidden){hiddenAt=Date.now();reuseDatesUntil=0;return}
   const stale=hiddenAt!==undefined&&Date.now()-hiddenAt>=60000
   hiddenAt=undefined
   if(!stale||!active()||busy||!calendar?.groupPractices?.length||dirty()||hitConversation?.isOpen()||

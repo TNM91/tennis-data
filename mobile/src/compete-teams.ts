@@ -47,7 +47,7 @@ export function mountCompeteTeams(section:HTMLElement,client:SupabaseClient,owne
  const list=section.querySelector<HTMLElement>('[data-compete-team-list]')!
  const active=()=>section.isConnected&&current()
  const load=async(restore?:'return'|'retry')=>{
-  list.innerHTML='<p role="status" tabindex="-1">Loading your teams…</p>'
+  list.innerHTML='<p class="compete-teams-loading" role="status" tabindex="-1">Loading your teams…</p>'
   if(restore==='retry')list.querySelector<HTMLElement>('p')?.focus({preventScroll:true})
   const opener=document.activeElement
   try{

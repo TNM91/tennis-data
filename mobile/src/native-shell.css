@@ -139,12 +139,64 @@ body[data-screen=teams] .chat-organized-row .chats-team-avatar {
 }
 
 /* Discovery, team actions and on-court tools */
+.native-calendar-screen .cal-event-time {
+ flex-basis:4.7em;font-size:.8125rem;font-weight:650;font-variant-numeric:tabular-nums;color:var(--premium-ice);
+}
+.native-calendar-screen .cal-event-copy {min-inline-size:0}
+.native-calendar-screen .cal-period h3 {font-variant-numeric:tabular-nums;text-wrap:balance}
 body[data-screen=explore] .explore-nearby-section .explore-nearby-message {
  border:0;background:none;box-shadow:none;padding:0;font-size:.875rem;line-height:1.45;color:#c2d6f2;
 }
+body[data-screen=explore] [data-explore-events][data-checking] {
+ display:flex;flex-direction:column;min-block-size:5.25rem;
+}
+body[data-screen=explore] [data-explore-events][data-checking]::after {
+ content:"";flex:1 0 0;border-radius:var(--shell-radius);
+ background:linear-gradient(100deg,#7bb6ff16,#7bb6ff04);margin-top:6px;
+}
+body[data-screen=explore] .explore-event time.match-day-stamp {
+ justify-items:stretch;padding:0;gap:0;align-self:center;
+}
+body[data-screen=explore] .explore-nearby button.explore-event.secondary {
+ grid-template-columns:minmax(44px,auto) minmax(0,1fr) auto;
+ padding:12px;gap:12px;border-color:var(--shell-edge);background:var(--shell-tile);border-radius:var(--shell-radius);
+}
+body[data-screen=explore] .explore-event-list li:first-child button.explore-event.secondary {
+ background:var(--shell-panel);border-color:#77b3f267;
+}
+body[data-screen=explore] .explore-event-copy {gap:3px;font-size:.8125rem}
+body[data-screen=explore] .explore-event-copy>span:first-child {
+ color:var(--shell-sky);text-transform:uppercase;letter-spacing:.1em;font-weight:750;font-size:.6875rem;
+}
+body[data-screen=explore] .explore-event-copy strong {font-size:1rem;line-height:1.2;letter-spacing:-.015em}
 body[data-screen=explore] .explore-nearby-section .explore-other-events button.secondary,
 body[data-screen=explore] .explore-nearby-section .explore-find-courts {
  background:var(--shell-panel);border-color:var(--shell-edge);
+}
+body[data-screen=teams] .inbox-progress {
+ display:flex;align-items:center;min-height:44px;width:fit-content;max-width:68%;padding:4px 10px;
+ color:var(--shell-sky);border-radius:12px;background:#07172ce8;font-size:.875rem;font-weight:600;
+}
+body[data-screen=teams] .inbox-loading {display:grid;gap:10px;margin-top:16px}
+body[data-screen=teams] .inbox-loading>div {
+ display:grid;grid-template-columns:44px 1fr;align-items:center;gap:12px;min-height:68px;
+ border-bottom:1px solid var(--shell-rule);
+}
+body[data-screen=teams] .inbox-loading>div::before {
+ content:"";width:44px;height:44px;background:var(--shell-tile);border-radius:14px;
+}
+body[data-screen=teams] .inbox-loading>div::after {
+ content:"";width:min(76%,14rem);height:28px;
+ background:linear-gradient(#87bfff36 0 0) left top/100% 10px no-repeat,
+  linear-gradient(#87bfff20 0 0) left bottom/65% 8px no-repeat;
+}
+body[data-screen=teams] .inbox-loading>div:nth-child(odd)::after {width:min(62%,11rem)}
+body[data-screen=compete] .compete-teams .compete-teams-loading {
+ display:flex;align-items:center;gap:12px;min-block-size:calc(36px + 2.8rem);margin:0;
+ padding:14px 16px;background:var(--shell-tile);border:1px solid var(--shell-edge);border-radius:var(--shell-radius);
+}
+body[data-screen=compete] .compete-teams-loading::before {
+ content:"";width:12px;height:12px;flex:none;border:2px solid var(--shell-sky);border-radius:50%;
 }
 body[data-screen=compete] .compete-teams article.compete-team-card {
  background:var(--shell-tile);border:1px solid var(--shell-edge);border-radius:var(--shell-radius);padding:14px 16px;
@@ -175,6 +227,7 @@ body .training-dialog .training-filters>summary {
 .training-filters[open] :is(.training-setup-filter,.training-tracked-filter,#training-tracked-help) {margin-bottom:10px}
 body .training-dialog .training-catalog-controls:not(:has(details[open])) {padding-bottom:0;border-bottom:0}
 @media(max-width:360px) {
+ body[data-screen=compete] .compete-teams .compete-teams-loading {min-block-size:calc(84px + 2.8rem)}
  .training-filters:not([open]) [data-filter-summary] {display:block;margin-inline:18px 0}
 }
 body .training-dialog .training-catalog-controls button.secondary[aria-pressed=true] {
@@ -221,6 +274,7 @@ body[data-screen] :is(button,summary,a[href]) {touch-action:manipulation}
   transition:background-color .15s ease,border-color .15s ease,transform .15s ease;
  }
  body[data-screen] :is(.app-header,.app-hub-tools,.chats-compose-actions,.lab-up-next,.compete-next-match) button:enabled:active {transform:scale(.985)}
+ .inbox-loading>div,.compete-teams-loading::before,[data-explore-events][data-checking]::after,
  .lab-rating-jump:disabled [data-lab-rating],.lab-today:has([data-calendar-state=loading]) [data-today-state] {
   animation:premium-loading 1.4s ease-in-out alternate infinite;
  }

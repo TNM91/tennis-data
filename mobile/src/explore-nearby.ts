@@ -16,7 +16,8 @@ import {loadLatestCourtFeedback} from './personal-match-data'
 import {loadTournaments} from './tournaments-data'
 
 type OpenEvent=(trigger:HTMLElement,id?:string)=>void
-export type NearbyExploreOptions={owner:string;onTournaments:OpenEvent;calendar?:{
+export type ExploreLayout={last?:{area:string;width:number;height:number;empty:boolean}}
+export type NearbyExploreOptions={owner:string;onTournaments:OpenEvent;layout?:ExploreLayout;calendar?:{
  changed:()=>void;open:(trigger:HTMLElement,event:CalendarOccurrence)=>void
 }}
 type ExploreEvent={id:string;kind:'league'|'tournament';name:string;date:string;location:string}
@@ -69,7 +70,7 @@ function eventHtml(event:ExploreEvent){
  const month=monthFormat.format(new Date(`${event.date}T12:00:00Z`))
  const kind=event.kind==='league'?'League':'Tournament'
  return `<li><button class="secondary explore-event" type="button" data-explore-kind="${event.kind}" data-explore-id="${html(event.id)}" aria-label="View ${event.kind} ${html(event.name)}" aria-describedby="explore-${event.kind}-${html(event.id)}">
-  <time datetime="${event.date}"><span>${month}</span><strong>${Number(event.date.slice(-2))}</strong></time>
+  <time class="match-day-stamp" datetime="${event.date}"><small>${month}</small><b>${Number(event.date.slice(-2))}</b></time>
   <span class="explore-event-copy"><span>${kind}</span><strong>${html(event.name)}</strong><span>${html(event.location||'Location to be confirmed')}</span></span>
   <span class="explore-event-arrow" aria-hidden="true">›</span>
  </button><span class="sr-only" id="explore-${event.kind}-${html(event.id)}">${html(formatCalendarDay(event.date))}${event.location?' · '+html(event.location):''}</span></li>`
@@ -88,9 +89,14 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
  const followups=overview.querySelector<HTMLElement>('[data-explore-followups]')!
  const browse=overview.querySelector<HTMLElement>('.explore-nearby-actions')!
  const shortcuts=overview.querySelector<HTMLElement>('.explore-court-shortcuts')!
- let events:ExploreEvent[]=[]
- let loading=true
- let failed=false
+ type Source=ExploreEvent['kind']
+ const sources:Source[]=guest?['league']:['league','tournament']
+ const events=new Map<Source,ExploreEvent[]>()
+ const pending=new Set<Source>()
+ const list=document.createElement('ul')
+ list.className='explore-event-list'
+ const rows=new WeakMap<ExploreEvent,HTMLElement>()
+ const results=upcoming.parentElement!
  let invite:ReturnType<typeof openCourtInvite>|undefined
  let finder:ReturnType<typeof openCourtFinder>|undefined
  let directions:ReturnType<typeof openCourtDirections>|undefined
@@ -110,14 +116,38 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
 
  function render(){
   const local=picker.value==='stl'
-  const visible=events.filter(event=>!local||stLouisArea.test(event.location)).slice(0,4)
+  const loading=pending.size>0
+  const failed=!loading&&events.size<sources.length
+  const today=todayDateKey(new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const visible=sources.flatMap(source=>events.get(source)??[])
+   .filter(event=>event.date>=today&&isValidCalendarDate(event.date)&&(!local||stLouisArea.test(event.location)))
+   .sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name)).slice(0,4)
+  // Keep the original button (and dialog return focus) when a slower feed
+  // inserts a tournament ahead of a league or vice versa.
+  const next=visible.map(event=>{
+   let row=rows.get(event)
+   if(!row){
+    const template=document.createElement('template')
+    template.innerHTML=eventHtml(event)
+    row=template.content.firstElementChild as HTMLElement
+    rows.set(event,row)
+   }
+   return row
+  })
+  for(const row of Array.from(list.children))if(!next.includes(row as HTMLElement))row.remove()
+  next.forEach((row,index)=>{if(row!==list.children[index])list.insertBefore(row,list.children[index]??null)})
+  if(next.length&&!list.parentElement)upcoming.append(list)
+  if(!next.length)list.remove()
+  const last=options.layout?.last
+  const reserve=loading&&last?.area===picker.value&&last.width===window.innerWidth?last:undefined
+  results.style.minBlockSize=reserve?reserve.height+'px':''
+  results.toggleAttribute('data-checking',loading)
   const status=loading?'Checking upcoming play…':failed?'Some events couldn’t load.':visible.length?'':local?'No upcoming events listed in the St. Louis area.':'No upcoming events listed.'
-  upcoming.innerHTML=visible.length?`<ul class="explore-event-list">${visible.map(eventHtml).join('')}</ul>`:''
-  const openPlay=!loading&&!failed&&!visible.length
+  const openPlay=!visible.length&&!failed&&(!loading||reserve?.empty===true)
   const anchor=openPlay?shortcuts:upcoming.parentElement!
   if(anchor.nextElementSibling!==browse)anchor.after(browse)
   browse.classList.toggle('explore-other-events',openPlay)
-  eventStatus.className=status?'explore-nearby-message':'sr-only'
+  eventStatus.className=status&&(!loading||!visible.length)?'explore-nearby-message':'sr-only'
   eventStatus.textContent=status||`${visible.length} upcoming ${visible.length===1?'event':'events'}`
   followups.innerHTML=(!loading&&local&&!visible.length?'<button class="secondary explore-nearby-followup" type="button" data-nearby-widen>Browse all areas</button>':'')+
    (!loading&&failed?'<button class="secondary explore-nearby-followup" type="button" data-nearby-retry>Try again</button>':'')
@@ -128,21 +158,22 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
   render()
  }
 
- async function load(){
-  loading=true
-  render()
-  const [leagues,tournaments]=await Promise.allSettled([
-   loadCompetitions(client,owner,current,'discover'),
-   guest?null:loadTournaments(client,owner,current),
-  ])
-  if(!current())return
-  const today=todayDateKey(new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone)
-  events=[
-   ...(leagues.status==='fulfilled'?leagues.value.leagues.filter(league=>league.status==='active').map(league=>({id:league.id,kind:'league' as const,name:league.name,date:league.startsOn,location:league.location})):[]),
-   ...(tournaments.status==='fulfilled'?tournaments.value?.tournaments.filter(tournament=>tournament.status!=='completed').map(tournament=>({id:tournament.id,kind:'tournament' as const,name:tournament.name,date:tournament.date,location:tournament.location}))??[]:[]),
-  ].filter(event=>event.date>=today&&isValidCalendarDate(event.date)).sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name))
-  failed=leagues.status==='rejected'||tournaments.status==='rejected'
-  loading=false
+ async function read(source:Source):Promise<ExploreEvent[]>{
+  if(source==='league'){
+   const {leagues}=await loadCompetitions(client,owner,current,'discover')
+   return leagues.filter(item=>item.status==='active').map(item=>({id:item.id,kind:source,name:item.name,date:item.startsOn,location:item.location}))
+  }
+  const {tournaments}=await loadTournaments(client,owner,current)
+  return tournaments.filter(item=>item.status!=='completed').map(item=>({id:item.id,kind:source,name:item.name,date:item.date,location:item.location}))
+ }
+ function load(){
+  if(pending.size)return
+  for(const source of sources){
+   if(events.has(source))continue
+   pending.add(source)
+   void read(source).then(rows=>{if(current())events.set(source,rows)},()=>{/* A missing source stays retryable. */})
+    .finally(()=>{pending.delete(source);if(current())render()})
+  }
   render()
  }
 
@@ -173,7 +204,13 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
   }
  }
  void load()
- return {dispose:()=>{invite?.dispose();finder?.dispose();directions?.dispose();info?.dispose()},back:()=>{
+ return {dispose:()=>{
+  // Retain only the occupied space. Every new visit checks access and dates.
+  if(options.layout&&results.isConnected&&!pending.size&&events.size===sources.length){
+   options.layout.last={area:picker.value,width:window.innerWidth,height:results.getBoundingClientRect().height,empty:!list.childElementCount}
+  }
+  invite?.dispose();finder?.dispose();directions?.dispose();info?.dispose()
+ },back:()=>{
   if(finder?.isOpen())return finder.back()
   if(info?.isOpen())return info.back()
   if(directions?.isOpen()){directions.dispose();return true}
