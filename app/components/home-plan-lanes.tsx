@@ -86,9 +86,9 @@ export default function HomePlanLanes() {
     <section className={styles.section} aria-labelledby="home-plan-lanes-title">
       <div className={styles.intro}>
         <div className={styles.introCopy}>
-          <span className={styles.eyebrow}>Choose your lane</span>
-          <h2 id="home-plan-lanes-title">Pick your court.</h2>
-          <p>Same game. Different roles. Open the tools built for how you play tennis.</p>
+          <span className={styles.eyebrow}>Website plans</span>
+          <h2 id="home-plan-lanes-title">Play and organize on the web</h2>
+          <p>These plans are for the website. Player access in the mobile app is free.</p>
         </div>
         <div className={styles.athlete} aria-hidden="true" />
       </div>

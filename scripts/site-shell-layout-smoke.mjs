@@ -99,7 +99,7 @@ for (const viewport of viewports) {
       }
     })
 
-    if (!metrics.bodyText.includes('Tennis decisions')) {
+    if (!metrics.bodyText.includes('More Tennis. One App.')) {
       findings.push({
         viewport: viewport.name,
         type: 'missing-home-copy',

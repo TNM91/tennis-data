@@ -18,6 +18,7 @@ type RouteConfig = {
 const routes: RouteConfig[] = [
   { path: '', changeFrequency: 'weekly', priority: 1.0 },
   { path: '/pricing', changeFrequency: 'monthly', priority: 0.9 },
+  { path: '/app', changeFrequency: 'monthly', priority: 0.9 },
   { path: '/explore', changeFrequency: 'weekly', priority: 0.85 },
   { path: '/player-development', changeFrequency: 'monthly', priority: 0.84 },
   { path: '/compete', changeFrequency: 'weekly', priority: 0.84 },

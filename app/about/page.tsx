@@ -6,7 +6,7 @@ import SiteShell from '@/app/components/site-shell'
 import InfoPage from '@/app/components/info-page'
 import InfoActionGrid, { type InfoActionCard } from '@/app/components/info-action-grid'
 import TierPathway from '@/app/components/tier-pathway'
-import { DATA_ASSIST_STORY, PRODUCT_NORTH_STAR, PRODUCT_UPGRADE_MESSAGE } from '@/lib/product-story'
+import { DATA_ASSIST_STORY, APP_STORY, PRODUCT_MOTTO, PRODUCT_UPGRADE_MESSAGE } from '@/lib/product-story'
 import { buildRouteMetadata } from '@/lib/route-metadata'
 import { buildPublicSectionBreadcrumbJsonLd } from '@/lib/structured-data'
 
@@ -19,15 +19,15 @@ export const metadata: Metadata = buildRouteMetadata({
 
 const aboutActions: InfoActionCard[] = [
   {
-    title: 'Find context',
+    title: 'Explore tennis on the web',
     text: 'Search players, teams, leagues, rankings, flights, and areas before choosing paid tools.',
     href: '/explore',
     cta: 'Open Explore',
     icon: 'exploreTennis',
   },
   {
-    title: 'Make it personal',
-    text: 'Open My Lab, refresh your data, prep Matchup, and keep messages tied to your player record.',
+    title: 'Train with My Lab',
+    text: 'Review your matches and choose a focus for your next practice.',
     href: '/mylab',
     cta: 'Open My Lab',
     icon: 'improveTennis',
@@ -36,7 +36,7 @@ const aboutActions: InfoActionCard[] = [
     title: 'Run the week',
     text: 'Team Hub and League Office reduce scattered work for match weeks and seasons.',
     href: '/pricing',
-    cta: 'Compare tiers',
+    cta: 'Compare website plans',
     icon: 'captainTennis',
   },
 ]
@@ -47,12 +47,13 @@ export default function AboutPage() {
       <JsonLd id="about-breadcrumb-jsonld" data={buildPublicSectionBreadcrumbJsonLd('About', '/about')} />
       <InfoPage
         kicker="About"
-        title="Less guessing. More playing."
-        intro={PRODUCT_NORTH_STAR}
+        title={PRODUCT_MOTTO}
+        intro={APP_STORY.promise}
       >
+        <p>{APP_STORY.player} <Link href="/app">Get the app and start free</Link></p>
         <InfoActionGrid cards={aboutActions} />
 
-        <AboutDetailsSection eyebrow="Plan path" title="Choose the right layer" cue="View tiers">
+        <AboutDetailsSection eyebrow="Website plans" title="Choose your tools on the web" cue="View plans">
           <TierPathway compact framed={false} />
         </AboutDetailsSection>
 

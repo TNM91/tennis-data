@@ -185,10 +185,12 @@ test.describe('TIQ league surfaces', () => {
     const resetBoundary = await isResetBoundaryVisible(page)
     if (resetBoundary) return
 
-    await expect(page.getByRole('heading', { name: 'Tennis decisions, made clearer.' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'More Tennis. One App.' })).toBeVisible()
     await expect(page.getByRole('search', { name: 'Search TenAceIQ' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Start Exploring' })).toBeVisible()
-    await expect(page.getByText('Search players, teams, leagues, rankings, and tournaments for free. Add the right tools when you want help with your game, team, players, competition, or club.')).toBeVisible()
+    await expect(page.getByText('Know who’s in, where to play and what to practice next.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'See app features' })).toHaveAttribute('href', '/app')
+    await expect(page.getByRole('link', { name: 'Get it on Google Play' })).toHaveAttribute('href', 'https://play.google.com/store/apps/details?id=com.tenaceiq.app')
 
     await expect
       .poll(

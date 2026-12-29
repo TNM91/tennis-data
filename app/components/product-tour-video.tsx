@@ -242,12 +242,12 @@ export function ProductTourHomeSpotlight() {
   return (
     <section className={styles.homeSpotlight} aria-labelledby="home-product-tour-title">
       <div className={styles.homeCopy}>
-        <span className={styles.homeEyebrow}>See TenAceIQ in action</span>
-        <h2 id="home-product-tour-title">One connected path through your tennis life.</h2>
+        <span className={styles.homeEyebrow}>Website tour</span>
+        <h2 id="home-product-tour-title">See how to plan your tennis week.</h2>
         <p>{teaser.description}</p>
         <div className={styles.homeActions}>
           <Link className={styles.homePrimaryAction} href="/resources/platform-tour">Open the complete tour</Link>
-          <Link className={styles.homeSecondaryAction} href="/pricing">Compare plans</Link>
+          <Link className={styles.homeSecondaryAction} href="/pricing">Compare website plans</Link>
         </div>
       </div>
       <ProductTourVideoButton

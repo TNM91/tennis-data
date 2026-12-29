@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { buildRouteMetadata } from '@/lib/route-metadata'
 
 export const metadata: Metadata = buildRouteMetadata({
-  title: 'Pricing and Tiers',
+  title: 'Website plans and app pricing',
   description:
-    'Compare TenAceIQ Free, My Lab, Coach Hub, Team Hub, League Office, and Full-Court tiers for tennis discovery, prep, player development, team decisions, tournaments, and league operations.',
+    'Start free as a player in the TenAceIQ app. Compare mobile Pro and competition publishing with the tools and plans available on the website.',
   path: '/pricing',
 })
 
