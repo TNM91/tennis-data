@@ -393,6 +393,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       paintHistory()
       status.textContent = receipt || (matches.length || posted.length || teamCards.length ? '' : 'Your first scorecard will appear here.')
       status.toggleAttribute('data-first-look',!receipt&&!matches.length&&!posted.length&&!teamCards.length)
+      if(status.hasAttribute('data-first-look'))status.insertAdjacentHTML('afterbegin',`<span aria-hidden="true">${websiteUi.icons.matchup}</span>`)
       if (previous) {
         const appended = [...history.querySelectorAll<HTMLButtonElement>('[data-open-scorecard]')]
           .find(button => page.matches.some(row => row.id === button.dataset.scorecardId && !previous.has(row.id)))

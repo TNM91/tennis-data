@@ -1,10 +1,11 @@
 // Clear just the query. The tab's normal input handler updates results and
 // preserves any independent selections such as Teams or Unread.
-export function bindTabSearch(input:HTMLInputElement,options:{live?:boolean;signal?:AbortSignal}={}){
+export function bindTabSearch(input:HTMLInputElement,options:{live?:boolean;signal?:AbortSignal;canClear?:()=>boolean}={}){
  const clear=input.parentElement!.querySelector<HTMLButtonElement>('[data-clear-query]')!
  const listeners={signal:options.signal}
  const update=()=>{clear.hidden=!input.value}
  const reset=()=>{
+  if(options.canClear&&!options.canClear())return
   input.value=''
   input.dispatchEvent(new Event('input',{bubbles:true}))
   input.focus({preventScroll:true})

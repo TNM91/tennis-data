@@ -1,5 +1,6 @@
 import {courtDistanceMiles,stLouisCourts,stLouisCourtSource,stLouisZipPoint,type CourtPoint,type ExploreCourt} from './explore-court-catalog'
 import {openCourtDirections} from './explore-court-directions'
+import {bindTabSearch} from './tab-search'
 import {openCourtInfo,type LoadCourtFeedback} from './explore-court-info'
 import {openCourtInvite,type CourtInviteCalendar} from './explore-court-invite'
 import {nearbyCourtPoint} from './explore-court-location'
@@ -32,7 +33,12 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   </div>
   ${owner?'<div class="court-finder-shortcuts" role="region" aria-label="Saved courts" data-finder-shortcuts hidden></div><p class="sr-only" role="status" data-finder-preference-status></p>':''}
   <form class="court-finder-search" data-finder-search role="search" aria-label="Search courts">
-   <label for="court-finder-query">Court, city or ZIP</label><input id="court-finder-query" type="search" maxlength="80" placeholder="e.g. 63109" autocomplete="off" enterkeyhint="search"><button type="submit">Search</button>
+   <label for="court-finder-query">Court, city or ZIP</label>
+   <div class="tool-query">
+    <input id="court-finder-query" type="search" maxlength="80" placeholder="e.g. 63109" autocomplete="off" enterkeyhint="search">
+    <button type="button" class="secondary" data-clear-query aria-label="Clear court search" hidden>Clear</button>
+   </div>
+   <button type="submit">Search</button>
   </form>
   <button class="secondary court-finder-locate" type="button" data-finder-locate>Use my location</button>
   <p role="status" class="court-invite-status" data-finder-location></p>
@@ -204,6 +210,8 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   originLabel=origin?`Approximate distance from ZIP ${query}`:''
   visible=pageSize;locationStatus.textContent='';render()
  }
+ const syncQuery=bindTabSearch(field)
+ field.oninput=()=>{if(!field.value&&query)searchCourts()}
  search.onsubmit=event=>{event.preventDefault();searchCourts()}
  typeButtons.forEach(button=>{button.onclick=()=>{
   if(!active())return
@@ -219,7 +227,7 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   try{
    const point=await nearbyCourtPoint()
    if(!active()||locationRequest!==request)return
-   origin=point;originLabel='Approximate distance from you';query='';field.value='';visible=pageSize;editing=''
+   origin=point;originLabel='Approximate distance from you';query='';field.value='';syncQuery();visible=pageSize;editing=''
    locationStatus.textContent='';render()
   }catch(error){
    if(!active()||locationRequest!==request)return
@@ -309,7 +317,7 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   }
  }
  dialog.oncancel=event=>{event.preventDefault();back()}
- field.value=initialQuery
+ field.value=initialQuery;syncQuery()
  searchCourts()
  document.body.append(dialog);dialog.showModal()
  if(query){count.focus({preventScroll:true});count.scrollIntoView({block:'nearest'})}

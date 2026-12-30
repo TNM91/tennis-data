@@ -115,7 +115,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
  const title=hub==='compete'?'Compete':hub==='coach'?'Coach & training':'More'
  if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&hub==='more')groups[0].keys.unshift('schools')
  const finder=firstPartyBuild&&hub==='compete'
- const note=organizeFirst?'Start a league or run a tournament.':finder?'Find your next match.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Take your next lesson onto the court. Follow a plan and check in after practice.'
+ const note=organizeFirst?'Start a league or run a tournament.':finder?'Find your next match.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Plan lessons and track practice.'
  if (firstPartyBuild) {
   const unavailable = new Set(['imports','following','matchup','office'])
   for (const group of groups) group.keys = group.keys.filter(key => !unavailable.has(key))

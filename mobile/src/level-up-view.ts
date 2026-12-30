@@ -1,4 +1,5 @@
 import {bindDrillSchedule} from './drill-schedule'
+import {bindTabSearch} from './tab-search'
 import {practiceGoals,goalChoices,recordPracticeGoal,goalCheckHtml} from './practice-goal'
 import {medalReceipts} from './coach-medals'
 import {coachMedals} from '../../lib/coach-medals'
@@ -460,7 +461,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   <h1 tabindex="-1">Training cards</h1><button type="button" class="secondary" data-close aria-label="Close Level Up">Close</button>
  </header>
  <div class="training-catalog-controls">
-  <label>Find a drill<input type="search" maxlength="80" data-search value="${html(query)}" placeholder="Serve, return…"></label>
+  <div><label for="training-drill-search">Find a drill</label>
+   <div class="tool-query"><input id="training-drill-search" type="search" maxlength="80" data-search value="${html(query)}" placeholder="Serve, return…" enterkeyhint="done" autocomplete="off">
+    <button type="button" class="secondary" data-clear-query aria-label="Clear drill search" hidden>Clear</button>
+   </div></div>
   <details class="training-filters" ${filtersExpanded?'open':''}>
   <summary>Drill filters <span data-filter-summary></span></summary>
   <div class="training-setup-filter" role="group" aria-label="Practice setup">
@@ -1515,13 +1519,14 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     catalogLimit=catalogPageSize
     paintCatalog()
    }
+   const syncQuery=bindTabSearch(search,{live:true})
    search.oninput=updateFilters;settingSelect.onchange=updateFilters;timeSelect.onchange=updateFilters
    for(const button of formatButtons)button.onclick=()=>{if(!catalogActive()||!button.isConnected||!trainingFormats.some(format=>format.id===button.dataset.trainingFormat))return;catalogFormat=button.dataset.trainingFormat as TrainingFormat;catalogLimit=catalogPageSize;paintCatalog()}
    trackedButton.onclick=()=>{if(!catalogActive()||!trackedButton.isConnected)return;catalogTracked=!catalogTracked;catalogLimit=catalogPageSize;paintCatalog()}
    clear.onclick=()=>{
     if(!catalogActive()||!clear.isConnected)return
     catalogFormat='';catalogTracked=false
-    search.value='';settingSelect.value='';timeSelect.value='Infinity'
+    search.value='';syncQuery();settingSelect.value='';timeSelect.value='Infinity'
     updateFilters();count.focus()
    }
    paintCatalog()

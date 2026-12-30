@@ -7594,7 +7594,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
    url("./brand/tennis/practice-v3.webp") right center / contain no-repeat;
   border-radius:10px;
  }
- .lab-trophy-case>summary{--scene:url("./brand/tennis/honors-v2.webp")}
+ .lab-trophy-case>summary,.account-overview [data-trophy-link]{--scene:url("./brand/tennis/honors-v2.webp")}
  .team-match-planning-sheet .md-ready[aria-label="Captain readiness"]>small:first-child{
   --bag-height:clamp(62px,19vw,94px);
   --scene:url("./brand/tennis/captain-v4.webp");

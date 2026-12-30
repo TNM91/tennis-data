@@ -72,6 +72,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
   if(openTrophies&&!pending){
    const trophyButton=document.createElement('button')
    trophyButton.type='button';trophyButton.className='secondary';trophyButton.textContent='Open Trophy Case'
+   trophyButton.setAttribute('data-trophy-link','')
    trophyButton.onclick=()=>{if(valid())openTrophies()}
    host.querySelector('.account-overview')!.append(trophyButton)
   }

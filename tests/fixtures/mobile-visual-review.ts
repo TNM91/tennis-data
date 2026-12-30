@@ -191,6 +191,13 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
    await reply.click()
    await expect(page.getByRole('dialog',{name:'Your calendar'})).toBeVisible()
    await capture('calendar')
+   const eventFields=page.locator('.cal-event-summary dl>div:nth-child(-n+2) dd')
+   await expect(eventFields).toHaveCount(2)
+   expect(await eventFields.evaluateAll(nodes=>nodes.map(el=>{
+    const range=document.createRange()
+    range.selectNodeContents(el.querySelector('time')??el)
+    return range.getClientRects().length
+   })),'Practice date and time each fit on one line').toEqual([1,1])
    await start('player-chat=1&chat-inbox-search=1')
    await tab('Explore')
    await expect(page.locator('.explore-other-events [data-nearby-leagues]')).toBeVisible()

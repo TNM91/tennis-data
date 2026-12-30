@@ -78,7 +78,7 @@ export function mountSetupTrophyCase(
   openSeasonPlan?:import('./tiq-season-view').SeasonPlan,
 ) {
   host.innerHTML = `<details class="lab-trophy-case" ${reveal ? 'open' : ''}>
-    <summary><strong>Trophy Case</strong><span>Next medal, coach awards and competition</span></summary>
+    <summary><strong>Trophy Case</strong><span>Medals, awards & titles</span></summary>
     <section class="lab-next-medal" aria-label="Next medal" hidden></section>
     <p role="status" tabindex="-1" data-setup-status></p>
     <div data-player-profile-card></div>

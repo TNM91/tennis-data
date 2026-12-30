@@ -40,8 +40,9 @@ export function openPracticeSeason(client:SupabaseClient,owner:string,scope:Team
  const back=()=>{if(courts?.isOpen())courts.back();else dispose()}
  const dispose=()=>{closed=true;courts?.dispose();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const active=()=>!closed&&current()
- dialog.innerHTML=`<p class="stat-eyebrow">${html(scope.teamName)} · Captain only</p><h1 tabindex="-1" autofocus>Practice season</h1>
- <div data-season></div><button type="button" class="secondary" data-back>Back to practices</button>`
+ dialog.innerHTML=`<button type="button" class="secondary" data-back>Back to practices</button>
+ <p class="stat-eyebrow">${html(scope.teamName)} · Captain only</p><h1 tabindex="-1" autofocus>Practice season</h1>
+ <div data-season></div>`
  const panel=dialog.querySelector<HTMLElement>('[data-season]')!
  type Period='season'|'week'|'previous'
  let savedRange:{start:string;end:string}|undefined

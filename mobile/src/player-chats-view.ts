@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app'
+import {bindTabSearch} from './tab-search'
 import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { Clipboard } from '@capacitor/clipboard'
 import {firstWeek} from './first-week'
@@ -860,9 +861,9 @@ export function openPlayerChats(
         ${connectionHistory(inbox,inviteNames)}
         ${sharedMarkup()}
         ${firstPartyBuild&&!shared&&!newConnections(inbox).length?quickPlayMarkup(inbox,owner):''}
-        ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
-          <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
-          <button class="secondary" type="button" data-hub-clear${hubQuery?'':' hidden'}>Clear search</button></div>
+        ${contacts.length?`<div class="player-chat-hub-search tool-query"><label class="sr-only" for="player-hub-search">Find a contact</label>
+          <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="Find a contact" value="${html(hubQuery)}">
+          <button class="secondary" type="button" data-hub-clear data-clear-query aria-label="Clear search" hidden>Clear</button></div>
           <p class="player-chat-hub-search-status" data-hub-search-status aria-live="polite" aria-atomic="true"></p>
           <ul class="player-chat-hub-contacts">${contacts.map(contact=>`<li data-hub-contact-name="${html(contact.name)}">
             <button type="button" class="secondary player-chat-hub-person" data-player-direct="${html(contact.id)}" aria-label="Message ${html(contact.name)}">${teamChatAvatarHtml(contact.name)}
@@ -888,7 +889,6 @@ export function openPlayerChats(
     for(const row of rows)row.hidden=!contactSearchKey(row.dataset.hubContactName??'').includes(query)
     const count=rows.filter(row=>!row.hidden).length,summary=dialog.querySelector<HTMLElement>('[data-hub-search-status]')
     if(summary)summary.textContent=query?count?`${count} of ${rows.length} players`:'No contacts match. Try another name or clear the search.':''
-    const clear=dialog.querySelector<HTMLButtonElement>('[data-hub-clear]');if(clear)clear.hidden=!hubQuery
   }
   function savedPlayers() {
     const contacts = inbox?.contacts ?? []
@@ -1258,11 +1258,10 @@ export function openPlayerChats(
     if(hubSheet){
       filterHubPlayers()
       const search=dialog.querySelector<HTMLInputElement>('#player-hub-search')
-      if(search)search.oninput=()=>{hubQuery=search.value;filterHubPlayers()}
-      click('[data-hub-clear]',()=>{
-        if(!active()||busy||pending||!search)return
-        hubQuery='';search.value='';filterHubPlayers();search.focus({preventScroll:true})
-      })
+      if(search){
+        bindTabSearch(search,{live:true,canClear:()=>active()&&!busy&&!pending})
+        search.oninput=()=>{hubQuery=search.value;filterHubPlayers()}
+      }
     }
     click('[data-player-clear-selection]',()=>{
       if(!active()||busy||pending)return
