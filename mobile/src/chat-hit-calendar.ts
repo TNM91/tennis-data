@@ -5,11 +5,12 @@ import { hittingPlanStart, hittingPlanTimeZone } from '../../lib/hitting-plan'
 import { todayDateKey } from '../../lib/team-room-match-flow'
 import { addDaysToDateString } from '../../lib/tiq-league-calendar'
 import { calendarOccurrences, type CalendarOccurrence } from './calendar-data'
-import { playing, scheduleSlots } from './calendar-planner'
+import { needsCalendarReply, playing, scheduleSlots } from './calendar-planner'
 import { loadCalendarSources } from './calendar-practices-data'
-import {chatHitWhen,quickHitTimes} from './chat-hit-times'
+import {chatHitWhen,quickHitTimes,type HitPick} from './chat-hit-times'
 
-type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean }
+type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean; bufferUntil?:number }
+const halfHour=30*60_000
 type Check = { slots:Slot[]; partial:boolean }
 type CheckedDays = {from:string;to:string}
 type Selection = Pick<ChatHit,'date'|'time'>
@@ -45,19 +46,50 @@ function reviewClub(form:HTMLFormElement){
 }
 
 // Keep only timing and generic categories in this dialog. No titles, names or locations.
-export function hitCalendarSlots(events:CalendarOccurrence[]):Slot[] {
-  const active=events.filter(e=>playing(e)&&e.practiceCompletion?.state!=='completed')
-  return scheduleSlots(active).map(({start,finish,event:e})=>({
+export function hitCalendarSlots(events:CalendarOccurrence[],protectReply?:string):Slot[] {
+  const active=events.filter(e=>playing(e)&&e.practiceCompletion?.state!=='completed'&&
+    (!needsCalendarReply(e)||e.key===protectReply))
+  return scheduleSlots(active,!!protectReply).map(({start,finish,event:e})=>({
     start,finish,hitId:e.chatHit?.id,lesson:e.kind==='lesson',
+    bufferUntil:protectReply&&finish!==null?finish+halfHour:undefined,
     label:e.chatHit||e.hittingPlan?'Hitting plan':e.kind==='lesson'?'Lesson':e.kind==='practice'?'Practice':
       e.kind==='league'?'League match':e.kind==='tournament'?'Tournament':'Match',
   }))
+}
+
+// Offer one start per day within the dates actually loaded. Leave a half hour
+// after known finishes and use the same nearby-start checks as the chat editor.
+export function hitRescheduleOptions(events:CalendarOccurrence[],range:CheckedDays,hit:ChatHit,protectReply='chat-hit:'+hit.id,now=Date.now()){
+  const picks:HitPick[]=[]
+  if(hit.status!=='accepted'||!(Date.parse(hit.startsAt)>now)||!listedHittingClub(hit.clubId))return picks
+  const slots=hitCalendarSlots(events,protectReply).filter(s=>s.hitId!==hit.id)
+  const [hour,minute]=hit.time.split(':').map(Number)
+  for(let day=0;day<=3&&picks.length<2;day++){
+    const date=addDaysToDateString(hit.date,day)
+    if(date>range.to)break
+    if(date<range.from)continue
+    // Prefer a later time today, then the same club time on nearby dates.
+    const shifts=day?[0,30,-30,60,-60]:[30,60,90,120,150,180,-30,-60,-90,-120,-150,-180]
+    for(const shift of shifts){
+      const minutes=hour*60+minute+shift
+      if(minutes<420||minutes>1260)continue
+      const time=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+      const start=hittingPlanStart({date,time})
+      if(!start||start.getTime()-now<halfHour||start.getTime()-now>365*86400000)continue
+      if(hitCalendarWarning(slots,start.getTime()))continue
+      picks.push({date,time,start})
+      break
+    }
+  }
+  return picks
 }
 
 export function hitCalendarWarning(slots:Slot[], start:number, replacing?:string) {
   const relevant=slots.filter(slot=>!replacing||slot.hitId!==replacing)
   const overlap=relevant.find(slot=>slot.start===start || (slot.start<start && slot.finish!==null && slot.finish>start))
   if(overlap)return {label:overlap.start===start?'Same start time':'Schedule overlap',event:overlap}
+  const tight=relevant.find(s=>s.bufferUntil!==undefined&&s.finish!==null&&s.finish<=start&&start<s.bufferUntil)
+  if(tight)return {label:'Less than 30 min between plans',event:tight}
   // Without a confirmed end, nearby starts are a heads-up, not a known overlap.
   const nearby=relevant.filter(slot=>{
     if(slot.start<start && slot.finish!==null)return false
@@ -90,17 +122,17 @@ export const hitCalendarMarkup=`<div class="hit-calendar" data-hit-calendar hidd
 // Share one short-lived read across edits, quick picks and redraws of this player's chat.
 export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=>boolean) {
   const ttl=60000
-  let cache: (CheckedDays & {until:number;result:Promise<Check|null>})|undefined
-  function read(date:string,force:boolean) {
-    if(!force&&cache&&cache.from<=date&&date<=cache.to&&cache.until>Date.now())return cache
+  let cache: (CheckedDays & {until:number;result:Promise<Check|null>;protectReply?:string})|undefined
+  function read(date:string,force:boolean,protectReply?:string) {
+    if(!force&&cache&&cache.protectReply===protectReply&&cache.from<=date&&date<=cache.to&&cache.until>Date.now())return cache
     const from=addDaysToDateString(date,-1),to=addDaysToDateString(date,7)
     // Include adjacent days for venue zones that cross midnight.
     const range={from:addDaysToDateString(from,-1),to:addDaysToDateString(to,1)}
     const result=loadCalendarSources(client,owner,active,range).then(calendar=>({
-      slots:hitCalendarSlots(calendarOccurrences(calendar)),
+      slots:hitCalendarSlots(calendarOccurrences(calendar),protectReply),
       partial:calendar.warnings.length>0||!!calendar.practicesUnavailable,
     })).catch(()=>null)
-    cache={from,to,until:Date.now()+ttl,result}
+    cache={from,to,until:Date.now()+ttl,result,protectReply}
     return cache
   }
 
@@ -194,7 +226,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     return pick&&{date:pick.date,time:pick.time}
   }
 
-  function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void,addBackups?:(starts:string[])=>void) {
+  function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void,addBackups?:(starts:string[])=>void,protectReply?:string) {
     clearTimeout(expiry)
     const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel],[data-hit-compare]')
     if(checkPanel)bindPreview(checkPanel)
@@ -335,7 +367,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       }
       timer=setTimeout(()=>{
         if(!current())return
-        const request=read(slot.date,force)
+        const request=read(slot.date,force,protectReply)
         timer=setTimeout(()=>{
           finish(null,Date.now()+ttl)
           revision++

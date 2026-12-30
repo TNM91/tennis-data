@@ -6,6 +6,7 @@ import { addDaysToDateString } from '../../lib/tiq-league-calendar'
 import { html } from './html'
 
 type Slot = Pick<ChatHit,'date'|'time'>
+export type HitPick = Slot & {start:Date}
 type Selection = Slot & Pick<ChatHit,'clubId'>
 const yearMs = 365 * 86400000
 const halfHour = 30 * 60000
@@ -17,7 +18,7 @@ const fullLabel = new Intl.DateTimeFormat('en-US',{...clubTime,weekday:'long',mo
 
 // These are editable suggestions, never a claim of court or player availability.
 export function quickHitTimes(original?: ChatHit, now = new Date()) {
-  const options: (Slot & {start:Date})[] = []
+  const options: HitPick[] = []
   const add = (slot:Slot, expected?:number) => {
     const start=hittingPlanStart(slot)
     if (!start || (expected!==undefined && start.getTime()!==expected)) return
@@ -51,9 +52,9 @@ export function hitDraftIssue(next:Selection, original?:ChatHit, confirmed?:Chat
   return ''
 }
 
-export function quickHitMarkup(original?:ChatHit,added:readonly string[]=[]) {
-  const choices=quickHitTimes(original)
-  if (!choices.length) return ''
+export function quickHitMarkup(original?:ChatHit,added:readonly string[]=[],calendarPicks?:HitPick[]) {
+  const choices=calendarPicks?.filter(p=>p.start.getTime()>Date.now())??quickHitTimes(original)
+  if (!choices.length) return original?`<small>Confirmed · ${html(chatHitWhen(original))}</small>`:''
   const caption=original?(original.status==='accepted'?'Confirmed':'Proposed')+' · '+chatHitWhen(original):'Quick picks · CT'
   return `<div class="hit-time-picks" role="group" aria-label="Quick times in Central time">
     <small>${html(caption)}</small>

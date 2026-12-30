@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {hitCalendarSlots,hitCalendarWarning,laterHitTime} from '../../mobile/src/chat-hit-calendar'
+import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions,laterHitTime} from '../../mobile/src/chat-hit-calendar'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
 
 const start=Date.parse('2026-11-19T00:00:00Z')
@@ -9,6 +9,33 @@ const event=(extra:Partial<CalendarOccurrence>={}):CalendarOccurrence=>({
 })
 
 describe('private hitting plan calendar check',()=>{
+  const hit={id:'original',room:'r',status:'accepted' as const,proposedBy:'me',date:'2026-11-18',time:'18:00',clubId:'vetta-west',startsAt:new Date(start).toISOString()}
+  const dates={from:hit.date,to:'2026-11-21'}
+  it('protects only the invitation being considered and leaves room after practice',()=>{
+    const practice=event({key:'rsvp',readiness:'No reply yet',kind:'practice',endTime:'19:45'})
+    const other=event({key:'separate',readiness:'No reply yet',matchNeedsReply:true,time:'20:30'})
+    const events=[practice,other,event({source:'chat',chatHit:{...hit,partner:'Secret'}})]
+    const picks=hitRescheduleOptions(events,dates,hit,'rsvp',start-3600000)
+    expect(picks.map(p=>[p.date,p.time])).toEqual([[hit.date,'20:30'],['2026-11-19','18:00']])
+    expect(hitCalendarSlots(events,'rsvp')).toHaveLength(2)
+    const review=hitCalendarSlots(events,'rsvp')
+    expect(hitCalendarWarning(review,start+120*60000,'original')?.label).toBe('Less than 30 min between plans')
+    expect(hitCalendarWarning(review,start+135*60000,'original')).toBeUndefined()
+    expect(hitCalendarSlots(events)).toHaveLength(1)
+    expect(JSON.stringify(picks)).not.toMatch(/Secret|original|private|rsvp/)
+  })
+  it('keeps edits inside the loaded window and skips busy days, stale hits and short notice',()=>{
+    const events=[event({time:'15:00',endTime:'21:00'}),event({date:'2026-11-19',time:'18:00'})]
+    expect(hitRescheduleOptions(events,{...dates,to:hit.date},hit,undefined,start-1000)).toEqual([])
+    expect(hitRescheduleOptions(events,dates,hit,undefined,start-1000).map(p=>p.date)).toEqual(['2026-11-20','2026-11-21'])
+    expect(hitRescheduleOptions([],dates,{...hit,status:'proposed'},undefined,start-1000)).toEqual([])
+    expect(hitRescheduleOptions([],dates,hit,undefined,start)).toEqual([])
+  })
+  it('preserves Central club times across the spring clock change',()=>{
+    const spring={...hit,date:'2027-03-13',startsAt:'2027-03-14T00:00:00Z'}
+    const picks=hitRescheduleOptions([],{from:'2027-03-13',to:'2027-03-14'},spring,undefined,start)
+    expect(picks[1]).toEqual({date:'2027-03-14',time:'18:00',start:new Date('2027-03-14T23:00:00.000Z')})
+  })
   it('checks a practice across time zones, except at the exact end',()=>{
     const slots=hitCalendarSlots([event({kind:'practice',time:'18:30',endTime:'19:30',timeZone:'America/New_York'})])
     expect(hitCalendarWarning(slots,start)).toMatchObject({label:'Schedule overlap',event:{label:'Practice'}})

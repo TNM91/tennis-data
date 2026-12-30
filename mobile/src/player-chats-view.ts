@@ -22,7 +22,7 @@ import {chatHitEvent,openPracticeCalendar,practiceClub,practiceEvent,samePractic
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-hit-contract'
 import { hittingPlanStart } from '../../lib/hitting-plan'
-import { bindHitTimes, hitDraftIssue } from './chat-hit-times'
+import { bindHitTimes, hitDraftIssue, type HitPick } from './chat-hit-times'
 import { hitCalendarForChat } from './chat-hit-calendar'
 import {quickClub,quickPartner,quickPlayMarkup} from './quick-play'
 import { openCourtDirections } from './explore-court-directions'
@@ -90,6 +90,7 @@ export function openPlayerChats(
     captainDraft?: { target: string; text: string }
     practiceInvite?: PracticeInvitation
     onPracticeSent?:()=>void
+    reschedule?: {originalStart:string;clubId:string;pick?:HitPick;picks:HitPick[];reviewOnly:boolean;replyKey?:string;onPending:(pending:boolean)=>void}
     scoreCheck?: { messageId:string; before:string; review:boolean }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
@@ -195,6 +196,8 @@ export function openPlayerChats(
   }
   function close() {
     if ((busy && !previewing) || !active()) return
+    if(initial.reschedule&&room&&room.id===initial.room)
+      initial.reschedule.onPending(room.confirmedHit?.id===initial.hit&&room.hit?.status==='proposed')
     dispose()
     onClose()
   }
@@ -1656,7 +1659,8 @@ export function openPlayerChats(
       editHit({...hitDraft,date,time,options})
     }
     const calendarReady=!busy&&!pending&&!retryVisit
-      ?bindHitCalendar?.(dialog,incoming,replacing,room?.canSuggestHit?suggestHit:undefined,addBackupTimes):undefined
+      ?bindHitCalendar?.(dialog,incoming,replacing,room?.canSuggestHit?suggestHit:undefined,addBackupTimes,
+        replacing&&replacing===initial.hit?initial.reschedule?.replyKey:undefined):undefined
     click('[data-chat-hit-reply]',button=>{
       const response=button.dataset.chatHitReply
       if(response==='accepted'&&calendarReady&&!calendarReady())return
@@ -1964,7 +1968,23 @@ export function openPlayerChats(
     // Only the web form embeds a contact picker. Native Add people and Back
     // request the current contacts when the user actually opens those views.
     if (initial.browser&&!initial.hit) inbox=await readInbox()
-    if (initial.hit) await loadHit(initial.room!,initial.hit)
+    if (initial.hit) {
+      await loadHit(initial.room!,initial.hit)
+      const move=initial.reschedule,hit=room?.hit
+      if(!move||move.reviewOnly||!active()||!room)return
+      // Revalidate against the current conversation, including a change the
+      // other player may already have proposed. Never replace a pending offer.
+      if(room.id!==initial.room||room.group||!room.canSuggestHit||room.confirmedHit||
+         hit?.id!==initial.hit||hit.status!=='accepted'||hit.clubId!==move.clubId||
+         Date.parse(hit.startsAt)!==Date.parse(move.originalStart)||Date.parse(hit.startsAt)<=Date.now()){
+        notice=room.confirmedHit?.id===initial.hit&&hit?.status==='proposed'
+          ?'A change is already pending. Review it with your partner.'
+          :'The plan changed or can’t be moved. Check the latest details in chat.'
+        return
+      }
+      const next=move.pick&&move.pick.start.getTime()>Date.now()?move.pick:null
+      hitDraft={date:next?.date??hit.date,time:next?.time??'',clubId:hit.clubId,replaces:hit.id,calendarPicks:move.picks}
+    }
     else {
       await loadRoom(initial.room!,undefined,initial.practice)
       if(targetCheck)await findOlderCheck()

@@ -5,7 +5,7 @@ import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitEvent,hasPracticeEditor,practiceClub,practiceEvent,practiceMinutes,samePracticeSlot,type PracticeCalendarCopy } from './group-practice-calendar'
 import { clubBookingPhone } from './explore-court-catalog'
 import { hittingClubOptions } from './hitting-club-picker'
-import { chatHitWhen, quickHitMarkup } from './chat-hit-times'
+import { chatHitWhen, quickHitMarkup, type HitPick } from './chat-hit-times'
 import { hitCalendarMarkup } from './chat-hit-calendar'
 import type { SavedCourts } from './explore-saved-courts'
 import { html } from './html'
@@ -16,7 +16,7 @@ export type GroupPracticeDraft = {
   date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string;weeks?:number
   polling?:boolean;poll?:{starts:string[];clubId:string;date:string;time:string}
 }
-export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[]}
+export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[];calendarPicks?:HitPick[]}
 const pad = (value:number) => String(value).padStart(2,'0')
 export const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
 export const practiceMode=(poll:boolean,weekly=false)=>`<div class="practice-mode" role="group" aria-label="Scheduling method">
@@ -219,7 +219,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
           <button type="button" class="secondary" data-hit-remove="${i}" aria-label="Remove ${html(chatHitWhen(slot))}">Remove</button>
         </div>`).join('')}
       </div>`:''}
-      ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined,options.map(slot=>slot.startsAt)):''}
+      ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined,options.map(slot=>slot.startsAt),draft.calendarPicks):''}
       ${practiceDateTime(draft,true)}
       <label>Club<select name="clubId" required>
         <option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}

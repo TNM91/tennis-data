@@ -215,6 +215,15 @@ if(new URL(location.href).searchParams.has('team-practice-review')){
  if(location.search.includes('today-reply=1'))calendarTeamFixture.items[0].response='unanswered'
 }
 const calendarPaths:string[]=[]
+if(location.search.includes('reschedule-hit=1')){
+ const match=calendarFixture.competitions[0]
+ Object.assign(match,{time:'18:00',timeZone:'America/Chicago'})
+ calendarFixture.personal=[]
+ const state=playerChatFixture
+ state.title='Jamie'
+ const slot={date:match.date,time:match.time,clubId:'vetta-west'}
+ state.hit={...slot,id:crypto.randomUUID(),room:state.room,proposedBy:state.player,status:'accepted',startsAt:hittingPlanStart(slot)!.toISOString()}
+}
 if(location.search.includes('reply-timing=1')){
  const match=calendarFixture.competitions[0]
  Object.assign(calendarFixture.personal[0],{title:'Backhand tune-up',date:match.date,time:match.time,recurrenceRule:'',location:'Westside Tennis Club'})
@@ -1923,13 +1932,14 @@ window.fetch=async(input,init)=>{
    return Response.json({...await response.json(),seasonMatches:seasonTestRows.filter(s=>s.match.date>=from&&s.match.date<=to)
     .map(s=>({roomId:chatRoomId,revision:s.id,match:s.match,choice:s.choice,scope:chatTeam}))})
   }
-  if(response.ok&&from&&to&&url.pathname==='/api/mobile/first-party/calendar'&&new Headers(init?.headers).get(privatePracticesHeader)==='1'&&new URL(location.href).searchParams.has('private-calendar-invite')){
+  const includePractice=url.pathname==='/api/mobile/first-party/calendar'&&new Headers(init?.headers).get(privatePracticesHeader)==='1'&&new URL(location.href).searchParams.has('private-calendar-invite')
+  const includeHit=hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'
+  if(response.ok&&from&&to&&(includePractice||includeHit)){
    const f=calendarTeamFixture
-   return Response.json({...await response.json(),practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)})
-  }
-  if(response.ok&&hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'){
    const earlier=playerChatFixture.pastHits.filter(p=>p.date>=from&&p.date<=to)
-   return Response.json({...await response.json(),chatHits:[hit,...earlier].map(p=>({...p,partner:'Jamie'}))})
+   return Response.json({...await response.json(),
+    ...(includePractice?{practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)}:{}),
+    ...(includeHit?{chatHits:[hit,...earlier].map(p=>({...p,partner:'Jamie'}))}:{})})
   }
   if(response.ok&&new URL(location.href).searchParams.has('practice-completion-review')){
    const data=await response.json()

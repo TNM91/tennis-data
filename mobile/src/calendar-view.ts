@@ -36,6 +36,9 @@ import {calendarScorecardSeed,hittingPlanScorecardSeed,type CalendarScorecardSee
 import {clubBookingPhone,hittingPlanCourt,hittingPlanLocation,hittingPlanTitle,stLouisHittingClubs} from './explore-court-catalog'
 import {openCourtDirections} from './explore-court-directions'
 import {openPlayerChats} from './player-chats-view'
+import {hitRescheduleOptions} from './chat-hit-calendar'
+import {chatHitWhen} from './chat-hit-times'
+import type {CalendarChatHit} from '../../lib/chat-hit-contract'
 import {practiceClub} from './group-practice-calendar'
 import {groupPracticesWarning} from '../../lib/calendar-group-practices'
 import {listedHittingClub} from '../../lib/hitting-clubs'
@@ -113,6 +116,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let coachAssignmentView:ReturnType<OpenCalendarCoach>|null=null
  let courtDirections:ReturnType<typeof openCourtDirections>|undefined
  let hitConversation:ReturnType<typeof openPlayerChats>|undefined
+ const pendingHitChanges=new Set<string>()
  let draft:CalendarDraft|null=null,baseline='',selected:CalendarOccurrence|null=null,pending:CalendarIntent|null=null,zone='America/Chicago'
  let matchExportZone=''
  let manualHitCopy=false
@@ -609,9 +613,30 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    <p class="cal-practice-booking">Saving a practice does not reserve a court.</p>
   </div>`
  }
+ const timingAlert=(event:CalendarOccurrence)=>{
+  if(!firstPartyBuild||panel!=='respond'||!calendar||!isCurrentCalendarOccurrence(event,calendar,new Date()))return
+  const {replyWarnings,warnings}=fullSummary()
+  return event.chatHit?warnings.get(event.key):replyWarnings.get(event.key)
+ }
+ const moveOptions=(event:CalendarOccurrence,hit:CalendarChatHit)=>
+  !calendar||calendar.warnings.length||calendar.practicesUnavailable||pendingHitChanges.has(hit.id)?[]:
+   hitRescheduleOptions(findEvents(''),calendar.range,hit,event.key)
+ const changeHit=(event:CalendarOccurrence,other:CalendarOccurrence)=>{
+  const hit=event.chatHit??other.chatHit
+  if(!calendar||!hit||hit.status!=='accepted'||Date.parse(hit.startsAt)<=Date.now()||!listedHittingClub(hit.clubId))return ''
+  if(pendingHitChanges.has(hit.id))return `<button type="button" class="secondary" data-cal-move-hit aria-haspopup="dialog">Review change in chat</button>`
+  const movePicks=moveOptions(event,hit)
+  return `<details class="cal-move-hit">
+   <summary>Suggest a new time to ${html(hit.partner)}</summary>
+   <small>Review in chat. Your time stays the same until your partner accepts.</small>
+   ${movePicks.map(p=>`<button type="button" class="secondary" data-cal-move-hit="${p.start.toISOString()}" aria-haspopup="dialog">${html(chatHitWhen({startsAt:p.start.toISOString()}))}</button>`).join('')}
+   <button type="button" class="secondary" data-cal-move-hit aria-haspopup="dialog">${movePicks.length?'Pick another time':'Choose a time in chat'}</button>
+  </details>`
+ }
  const details=(event:CalendarOccurrence|CalendarDraft,missingTime:string,showVenueSearch=false,venueTime='')=>{
-  const alert=panel==='respond'&&'key' in event&&calendar&&isCurrentCalendarOccurrence(event,calendar,new Date())
-   ?fullSummary().replyWarnings.get(event.key):undefined
+  const alert='key' in event?timingAlert(event):undefined
+  const other=alert?.other
+  const otherClub=other?.chatHit&&listedHittingClub(other.chatHit.clubId)
   const time=venueTime||formatCaptainPracticeTimeRange(event.time.slice(0,5),'endTime' in event?event.endTime?.slice(0,5):undefined)
   const club='chatHit' in event&&event.chatHit?listedHittingClub(event.chatHit.clubId):hittingPlanCourt(event)
   return `<div class="cal-event-summary">
@@ -622,11 +647,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     <div><dt>Time</dt><dd>${html(time?(club?time+' CT':time):missingTime)}</dd></div>
     <div><dt>Location</dt><dd>${club&&'chatHit' in event&&event.chatHit?`<strong>${html(club.name)}</strong><br>`:''}${html(club?.destination??(event.location||'Location not set'))}</dd></div>
    </dl>
-   ${alert?`<aside class="cal-reply-timing" aria-label="Before you reply">
+   ${alert&&other&&'key' in event?`<aside class="cal-reply-timing" aria-label="${event.chatHit?'Timing alert':'Before you reply'}">
     <strong>${html(alert.label)}</strong>
-    <span>${html(alert.other.title)}</span>
-    <small>${html(highlightDateDetails(alert.other,new Date()))}</small>
+    <span>${html(other.title)}</span>
+    <small>${html(highlightDateDetails(otherClub?{...other,location:otherClub.name}:other,new Date()))}</small>
     <small>Only you see this reminder.</small>
+    ${changeHit(event,other)}
    </aside>`:''}
    ${showVenueSearch?`<button type="button" class="secondary cal-venue-link" data-cal-venue>${'source' in event&&event.source==='team'?'Find in Apple Maps':'Find venue in Apple Maps'} <span aria-hidden="true">↗</span></button><p class="cal-venue-status" role="status"></p>`:''}
   </div>`
@@ -1286,6 +1312,31 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    if(!busy&&hit?.status==='accepted'&&!practiceDrillView?.isOpen()){
     practiceDrillView=openHitGamePlan(client,owner,hit,button,()=>active()&&selected?.chatHit?.id===hit.id)
    }
+  })
+  on('[data-cal-move-hit]',button=>{
+   const event=selected,alert=event&&timingAlert(event)
+   if(!event||!alert||pending||hitConversation?.isOpen())return
+   const hit=event.chatHit??alert.other.chatHit
+   if(!hit||hit.status!=='accepted')return
+   const movePicks=moveOptions(event,hit)
+   const reschedule={
+    originalStart:hit.startsAt,clubId:hit.clubId,reviewOnly:pendingHitChanges.has(hit.id),
+    picks:movePicks,pick:movePicks.find(p=>p.start.toISOString()===button.dataset.calMoveHit),
+    replyKey:event.key,
+    onPending:(waiting:boolean)=>{if(waiting)pendingHitChanges.add(hit.id);else pendingHitChanges.delete(hit.id)},
+   }
+   hitConversation=openPlayerChats(client,owner,active,()=>{
+    hitConversation=undefined
+    if(!active())return
+    if(hasReplyChanges()){
+     render()
+     dialog.querySelector<HTMLElement>('[data-cal-reply]')?.focus()
+     return
+    }
+    selected=null;panel='agenda'
+    if(event.source!=='competition')initialEvent=event
+    void refresh({reviewReply:event.source==='competition'?event:undefined,focusControl:'[data-cal-refresh]'},false)
+   },{room:hit.room,hit:hit.id,reschedule,closeToSource:true})
   })
   on('[data-cal-hit-chat],[data-cal-group-practice]',()=>{
    const chat=selected?.groupPractice??selected?.chatHit
