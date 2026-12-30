@@ -296,6 +296,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     const panel=dialog.querySelector<HTMLElement>('[data-hit-calendar]')
     if(!panel)return
     const form=panel.closest('form')
+    const shared=form?.hasAttribute('data-shared-hit')
     const button=dialog.querySelector<HTMLButtonElement>('[data-chat-hit-form] button[type="submit"],[data-chat-hit-reply="accepted"]')!
     const standard=button.textContent!
     const add=form?.querySelector<HTMLButtonElement>('[data-hit-add]')
@@ -374,7 +375,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
           const event=conflict.event
           show('Your calendar · '+conflict.label,event.label==='Unavailable'?'Check your availability before you reply.':event.label+' · '+clock.format(event.start),incomplete)
           if(incomplete)status.append('Some dates couldn’t load.')
-          else if(check&&(form||suggest)){
+          else if(!shared&&check&&(form||suggest)){
             const other=laterHitTime(check.slots,slot,replacing)
             if(other){
               later.hidden=false
@@ -416,6 +417,12 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
               addBackups(picks.map(p=>p.start.toISOString()))
             }
           }
+        }
+        if(shared&&(conflict||incomplete)){
+          button.disabled=true
+          retry.hidden=false
+          status.append(' Recheck or propose another time.')
+          return
         }
         button.textContent=conflict?(form?'Send anyway':'Accept anyway'):incomplete?(form?'Send without checking':'Accept without checking'):standard
         if(add){

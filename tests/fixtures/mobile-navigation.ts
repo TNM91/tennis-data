@@ -705,6 +705,11 @@ window.fetch=async(input,init)=>{
    if(state.hitEnabled){
     const action=parseChatHitAction(body)
     if(action?.action==='hit_propose'||action?.action==='hit_suggest'){
+     if(action.action==='hit_propose'&&action.matchedPlayer){
+      const at=hittingPlanStart(action)!.toISOString()
+      if(!state.matchMine.includes(at)||!state.matchOther.includes(at)||action.matchedPlayer!==state.newContact.id)
+       return Response.json({...base,ok:false,message:'This time is no longer shared. Compare again in Contacts.'},{status:409})
+     }
      if(action.action==='hit_suggest'&&state.hit?.status==='accepted')state.confirmedHit=state.hit
      state.hit={...action,startsAt:hittingPlanStart(action)!.toISOString(),proposedBy:owner,status:'proposed'}
     }
@@ -1960,7 +1965,7 @@ window.fetch=async(input,init)=>{
    const earlier=playerChatFixture.pastHits.filter(p=>p.date>=from&&p.date<=to)
    return Response.json({...await response.json(),
     ...(includePractice?{practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)}:{}),
-    ...(includeHit?{chatHits:[hit,...earlier].map(p=>({...p,partner:'Jamie'}))}:{})})
+    ...(includeHit?{chatHits:[hit,...earlier].map(p=>({...p,partner:Reflect.get(p,'matchedPlayer')===playerChatFixture.newContact.id?playerChatFixture.newContact.name:'Jamie'}))}:{})})
   }
   if(response.ok&&new URL(location.href).searchParams.has('practice-completion-review')){
    const data=await response.json()

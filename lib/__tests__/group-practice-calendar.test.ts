@@ -27,6 +27,11 @@ describe('confirmed hitting plan copies',()=>{
 
   it('keeps the event identity and 90 minute estimate without sharing a chat or player',()=>{
     const event=chatHitEvent(hit,0)!
+    const numbered=chatHitEvent({...hit,courtNumber:6},0)!
+    expect(numbered.title).toBe('Tennis hit · Court 6')
+    expect(numbered.location).toBe(event.location)
+    expect(new URL(practiceGoogleUrl(numbered)).searchParams.get('text')).toBe(numbered.title)
+    expect(practiceIcs(hit.id,numbered,'hit')).toContain('SUMMARY:Tennis hit · Court 6')
     expect(event).toMatchObject({title:'Tennis hit',start:'2027-03-14T07:30:00.000Z',end:'2027-03-14T09:00:00.000Z'})
     expect(event.location).toContain('1330 Harvestowne Industrial Dr')
     const file=practiceIcs(hit.id,event,'hit').replace(/\r\n /g,'')

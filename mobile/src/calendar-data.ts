@@ -17,7 +17,7 @@ import {teamLeagueLabel,privateTeamRoomId} from '../../lib/private-team-contract
 import {todayDateKey} from '../../lib/team-room-match-flow'
 import {hittingPlanConfirmed,hittingPlanTimeZone,type HittingPlan} from '../../lib/hitting-plan'
 import {hittingPlanCourt} from './explore-court-catalog'
-import {chatHitsHeader,readCalendarChatHits,type CalendarChatHit} from '../../lib/chat-hit-contract'
+import {chatHitsHeader,hitVenue,readCalendarChatHits,type CalendarChatHit} from '../../lib/chat-hit-contract'
 import {groupPracticesHeader,groupPracticesWarning,readCalendarGroupPractices,type CalendarGroupPractice} from '../../lib/calendar-group-practices'
 import {listedHittingClub} from '../../lib/hitting-clubs'
 import {coachId} from '../../lib/native-coach-contract'
@@ -133,6 +133,13 @@ export function personalCalendarOccurrence(p:PlayerCalendarItem,day=p.date):Cale
   ...(hittingPlan?{hittingPlan,timeZone:hittingPlanTimeZone,detail:'Hitting plan'}:{}),
   ...(p.practiceFocus?{practiceFocus:p.practiceFocus}:{}),...(p.practiceCompletion?{practiceCompletion:p.practiceCompletion}:{})}
 }
+export function chatHitOccurrence(hit:CalendarChatHit):CalendarOccurrence|undefined{
+ const club=listedHittingClub(hit.clubId)
+ if(!club||hit.status!=='accepted')return
+ return {key:'chat-hit:'+hit.id,id:hit.id,source:'chat',chatHit:hit,timeZone:hittingPlanTimeZone,
+   kind:'practice',title:'Hit with '+hit.partner,date:hit.date,time:hit.time,location:hitVenue(club.name,hit)+' · '+club.destination,
+   detail:'Hitting plan',recurring:false,readiness:'Confirmed'}
+}
 export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[]{
  const entries:CalendarOccurrence[]=[]
  // Show just the exception on its date. Keep the unavailable occurrence for
@@ -165,11 +172,8 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
    title:p.title,date,time:start.toTimeString().slice(0,5),location:p.court,detail:'Group practice',recurring:false,readiness:'Confirmed'})
  }
  for(const hit of calendar.chatHits||[]){
-  const club=listedHittingClub(hit.clubId)
-  if(!club)continue
-  entries.push({key:'chat-hit:'+hit.id,id:hit.id,source:'chat',chatHit:hit,timeZone:hittingPlanTimeZone,
-   kind:'practice',title:'Hit with '+hit.partner,date:hit.date,time:hit.time,location:club.name+' · '+club.destination,
-   detail:'Hitting plan',recurring:false,readiness:'Confirmed'})
+  const event=chatHitOccurrence(hit)
+  if(event)entries.push(event)
  }
  for(const {revision,match,scope,choice} of calendar.seasonMatches||[])entries.push({
   key:'season-match:'+revision,id:revision,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,

@@ -81,7 +81,9 @@ export function bindHitTimes(form:HTMLFormElement) {
   const issue=form.querySelector<HTMLElement>('[data-hit-issue]')!
   const update=()=>{
     for(const button of picks)button.setAttribute('aria-pressed',String(button.dataset.hitDate===date.value && button.dataset.hitTime===time.value))
-    const destination=listedHittingClub(club.value)?.destination??''
+    const venue=listedHittingClub(club.value)
+    const destination=venue&&form.hasAttribute('data-shared-hit')&&venue.name.length>16?
+      venue.name+' · '+venue.destination:venue?.destination??''
     if(address.textContent!==destination) address.textContent=destination
     issue.textContent=''
   }

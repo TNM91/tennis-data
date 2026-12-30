@@ -24,6 +24,7 @@ import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-
 import { hittingPlanStart } from '../../lib/hitting-plan'
 import { bindHitTimes, hitDraftIssue, type HitPick } from './chat-hit-times'
 import { hitCalendarForChat } from './chat-hit-calendar'
+import {chatHitOccurrence,type CalendarOccurrence} from './calendar-data'
 import {matchButton,quickClub,quickPartner,quickPlayMarkup} from './quick-play'
 import {openPartnerTimes} from './partner-times-view'
 import {partnerTimesHeader} from '../../lib/partner-times'
@@ -92,6 +93,7 @@ export function openPlayerChats(
     captainDraft?: { target: string; text: string }
     practiceInvite?: PracticeInvitation
     onPracticeSent?:()=>void
+    openHitCalendar?:(event:CalendarOccurrence)=>void
     reschedule?: {originalStart:string;clubId:string;pick?:HitPick;picks:HitPick[];reviewOnly:boolean;replyKey?:string;onPending:(pending:boolean)=>void}
     scoreCheck?: { messageId:string; before:string; review:boolean }
     preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
@@ -562,9 +564,8 @@ export function openPlayerChats(
         const saved=readSavedCourts(owner)
         const club=plan==='quick'||matched?quickClub(saved):listedHittingClub(saved.home)
         hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??'',
-          calendarPicks:matched&&selection?[{date:selection.date,time:selection.time,start:new Date(matched)}]:
-            selection&&'calendarPicks' in selection?selection.calendarPicks:undefined}
-        if(matched)notice='You both picked this time. Review the club and send a proposal to confirm.'
+          shared:matched?{player:target,start:matched,court:''}:undefined,
+          calendarPicks:selection&&'calendarPicks' in selection?selection.calendarPicks:undefined}
         if(plan==='quick')notice=selection?.date?'Based on your calendar. Your partner still needs to confirm.':'Choose a time to check against your calendar.'
       }
       focusHit=true
@@ -595,6 +596,15 @@ export function openPlayerChats(
           throw Error('This connection changed. Reopen Contacts to check the player.')
         await practiceInvite.verify()
         if(!active())return
+      }
+      if(input.action==='hit_propose'&&input.matchedPlayer&&!pending){
+        const latest=await bindHitCalendar?.partnerWindow()
+        if(!active()||room?.id!==input.room)return
+        if(!latest?.clear(hittingPlanStart(input)!.toISOString())){
+          notice=latest?'This time no longer fits your calendar. Choose a different time.':'Couldn’t recheck your calendar. Try again.'
+          focusHit=true
+          return
+        }
       }
       pending=input
       planOnOpen=plan
@@ -753,7 +763,7 @@ export function openPlayerChats(
       if (input.action === 'score_check_reply') notice=input.decision==='confirmed'?'Score confirmed.':'Correction sent. The captain can review the score.'
       if (hitChange) {
         hitDraft=null
-        notice=input.action==='hit_propose'?'Proposal sent.':
+        notice=input.action==='hit_propose'?(input.matchedPlayer?'Invitation sent. Waiting for your partner to confirm.':'Proposal sent.'):
           input.action==='hit_suggest'?'Suggestion sent.':
           input.action==='hit_cancel'?(room?.confirmedHit&&room.hit?.id===input.id?'Suggestion withdrawn.':'Hitting plan cancelled.'):
             input.response==='accepted'?(room?.confirmedHit?'Updated on both calendars.':'Confirmed. Added to both calendars.'):
@@ -1042,7 +1052,7 @@ export function openPlayerChats(
       ${managed&&value.partnerOffer?partnerPracticeCard(value.partnerOffer,owner,suggestion):''}
       ${managed&&value.partnerSessions?.length?practiceDay.cards(value.partnerSessions,!!value.partnerOffer,value.title):''}
       ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
-      ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value),hitCopies.get(value.id)):''}
+      ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value),hitCopies.get(value.id),!!initial.openHitCalendar):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
       ${managed?`<p class="player-chat-management-hint">${value.group?'Members and chat options are in Manage chat.':'Hide this conversation in Manage chat.'}</p>`:simpleButton('Hide from my chats','data-player-hide')}
@@ -1651,6 +1661,11 @@ export function openPlayerChats(
       const home=listedHittingClub(readSavedCourts(owner).home)
       editHit({date:'',time:'',clubId:rematchClub??home?.id??''})
     })
+    click('[data-hit-other-time]',()=>{
+      if(!hitDraft?.shared||busy||pending)return
+      notice='Choose a new time. This will be a separate proposal.'
+      editHit({date:hitDraft.date,time:'',clubId:hitDraft.clubId})
+    })
     click('[data-hit-use-calendar]',async button=>{
       const before=hitDraft
       if(!before||before.replaces||busy||button.disabled||!bindHitCalendar)return
@@ -1714,6 +1729,15 @@ export function openPlayerChats(
         void act({action:'hit_cancel',room:room.id,id:hit.id})
       }
     })
+    click('[data-hit-agenda]',()=>{
+      const hit=room?.confirmedHit??room?.hit
+      if(!room||room.group||busy||pending||!initial.openHitCalendar||!hit||hit.room!==room.id)return
+      if(draft.trim()){notice='Send or clear your message before opening Calendar.';render(true);return}
+      const event=chatHitOccurrence({...hit,partner:room.title})
+      if(!event)return
+      close()
+      initial.openHitCalendar(event)
+    })
     click('[data-hit-export]',button=>{
       const kind=button.dataset.hitExport
       const reviewed=room?.confirmedHit??room?.hit
@@ -1730,7 +1754,7 @@ export function openPlayerChats(
           return
         }
         const slot={id:hit.id,startsAt:hit.startsAt,court:hit.clubId}
-        if(!samePracticeSlot(slot,{...reviewed,court:reviewed.clubId})){
+        if(hit.courtNumber!==reviewed.courtNumber||!samePracticeSlot(slot,{...reviewed,court:reviewed.clubId})){
           notice='Your hit changed. Review the new time and club before saving.'
           return
         }
@@ -1854,7 +1878,14 @@ export function openPlayerChats(
     const hitForm=dialog.querySelector<HTMLFormElement>('[data-chat-hit-form]')
     if(hitForm&&!initial.browser)bindHitTimes(hitForm)
     hitForm?.addEventListener('input',()=>{
-      if (hitDraft) hitDraft={...hitDraft,...hitFields(new FormData(hitForm))}
+      if(!hitDraft)return
+      const next=hitFields(new FormData(hitForm))
+      if(hitDraft.shared){
+        const field=hitForm.querySelector<HTMLInputElement>('[name=courtNumber]')!
+        if(hitDraft.clubId!==next.clubId)field.value=''
+        hitDraft.shared.court=field.value
+      }
+      hitDraft={...hitDraft,...next}
     })
     click('[data-hit-remove]',button=>{
       if(!hitDraft?.options)return
@@ -1870,7 +1901,10 @@ export function openPlayerChats(
       const next=hitFields(fields)
       const options=hitDraft.options??[]
       const start=hittingPlanStart(next)?.toISOString()
+      const shared=hitDraft.shared,court=String(fields.get('courtNumber')??'').trim()
       const problem=hitDraftIssue(next,hitDraft.replaces?room.hit??undefined:undefined,room.confirmedHit)
+        ||(shared&&shared.start!==start?'Compare times again in Contacts.':'')
+        ||(shared&&court&&!/^[1-9]\d?$/.test(court)?'Use a court number from 1 to 99 or leave it blank.':'')
         ||(options.some(slot=>Date.parse(slot.startsAt)<=Date.now())?'Remove the time that has passed.':'')
         ||(options.some(slot=>slot.startsAt===start)?'You’ve already added this time. Pick another.':'')
       if(problem){
@@ -1880,6 +1914,11 @@ export function openPlayerChats(
         return
       }
       if(!start||calendarReady&&!calendarReady())return
+      if(shared){
+        if(!add)void act({action:'hit_propose',room:room.id,id:crypto.randomUUID(),...next,
+          matchedPlayer:shared.player,...(court?{courtNumber:Number(court)}:{})})
+        return
+      }
       if(add){
         if(!room.canOfferTimes||hitDraft.replaces||options.length>=2)return
         const warning=hitForm.querySelector<HTMLElement>('[data-hit-calendar]')?.dataset.state!=='clear'

@@ -1,6 +1,7 @@
 import {practiceLeads,type GroupPractice,type PracticeLead,type PracticeReminder,type WeeklyPractice} from '../../lib/group-practice-contract'
 import {practiceDatePicker,repeatOptions} from './group-practice-weeks'
-import type { ChatHit } from '../../lib/chat-hit-contract'
+import { hitVenue,type ChatHit } from '../../lib/chat-hit-contract'
+import {hittingPlanTimeZone} from '../../lib/hitting-plan'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitEvent,hasPracticeEditor,practiceClub,practiceEvent,practiceMinutes,samePracticeSlot,type PracticeCalendarCopy } from './group-practice-calendar'
 import { clubBookingPhone } from './explore-court-catalog'
@@ -16,7 +17,8 @@ export type GroupPracticeDraft = {
   date:string;time:string;court:string;capacity:string;revision?:string;id?:string;startsAt?:string;weeks?:number
   polling?:boolean;poll?:{starts:string[];clubId:string;date:string;time:string}
 }
-export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[];calendarPicks?:HitPick[]}
+export type ChatHitDraft = {date:string;time:string;clubId:string;replaces?:string;options?:{startsAt:string;warning:boolean}[];calendarPicks?:HitPick[]
+  shared?:{player:string;start:string;court:string}}
 const pad = (value:number) => String(value).padStart(2,'0')
 export const planHeading=(title:string,id:string,topic:'calendar'|'matchup')=>`<header class="chat-plan-heading"><span class="chat-plan-symbol" aria-hidden="true">${websiteUi.icons[topic]}</span><h3 id="${html(id)}" tabindex="-1">${html(title)}</h3></header>`
 export const practiceMode=(poll:boolean,weekly=false)=>`<div class="practice-mode" role="group" aria-label="Scheduling method">
@@ -179,7 +181,7 @@ function hitOptions(starts:string[],reply:boolean,choice?:string) {
   </div>`
 }
 
-function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy) {
+function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy,agenda=false) {
   const club=listedHittingClub(hit.clubId)
   const event=chatHitEvent(hit)
   if(!club||!event)return ''
@@ -194,10 +196,11 @@ function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy) 
     </div>
     <button type="button" class="secondary" data-chat-game-plan="${pendingChange?'confirmed':''}" aria-haspopup="dialog">My game plan</button>
     ${changed?'<span class="practice-calendar-change" role="status">Plan changed. Update your calendar copy if you saved one.</span>':''}
+    ${agenda?'<button type="button" data-hit-agenda>View in TenAceIQ Calendar</button>':''}
     <button type="button" class="secondary" data-group-calendar aria-expanded="false" aria-controls="hit-calendar-options">Calendar options${websiteUi.actionIcons.down}</button>
     <div id="hit-calendar-options" class="practice-calendar-options" role="group" aria-label="Confirmed hit calendar options" hidden>
       <strong>${html(chatHitWhen(hit))}</strong>
-      <span>${html(event.location)}</span>
+      <span>${html(hitVenue(event.location,hit))}</span>
       <span>${practiceMinutes} min estimated · Only TenAceIQ follows changes automatically.</span>
       <button type="button" class="secondary" data-hit-export="${apple?'apple':'file'}">${apple?'Apple Calendar':'Calendar file (.ics)'}</button>
       <button type="button" class="secondary" data-hit-export="google">Google Calendar</button>
@@ -206,9 +209,31 @@ function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy) 
 }
 
 export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraft|null, saved:SavedCourts,
-  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false,canOffer=false,choice?:string,copy?:PracticeCalendarCopy) {
+  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false,canOffer=false,choice?:string,copy?:PracticeCalendarCopy,agenda=false) {
   const multi=native&&canOffer&&!draft?.replaces
   const options=multi?draft?.options??[]:[]
+  if(native&&draft?.shared)return `<section class="group-practice-card chat-plan-card" aria-labelledby="chat-hit-title">
+    <div class="quick-play">
+      <small>YOUR SHARED TIME</small>
+      <h3 id="chat-hit-title" tabindex="-1"><time datetime="${html(draft.shared.start)}">${html(new Date(draft.shared.start).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',timeZone:hittingPlanTimeZone}))}<br>${html(new Date(draft.shared.start).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZoneName:'short',timeZone:hittingPlanTimeZone}))}</time></h3>
+      <p>Once your partner accepts, this hit goes on both TenAceIQ calendars.</p>
+    </div>
+    <form data-chat-hit-form data-shared-hit>
+      <input type="hidden" name="date" value="${html(draft.date)}">
+      <input type="hidden" name="time" value="${html(draft.time)}">
+      <label>Club<select name="clubId" required>
+        <option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}
+      </select></label>
+      <p data-hit-address aria-live="polite"></p>
+      <label>Court number (optional)<input type="text" inputmode="numeric" maxlength="2" autocomplete="off" name="courtNumber" placeholder="If known" value="${html(draft.shared.court)}"></label>
+      <p>Reserve the court separately. Meet at the club and let someone know your plans.</p>
+      ${hitCalendarMarkup}
+      <p data-hit-issue tabindex="-1" role="alert"></p>
+      <button type="submit">Send invitation</button>
+      <button type="button" class="secondary" data-hit-other-time>Propose a different time</button>
+      <button type="button" class="secondary" data-chat-hit-dismiss>Cancel</button>
+    </form>
+  </section>`
   if (draft) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading(draft.replaces?'Suggest another time':'Plan a hit','chat-hit-title','matchup'):`<h3 id="chat-hit-title" tabindex="-1">${draft.replaces?'Suggest another time':'Plan a hit'}</h3>`}
     <form data-chat-hit-form>
@@ -249,12 +274,13 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
   const offers=native&&hit.status==='proposed'?hit.offeredStarts:undefined
   const cancel = hit.status==='accepted' || (hit.status==='proposed' && own)
   const confirmedClub=listedHittingClub(confirmedHit?.clubId)
-  const tools=native?hitTools(confirmedHit??hit,!!confirmedHit,copy):''
+  const tools=native?hitTools(confirmedHit??hit,!!confirmedHit,copy,agenda):''
   return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading('Hitting plan','chat-hit-title','matchup'):'<h3 id="chat-hit-title" tabindex="-1">Hitting plan</h3>'}
-    ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),confirmedClub.name)}${tools}</div>`:`<p><strong>Currently confirmed</strong><br>
+    ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),hitVenue(confirmedClub.name,confirmedHit))}${tools}</div>`:`<p><strong>Currently confirmed</strong><br>
       <time datetime="${html(confirmedHit.startsAt)}">${html(chatHitWhen(confirmedHit))}</time> · ${html(confirmedClub.name)}</p>`:''}
-    ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${offers?`<strong>${html(court.name)}</strong>${hitOptions(offers,reply,choice)}`:planFacts(hit.startsAt,chatHitWhen(hit),court.name)}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(court.name)}</p>`}
+    ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${offers?`<strong>${html(court.name)}</strong>${hitOptions(offers,reply,choice)}`:planFacts(hit.startsAt,chatHitWhen(hit),hitVenue(court.name,hit))}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(hitVenue(court.name,hit))}</p>`}
+    ${native&&reply&&!offers?`<p>${html(court.destination)}<br>Accept to add this hit to both TenAceIQ calendars. Reserve the court separately.</p>`:''}
     ${!confirmedHit?tools:''}
     ${native&&hit.status==='cancelled'&&copy?.id===hit.id?'<p class="practice-calendar-change" role="status">Remove this hit from your other calendar if you saved a copy.</p>':''}
     ${native&&reply?meetupAdvice+(!offers||choice?hitCalendarMarkup:''):''}

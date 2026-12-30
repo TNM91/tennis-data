@@ -1,6 +1,6 @@
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import type {GroupPractice} from '../../lib/group-practice-contract'
-import type {ChatHit} from '../../lib/chat-hit-contract'
+import {hitVenue,type ChatHit} from '../../lib/chat-hit-contract'
 import {listedHittingClub,stLouisHittingClubs} from '../../lib/hitting-clubs'
 import {resolveCalendarLocation} from '../../lib/calendar-location'
 import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
@@ -44,7 +44,7 @@ export function chatHitEvent(hit?:ChatHit|null,now=Date.now()) {
   const club=listedHittingClub(hit.clubId)
   if(!club)return null
   return {...practiceCalendarDetails({court:club.name,startsAt:hit.startsAt}),
-    title:'Tennis hit',notes:'End time estimated. Reserve the court separately. Check TenAceIQ for changes.'}
+    title:hitVenue('Tennis hit',hit),notes:'End time estimated. Reserve the court separately. Check TenAceIQ for changes.'}
 }
 
 type CalendarSource='practice'|'hit'

@@ -808,7 +808,9 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
     if(!current())return
     void lab({scorecard,backToTeamResults:()=>openTeamRoom(source.scope,fromCompete,source)})
    }),
-  }:undefined,startAsCaptain)
+  }:undefined,startAsCaptain,event=>{
+   if(current())launchCalendar(calendarEntry,{event,onClose:changed=>{if(changed)calendarHighlights.refreshPractice(true)}})
+  })
   // The first-party inbox refreshes counts alongside its first team read.
   if(!firstPartyBuild||initialScope)void chatUnread.refresh()
 }

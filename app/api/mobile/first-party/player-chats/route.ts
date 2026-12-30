@@ -31,6 +31,7 @@ const errors = {
   capacity:[409,'Keep enough spots for everyone who has joined.'],
   stale:[409,'The practice changed. Refresh the group and try again.'],
   hit_stale:[409,'The hitting plan changed. Review the latest plan.'],
+  shared_time_changed:[409,'This time is no longer shared. Compare again in Contacts.'],
   hit_unchanged:[400,'Choose a different time or club.'],
   unavailable:[404,'This invite is unavailable. Ask for a fresh link.'],
   cooldown:[429,'Wait 24 hours between invitation links for this player.'],
@@ -269,7 +270,11 @@ export async function POST(request: Request) {
       }
       const db = service()
       const starts=input.action==='hit_propose'?input.offeredStarts:input.action==='hit_reply'&&input.choice?[input.choice]:undefined
-      const {data,error} = starts
+      if(input.action==='hit_propose'&&input.matchedPlayer===owner)return failure('Choose another player.',400)
+      const {data,error} = input.action==='hit_propose'&&input.matchedPlayer
+        ? await db.rpc('native_propose_shared_hit',{p_owner:owner,p_room:input.room,p_hit:input.id,
+          p_player:input.matchedPlayer,p_club:input.clubId,p_starts:parameters.p_starts,p_court:input.courtNumber??null}).retry(false)
+        : starts
         ? await db.rpc('native_chat_hit_options',{p_owner:owner,p_room:input.room,p_hit:input.id,
           p_action:input.action,p_club:schedule?.clubId??null,p_starts:starts}).retry(false)
         : input.action==='hit_suggest'

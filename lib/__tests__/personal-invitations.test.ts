@@ -30,6 +30,23 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('checks shared proposals against the authenticated pair and refuses extra fields',async()=>{
+ const id=crypto.randomUUID()
+ const hit={action:'hit_propose',room:crypto.randomUUID(),id,date:'2030-01-01',time:'18:00',clubId:'vetta-west',matchedPlayer:inviteId}
+ for(const bad of [{...hit,matchedPlayer:owner},{...hit,clubId:'unknown'},{...hit,courtNumber:0},{...hit,courtNumber:100},
+   {...hit,courtNumber:'6'},{...hit,courtNumber:1.5},{...hit,offeredStarts:[]},{...hit,from:owner}]){
+   expect((await write(bad)).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ respond({code:'shared_time_changed'})
+ expect((await write(hit)).status).toBe(409)
+ respond({code:'ok'})
+ expect((await write({...hit,courtNumber:6})).status).toBe(200)
+ expect(rpc).toHaveBeenLastCalledWith('native_propose_shared_hit',{
+   p_owner:owner,p_room:hit.room,p_hit:id,p_player:inviteId,p_club:'vetta-west',p_starts:'2030-01-02T00:00:00.000Z',p_court:6,
+ })
+})
+
 it('only returns chosen starts and their intersection for the authenticated partner',async()=>{
  const start='2030-01-04T18:00:00.000Z',local='2030-01-04T12:00',revision='10000000-0000-4000-8000-000000000003'
  const action={action:'time_pick',id:inviteId,revision:null,picks:[{start,local}]}

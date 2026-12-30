@@ -40,7 +40,7 @@ import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions} from './chat-h
 import {bindWeeklyTime,canSkipStart,nextWeeklyDate,weeklyTimeEditor,weeklyTimeLabel,weeklyTimeRows} from './calendar-availability'
 import {isWeeklySkip,weeklySkip} from './calendar-skips'
 import {chatHitWhen} from './chat-hit-times'
-import type {CalendarChatHit} from '../../lib/chat-hit-contract'
+import {hitVenue,type CalendarChatHit} from '../../lib/chat-hit-contract'
 import {practiceClub} from './group-practice-calendar'
 import {groupPracticesWarning} from '../../lib/calendar-group-practices'
 import {listedHittingClub} from '../../lib/hitting-clubs'
@@ -692,7 +692,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    <dl>
     <div><dt>Date</dt><dd><time datetime="${html(event.date)}">${html(label(event.date))}</time></dd></div>
     <div><dt>Time</dt><dd>${html(time?(club?time+' CT':time):missingTime)}</dd></div>
-    <div><dt>Location</dt><dd>${club&&'chatHit' in event&&event.chatHit?`<strong>${html(club.name)}</strong><br>`:''}${html(club?.destination??(event.location||'Location not set'))}</dd></div>
+    <div><dt>Location</dt><dd>${club&&'chatHit' in event&&event.chatHit?`<strong>${html(hitVenue(club.name,event.chatHit))}</strong><br>`:''}${html(club?.destination??(event.location||'Location not set'))}</dd></div>
    </dl>
    ${alert&&other&&'key' in event?`<aside class="cal-reply-timing" aria-label="${event.chatHit?'Timing alert':'Before you reply'}">
     <strong>${html(alert.label)}</strong>

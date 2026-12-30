@@ -112,7 +112,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  initialScope?:TeamChatDestination,alerts?:{unread:()=>ChatUnread|null;refresh:()=>Promise<void>;mountNotifications:(host:HTMLElement)=>void},
  entry?:{view:CompeteTeamAction;back:()=>void},
  results?:{drafts:TeamScoreDraftSession;openScorecard:(seed:CalendarScorecardSeed,source:TeamResultsReturn)=>void;onScheduleChanged:()=>void;returnTo?:TeamResultsReturn},
- startAsCaptain=false) {
+ startAsCaptain=false,openHitCalendar?:(event:import('./calendar-data').CalendarOccurrence)=>void) {
  let returnToResults=results?.returnTo
  let initialMessageId=initialScope?.messageId||'',historyFocusId='',alertFocusId=''
  let joinWelcome:{roomId:string;focus:boolean;nextMatch?:Promise<ReviewedNextMatch|null>}|null=
@@ -762,7 +762,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      teamDialog=null
      if(trigger.isConnected)trigger.focus({preventScroll:true})
      if(!inboxNeedsRefresh||!refreshInbox())organizedInbox?.refreshAfterConversation()
-    },{room:id,compose,connection,closeToSource:!!(id||connection),preferences:inboxOrder??undefined})
+    },{room:id,compose,connection,closeToSource:!!(id||connection),preferences:inboxOrder??undefined,openHitCalendar})
    }
    const players=app.querySelector<HTMLButtonElement>('[data-player-chats]')
    if(players)players.onclick=()=>openPlayer(undefined,players)

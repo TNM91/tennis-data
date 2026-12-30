@@ -905,6 +905,55 @@ it('keeps contacts consensual and player chats private while delivering one noti
     for (const user of [owner,contact]) expect(await hitsOnCalendar(user)).toEqual([])
     // Remove the fixture hits before running the pre-existing chat notice assertions.
     await db.query('delete from private.native_chat_hits where room_id=$1',[direct])
+    await db.exec(await readFile('supabase/migrations/20261230000200_shared_hit_proposals.sql','utf8'))
+    await db.exec('begin')
+    await db.query("insert into private.native_age_decisions(member,band) values($1,'adult'),($2,'adult') on conflict(member) do update set band='adult',review_required=false",[owner,contact])
+    const matchId=id(877)
+    const proposal=async (court:number|null=6,player=contact)=>(await db.query<{r:{code:string}}>(
+      "select public.native_propose_shared_hit($1,$2,$3,$4,'vetta-west',$5,$6) r",
+      [owner,player,direct,matchId,starts,court])).rows[0].r.code
+    const compare=async(user:string,save=false)=>{
+      const other=user===owner?contact:owner
+      const row=(await db.query<{r:{times:{mine:string[];revision:string|null}}}>(
+        "select public.native_partner_times($1,'time_check',$2) r",[user,other])).rows[0].r.times
+      if(save){
+        const picks=[{start:starts,local:playDate+'T18:00'}]
+        const result=await db.query<{r:{code:string}}>("select public.native_partner_times($1,'time_pick',$2,$3,$4) r",
+          [user,other,JSON.stringify(picks),row.revision])
+        expect(result.rows[0].r.code).toBe('ok')
+      }
+      return row
+    }
+    expect((await db.query("select has_function_privilege('authenticated','public.native_propose_shared_hit(uuid,uuid,uuid,uuid,text,timestamptz,integer)','execute') allowed")).rows[0]).toEqual({allowed:false})
+    await compare(owner,true)
+    expect(await proposal()).toBe('shared_time_changed')
+    await compare(contact,true)
+    expect(await proposal(100)).toBe('invalid')
+    expect(await proposal(6,stranger)).toBe('forbidden')
+    await db.exec('savepoint before_send')
+    await db.query("select public.native_partner_times($1,'time_stop',$2,null,$3)",[contact,owner,(await compare(contact)).revision])
+    expect(await proposal()).toBe('shared_time_changed')
+    expect(await readHit(contact)).toBeNull()
+    await db.exec('rollback to before_send')
+    expect(await proposal(null)).toBe('ok')
+    expect(readChatHit(await readHit(owner)).courtNumber).toBeUndefined()
+    await db.exec('rollback to before_send')
+    expect(await proposal()).toBe('ok')
+    expect(await proposal()).toBe('ok')
+    expect(await proposal(4)).toBe('hit_stale')
+    expect((await db.query("select status from private.native_chat_hit_notices where hit_id=$1",[matchId])).rows).toEqual([{status:'proposed'}])
+    expect(readChatHit(await readHit(contact))).toMatchObject({courtNumber:6,status:'proposed'})
+    for(const user of [owner,contact])expect(await hitsOnCalendar(user)).toEqual([])
+    expect(await writeHit(owner,'hit_reply',matchId,'accepted')).toBe('forbidden')
+    expect(await writeHit(contact,'hit_reply',matchId,'accepted')).toBe('ok')
+    for(const user of [owner,contact]){
+      expect(await hitsOnCalendar(user)).toEqual([expect.objectContaining({id:matchId,clubId:'vetta-west',courtNumber:6,status:'accepted'})])
+      expect((await compare(user)).mine).toEqual([])
+    }
+    expect(await hitsOnCalendar(stranger)).toEqual([])
+    expect(await writeHit(owner,'hit_cancel',matchId)).toBe('ok')
+    for(const user of [owner,contact])expect(await hitsOnCalendar(user)).toEqual([])
+    await db.exec('rollback')
 
     const send = {room:direct,request:post,text:'Want to hit on Friday?'}
     expect(await action(owner,'send',send)).toEqual({code:'ok',messageId:post})
