@@ -312,12 +312,9 @@ body[data-screen]:not(.native-chat-conversation) .app-navigation button[aria-cur
  box-sizing:border-box;
  inline-size:min(96px,calc(100% - 2px));
  margin-inline:auto;
- border:1px solid transparent;
+ border:1px solid var(--premium-lime);
  border-radius:14px;
- background:
-  linear-gradient(156deg,transparent 67%,#9bc2ff2f 67.2% 68.1%,transparent 68.3%) padding-box,
-  linear-gradient(160deg,#203b60,#112747 60%,#0b1d38) padding-box,
-  linear-gradient(134deg,#d6ff80,var(--premium-lime) 39%,#719d3c 84%,#9bcd59) border-box;
+ background:var(--premium-court-inlay);
  box-shadow:inset 0 1px #f7faff14,0 2px 5px #020b1b88;
  pointer-events:none;
 }
