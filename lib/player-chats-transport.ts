@@ -2,6 +2,7 @@ import {
   playerChatEndpoint,readPlayerChatInbox,readPlayerChatInvitation,readPlayerChatRoom,type PlayerChatAction,
 } from './player-chats-contract'
 import { teamChatMessageId } from './team-chat-cursor'
+import {readPartnerTimes,type PartnerRequest} from './partner-times'
 import { updateTimestamp } from './native-updates-contract'
 
 type ChatCall = (input: { query?: URLSearchParams; action?: PlayerChatAction }) => Promise<{ status: number; data: unknown }>
@@ -25,6 +26,7 @@ export function playerChatTransport(owner: string, call: ChatCall) {
   }
   return {
     inbox: async () => readPlayerChatInbox(await request({})),
+    times: async (action:PartnerRequest)=>readPartnerTimes((await request({action})).times,action.id),
     room: async (id: string,before = '') => {
       const query = new URLSearchParams({room:id})
       if (before) query.set('before',before)

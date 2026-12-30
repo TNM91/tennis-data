@@ -5,18 +5,28 @@ import { teamChatMessageId } from './team-chat-cursor'
 
 type HitTime = { date: string; time: string; clubId: string }
 export type ChatHitAction =
-  | ({ action: 'hit_propose'; room: string; id: string; offeredStarts?:string[] } & HitTime)
+  | ({ action: 'hit_propose'; room: string; id: string; offeredStarts?:string[];matchedPlayer?:string;courtNumber?:number } & HitTime)
   | ({ action: 'hit_suggest'; room: string; id: string; replaces: string } & HitTime)
   | { action: 'hit_reply'; room: string; id: string; response: 'accepted' | 'declined'; choice?:string }
   | { action: 'hit_cancel'; room: string; id: string }
 
 const hitStatuses = ['proposed', 'accepted', 'declined', 'cancelled'] as const
 export type ChatHit = HitTime & {
+  courtNumber?:number
   room: string; id: string; startsAt: string; proposedBy: string; status: typeof hitStatuses[number]; offeredStarts?:string[]
 }
 export type CalendarChatHit = ChatHit & { partner: string }
 export const chatHitsHeader = 'X-TenAceIQ-Chat-Hits'
 export const chatHitChangesHeader = 'X-TenAceIQ-Chat-Hit-Changes'
+
+export function hitVenue(name:string,hit:Pick<ChatHit,'courtNumber'>){
+  return hit.courtNumber?name+' · Court '+hit.courtNumber:name
+}
+function optionalCourt(value:unknown){
+  if(value===undefined)return {}
+  if(typeof value!=='number'||!Number.isInteger(value)||value<1||value>99)throw Error('Check the court number.')
+  return {courtNumber:value}
+}
 
 const centralClock=new Intl.DateTimeFormat('en-CA',{
   timeZone:hittingPlanTimeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
@@ -58,6 +68,9 @@ export function parseChatHitAction(value: Record<string, unknown>): ChatHitActio
   if (!teamChatMessageId(room) || !teamChatMessageId(id)) throw Error('Open the hitting plan again.')
   const target = { room: room.toLowerCase(), id: id.toLowerCase() }
   const size = Object.keys(value).length
+  if(action==='hit_propose'&&teamChatMessageId(value.matchedPlayer)&&size===(value.courtNumber===undefined?7:8)){
+    return {action,...target,...readHitTime(value),matchedPlayer:value.matchedPlayer.toLowerCase(),...optionalCourt(value.courtNumber)}
+  }
   if(action==='hit_propose'&&size===7&&value.offeredStarts!==undefined){
     const time=readHitTime(value)
     return {action,...target,...time,offeredStarts:readOfferedStarts(value.offeredStarts,hittingPlanStart(time)!.getTime())}
@@ -87,7 +100,7 @@ export function readChatHit(value: unknown): ChatHit {
   const wall=hitWallTime(new Date(startsAt))
   if (wall.date!==time.date || wall.time!==time.time) throw Error('Hitting plan time changed.')
   const offeredStarts=status==='proposed'&&row.offeredStarts!==undefined?readOfferedStarts(row.offeredStarts,Date.parse(startsAt)):undefined
-  return { ...time, id, room, startsAt, proposedBy, status:status as ChatHit['status'],...(offeredStarts?{offeredStarts}:{}) }
+  return { ...time, ...optionalCourt(row.courtNumber), id, room, startsAt, proposedBy, status:status as ChatHit['status'],...(offeredStarts?{offeredStarts}:{}) }
 }
 
 export function readCalendarChatHits(value: unknown, from: string, to: string): CalendarChatHit[] {
