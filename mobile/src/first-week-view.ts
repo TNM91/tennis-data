@@ -60,12 +60,16 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   path.hidden=!firstPartyBuild||!loaded||!starter.querySelector('[data-starter-edit]')||!!starter.querySelector('form')||
    !!selection&&!personalized||!selection&&(rated||hasMatch())
   if(!path.hidden){
-   // Keep the initial choice in reach. Once chosen, keep changes next to progress.
+   // First-week data and the agenda can finish loading in either order.
    if(!path.isConnected||selected!==personalized){
-    const anchor=personalized?guide:agenda??guide
-    anchor.before(path)
+    if(personalized||!agenda)guide.before(path)
     path.open=!selection&&!selected
     selected=personalized
+   }
+   if(!personalized&&agenda&&!path.contains(document.activeElement)){
+    if(agenda.hasAttribute('data-upcoming')){
+     if(agenda.nextElementSibling!==path)agenda.after(path)
+    }else if(agenda.previousElementSibling!==path)agenda.before(path)
    }
    path.querySelector('strong')!.textContent=personalized?'Change my goal':'Pick your first goal'
    path.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(selection?.goal===goals[i])))
@@ -153,7 +157,8 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   }else open(({teams:'captain',coach:'studio',compete:'events'} as const)[role],button)
  })
  firstWeek.watch(paint)
+ agenda?.addEventListener('agendachange',paint)
  void firstWeek.load(owner).then(()=>{loaded=true;paint()})
  paint()
- return ()=>{clearTimeout(expiry);firstWeek.watch()}
+ return ()=>{clearTimeout(expiry);agenda?.removeEventListener('agendachange',paint);firstWeek.watch()}
 }
