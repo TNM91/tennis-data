@@ -416,9 +416,26 @@ body[data-screen="lab"] .lab-today details.play-week button.secondary {
  border:1px solid #395d85;border-radius:21px;padding:16px;
  background:radial-gradient(ellipse at 100% 0,#1c4586a6,transparent 65%),linear-gradient(142deg,#102848,#081931)
 }
+.native-calendar-screen .cal-regular {container-type:inline-size}
 .native-calendar-screen .cal-regular h3 {margin:0;font-size:1.16rem;letter-spacing:-.02em}
 .native-calendar-screen .cal-regular button {width:100%;white-space:normal;min-height:46px;margin:2px 0}
-.native-calendar-screen .cal-regular [data-weekly-edit] {display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;text-align:left}
+.native-calendar-screen .cal-routine {
+ background:#081a31;border:1px solid #41658c;border-radius:16px;padding:0 12px;margin:12px 0;min-width:0
+}
+.native-calendar-screen .cal-regular .cal-routine button.secondary {
+ display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:center;text-align:left;
+ padding:9px 0;background:none;border:0;border-radius:0;box-shadow:none;font-size:1rem;margin:0;line-height:1.3
+}
+.native-calendar-screen .cal-regular .cal-routine [data-weekly-date].secondary,.native-calendar-screen .cal-routine small {
+ font-size:.9rem;color:#b6dbff;border-top:1px solid #395779;display:flex
+}
+.native-calendar-screen .cal-routine small {padding:12px 0}
+.native-calendar-screen .cal-regular .cal-routine [data-weekly-undo].secondary {color:var(--premium-lime)}
+.native-calendar-screen .cal-routine [data-weekly-date] span {font-weight:500;color:#cfdef1}
+.native-calendar-screen .cal-routine button:focus-visible {outline:2px solid var(--premium-lime);outline-offset:2px}
+@container (width < 15rem) {
+ .native-calendar-screen .cal-regular .cal-routine button.secondary {flex-direction:column;align-items:flex-start}
+}
 .native-calendar-screen .cal-regular button span {color:#acd9ff;font-size:.85rem}
 .native-calendar-screen .cal-regular [data-cal-weekly] {border-color:#c2f25e94;color:var(--premium-lime);background:#0a1e39}
 .native-calendar-screen .cal-play-days {display:flex;flex-wrap:wrap;justify-content:center;gap:7px}

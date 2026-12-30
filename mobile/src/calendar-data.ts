@@ -4,6 +4,7 @@ import {practiceCompletionHeader,readPracticeCompletionSummary,type PracticeComp
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
 import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,readSeasonMatches,seasonHeader,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
+import {weeklySkipTimes} from './calendar-skips'
 import type {PlayerCompetitionScheduleEvent} from '../../lib/player-competition-schedule'
 import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
 import {eventCalendarStart,isValidCalendarDate} from '../../lib/calendar-date'
@@ -134,11 +135,16 @@ export function personalCalendarOccurrence(p:PlayerCalendarItem,day=p.date):Cale
 }
 export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[]{
  const entries:CalendarOccurrence[]=[]
+ // Show just the exception on its date. Keep the unavailable occurrence for
+ // conflict checks, including Quick Play's default times and incoming offers.
+ const skipped=weeklySkipTimes(calendar.personal)
  for(const p of calendar.personal){
   for(let day=calendar.range.from;day<=calendar.range.to;day=shiftCalendarDay(day,1)){
    const offset=(Date.parse(day+'T12:00:00Z')-Date.parse(p.date+'T12:00:00Z'))/86400000
    const matches=offset>=0&&(day===p.date||p.recurrenceRule==='FREQ=DAILY'||p.recurrenceRule==='FREQ=WEEKLY'&&offset%7===0||p.recurrenceRule==='FREQ=MONTHLY'&&day.slice(8)===p.date.slice(8))
-   if(matches)entries.push(personalCalendarOccurrence(p,day))
+   if(!matches)continue
+   if(p.kind==='availability'&&p.availabilityStatus==='available'&&skipped.has(day+'T'+p.time.slice(0,5)))continue
+   entries.push(personalCalendarOccurrence(p,day))
   }
  }
  for(const c of calendar.competitions){

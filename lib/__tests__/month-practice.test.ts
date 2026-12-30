@@ -2,6 +2,7 @@ import {it,expect} from 'vitest'
 import type {NativeCalendar} from '../native-calendar-contract'
 import type {PlayerCalendarItem} from '../player-calendar-items'
 import {practiceDates} from '../../mobile/src/month-practice'
+import {weeklySkip} from '../../mobile/src/calendar-skips'
 import {monthlyDrill,monthPerformance} from '../../mobile/src/month-performance'
 import {monthCourtReport} from '../../mobile/src/month-court-report'
 import {readScorecardPractice} from '../level-up/scorecard-practice'
@@ -17,6 +18,12 @@ const calendar=(personal:PlayerCalendarItem[]=[]):NativeCalendar=>({
 })
 const log=(n:number,hour=18)=>({playerUserId:'p',completedAt:new Date(2026,11,n,hour,12).toISOString(),elapsedSeconds:720})
 const available=(n:number,time='')=>note(n,{kind:'availability',availabilityStatus:'available',time})
+
+it('offers the evening practice when the player skips just the morning',()=>{
+ const data=calendar([{...available(21,'09:00'),recurrenceRule:'FREQ=WEEKLY'},
+  {...available(21,'18:00'),id:'later',recurrenceRule:'FREQ=WEEKLY'},note(21,weeklySkip(day(21),'09:00'))])
+ expect(practiceDates('p',[],data,now).slots[0]).toEqual({date:day(21),time:'18:00',reason:'available'})
+})
 
 it('uses explicit availability ahead of open dates and excludes repeated or clashing bookings',()=>{
  const data=calendar([note(14,{recurrenceRule:'FREQ=WEEKLY'}),available(22),note(22,{id:'other',kind:'availability',availabilityStatus:'unavailable'}),available(25,'17:30')])

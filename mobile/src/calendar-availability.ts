@@ -1,5 +1,7 @@
 import type {CalendarDraft} from '../../lib/native-calendar-contract'
-import {localCalendarDate,shiftCalendarDay} from './calendar-data'
+import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
+import {calendarWindow,localCalendarDate,shiftCalendarDay,type CalendarOccurrence} from './calendar-data'
+import {isWeeklySkip} from './calendar-skips'
 import {html} from './html'
 
 const dayName=new Intl.DateTimeFormat('en-US',{weekday:'long'})
@@ -7,6 +9,41 @@ const dayLabel=new Intl.DateTimeFormat('en-US',{weekday:'long',month:'short',day
 const startLabel=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit'})
 const weekday=(date:string)=>new Date(date+'T12:00:00').getDay()
 const presets=['09:00','17:30','19:00']
+const shortDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'})
+
+// Display the actual dates in the open week or month. Never roll a stale tap
+// forward to a later week or change a manually entered calendar note.
+export function canSkipStart(item:PlayerCalendarItem,date:string,now=new Date()){
+ if(item.kind!=='availability'||item.availabilityStatus!=='available'||!item.time||
+    item.recurrenceRule!=='FREQ=WEEKLY'||date<item.date||weekday(date)!==weekday(item.date))return false
+ const start=new Date(date+'T'+item.time)
+ return start>now&&start.toTimeString().slice(0,5)===item.time.slice(0,5)
+}
+
+export function weeklyTimeRows(items:PlayerCalendarItem[],events:CalendarOccurrence[],dates:string[],now=new Date()){
+ const skips=new Map(items.filter(isWeeklySkip).map(p=>[p.date+'T'+p.time.slice(0,5),p]))
+ const blocked=new Set(events.filter(e=>e.availabilityStatus==='unavailable').map(e=>e.date+'T'+e.time.slice(0,5)))
+ const week=calendarWindow(localCalendarDate(now),'week')
+ const routines=items.filter(p=>p.kind==='availability'&&p.availabilityStatus==='available'&&p.recurrenceRule==='FREQ=WEEKLY'&&p.time)
+ return routines.sort((a,b)=>(weekday(a.date)+6)%7-(weekday(b.date)+6)%7||a.time.localeCompare(b.time)).map(p=>{
+  const label=weeklyTimeLabel(p)
+  const choices=dates.filter(d=>canSkipStart(p,d,now)).map(date=>{
+   const key=date+'T'+p.time.slice(0,5)
+   const skip=skips.get(key)
+   const short=shortDate.format(new Date(date+'T12:00:00'))
+   if(!skip&&(blocked.has(key)||blocked.has(date+'T')))return `<small>${short} · Unavailable</small>`
+   const current=date>=week.from&&date<=week.to&&dates.length===7
+   const action=skip?'Undo skip':current?'Skip this week':'Skip'
+   return `<button type="button" class="secondary" data-weekly-date="${date}" data-weekly-series="${html(p.id)}"
+    ${skip?`data-weekly-undo="${html(skip.id)}"`:''} aria-label="${action} · ${short} · ${html(label)}">
+    <span>${short}${skip?' · Skipped':''}</span>${action}</button>`
+  })
+  return `<div class="cal-routine">
+   <button type="button" class="secondary" data-weekly-edit="${html(p.id)}">${html(label)} <span>Edit</span></button>
+   ${choices.join('')}
+  </div>`
+ }).join('')
+}
 
 // Keep the weekday stable when an earlier time rolls today's first hit to next week.
 export function nextWeeklyDate(day:number,time:string,now=new Date()){

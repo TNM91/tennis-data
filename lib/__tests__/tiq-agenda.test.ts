@@ -1,4 +1,5 @@
 import {describe,expect,it} from 'vitest'
+import {weeklySkip} from '../../mobile/src/calendar-skips'
 import {newDrillPractice,drillSessionNote} from '../../mobile/src/drill-playbook'
 import type {TrainingSession} from '../../mobile/src/level-up-data'
 import {fourWeekSchedule,planWeek,practiceAgenda,weekComparison} from '../../mobile/src/tiq-agenda'
@@ -72,6 +73,13 @@ describe('TiQ practice calendar',()=>{
   expect(pick.some(s=>s.date===item.date)).toBe(false)
   expect(practiceAgenda(week,booked,new Date(2026,11,29,12,15)).suggestions.some(s=>s.date===availability.date)).toBe(false)
   expect(practiceAgenda(week,{...cal,personal:[{...availability,date:week.start,availabilityStatus:'unavailable',recurrenceRule:'FREQ=DAILY'}]},now).suggestions).toEqual([])
+ })
+ it('keeps another weekly start on the same day after a skip',()=>{
+  const morning={...availability,recurrenceRule:'FREQ=WEEKLY' as const}
+  const evening={...morning,id:'evening',time:'18:00'}
+  const skip={...availability,...weeklySkip(morning.date,morning.time)}
+  const picks=practiceAgenda(week,{...cal,personal:[morning,evening,skip]},now).suggestions
+  expect(picks[0]).toEqual({date:evening.date,time:evening.time,preferred:true})
  })
  it('shows matching entries despite partial data but never guesses an opening',()=>{
   const result=practiceAgenda(week,{...cal,warnings:['Missing matches'],personal:[item]},now)

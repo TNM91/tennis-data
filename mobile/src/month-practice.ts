@@ -1,4 +1,5 @@
 import {eventCalendarStart} from '../../lib/calendar-date'
+import {weeklySkipTimes} from './calendar-skips'
 import type {NativeCalendar} from '../../lib/native-calendar-contract'
 import {calendarOccurrences,localCalendarDate,shiftCalendarDay} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
@@ -49,13 +50,14 @@ export function practiceDates(owner:string,history:Session[],calendar:NativeCale
  const routine=recentRoutine(owner,history,now)
  const busy=new Set(routine.days.keys())
  const available=new Map<string,string>()
- const availability=new Map(calendar.personal.filter(p=>p.kind==='availability').map(p=>[p.id,p.availabilityStatus]))
+ const skipped=weeklySkipTimes(calendar.personal)
  for(const item of calendarOccurrences(calendar)){
   if(item.teamStatus==='cancelled')continue
-  if(item.source==='personal'&&availability.get(item.id)==='available'){
+  if(item.source==='personal'&&item.availabilityStatus==='available'){
    if(!available.get(item.date)||item.time&&item.time<available.get(item.date)!)available.set(item.date,item.time)
    continue
   }
+  if(item.availabilityStatus==='unavailable'&&skipped.has(item.date+'T'+item.time.slice(0,5)))continue
   busy.add(item.date)
   if(item.timeZone&&item.time){
    const local=eventCalendarStart(item.date,item.time,item.timeZone)
@@ -68,6 +70,7 @@ export function practiceDates(owner:string,history:Session[],calendar:NativeCale
   if(date>calendar.range.to||through&&date>through)break
   if(busy.has(date))continue
   const time=available.get(date)?.slice(0,5)||routine.time(date)
+  if(time&&skipped.has(date+'T'+time))continue
   if(!time&&i===0)continue
   if(time&&new Date(date+'T'+time).getTime()<now.getTime()+90*60000)continue
   candidates.push({date,time,reason:available.has(date)?'available':time?'routine':'open'})

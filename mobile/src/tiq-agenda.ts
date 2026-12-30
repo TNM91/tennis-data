@@ -1,4 +1,5 @@
 import {eventCalendarStart} from '../../lib/calendar-date'
+import {weeklySkipTimes} from './calendar-skips'
 import {matchTargetLimit,readScorecardPractice} from '../../lib/level-up/scorecard-practice'
 import type {NativeCalendar} from '../../lib/native-calendar-contract'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
@@ -59,12 +60,12 @@ export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
   .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
  const blocked=new Set(logs.map(log=>log.date))
  const preferred=new Map<string,string[]>()
- const availability=new Map(calendar.personal.filter(item=>item.kind==='availability').map(item=>[item.id,item.availabilityStatus]))
+ const skipped=weeklySkipTimes(calendar.personal)
  let incomplete=calendar.warnings.length>0||calendar.range.from>week.range.from||calendar.range.to<week.range.to
  for(const event of calendarOccurrences(calendar)){
   if(event.kind==='availability'){
-   if(availability.get(event.id)==='available')preferred.set(event.date,[...(preferred.get(event.date)??[]),event.time])
-   else blocked.add(event.date)
+   if(event.availabilityStatus==='available')preferred.set(event.date,[...(preferred.get(event.date)??[]),event.time])
+   else if(!skipped.has(event.date+'T'+event.time.slice(0,5)))blocked.add(event.date)
    continue
   }
   if(!playing(event))continue
@@ -89,7 +90,7 @@ export function practiceAgenda(week:PlanWeek,calendar:NativeCalendar,now:Date){
    const weekend=[0,6].includes(new Date(date+'T12:00:00').getDay())
    const marked=preferred.get(date)
    const times=marked&&!marked.includes('')?marked.sort():weekend?['09:00','14:00','17:30']:['17:30','19:00']
-   const time=times.find(t=>Date.parse(date+'T'+t)>now.getTime()+1800000)
+   const time=times.find(t=>!skipped.has(date+'T'+t)&&Date.parse(date+'T'+t)>now.getTime()+1800000)
    return time?[{date,index,time,preferred:preferred.has(date)}]:[]
   })
   // Keep sessions spread across the week. A saved date takes the nearest milestone.

@@ -37,7 +37,8 @@ import {clubBookingPhone,hittingPlanCourt,hittingPlanLocation,hittingPlanTitle,s
 import {openCourtDirections} from './explore-court-directions'
 import {openPlayerChats} from './player-chats-view'
 import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions} from './chat-hit-calendar'
-import {bindWeeklyTime,nextWeeklyDate,weeklyTimeEditor,weeklyTimeLabel} from './calendar-availability'
+import {bindWeeklyTime,canSkipStart,nextWeeklyDate,weeklyTimeEditor,weeklyTimeLabel,weeklyTimeRows} from './calendar-availability'
+import {isWeeklySkip,weeklySkip} from './calendar-skips'
 import {chatHitWhen} from './chat-hit-times'
 import type {CalendarChatHit} from '../../lib/chat-hit-contract'
 import {practiceClub} from './group-practice-calendar'
@@ -82,7 +83,8 @@ const groupByDate=(events:CalendarOccurrence[])=>{
 const dateDots=(events:CalendarOccurrence[])=>calendarSources.filter(source=>events.some(event=>scheduleType(event)===source)).map(source=>`<i class="${source}" data-sport="${source}"></i>`).join('')
 type Panel='agenda'|'linked-practice'|'editor'|'review'|'delete'|'respond'|'export'|'match-export'|'hit-share'|'recovery'|'leave'
 type AgendaOpener={kind:'row'|'featured';key:string}|{kind:'new'|'export'|'weekly'}
-type RefreshContext={message?:string;focusKey?:string;focusControl?:string;preferFeatured?:boolean;reviewReply?:CalendarOccurrence}
+type WeeklyReturn={series:string;date:string;checked:string[]}
+type RefreshContext={message?:string;focusKey?:string;focusControl?:string;preferFeatured?:boolean;reviewReply?:CalendarOccurrence;weekly?:WeeklyReturn}
 type MatchAvailability=NativeCalendar['competitions'][number]
 type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
 const savedReply=(match?:MatchAvailability):AvailabilityChoice=>match?.responseIsStale?'':match?.responseStatus??''
@@ -124,6 +126,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let earlierSchedule=''
  let reply:AvailabilityChoice=''
  let weeklyId=''
+ let pendingSkip:WeeklyReturn|undefined
  let draftStart:CalendarDraft|null=null
  let discardDestination:'agenda'|'close'='close'
  let schedulingRep=false
@@ -308,7 +311,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   focusKey,
   preferFeatured:agendaOpener?.kind==='featured'&&agendaOpener.key===focusKey,
  })
- const finishAgendaRead=({focusKey,focusControl,preferFeatured,reviewReply,message}:RefreshContext)=>{
+ const finishAgendaRead=({focusKey,focusControl,preferFeatured,reviewReply,message,weekly}:RefreshContext)=>{
   busy=false
   if(calendar&&initialTournamentMatch){
    const requested=initialTournamentMatch
@@ -355,6 +358,24 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     :notice&&notice!==message?notice:'This event moved or is no longer available. Review your latest dates below.'
   }
   render()
+  if(weekly&&calendar){
+   const planner=dialog.querySelector<HTMLDetailsElement>('.cal-planner')
+   if(planner){
+    planner.open=true
+    let checked=false
+    for(const box of planner.querySelectorAll<HTMLInputElement>('[data-cal-slot]')){
+     box.checked=weekly.checked.includes(box.dataset.calSlot!)
+     if(box.checked)checked=true
+    }
+    const share=planner.querySelector<HTMLButtonElement>('[data-cal-send-slots]')
+    if(share)share.disabled=!checked
+    const target=Array.from(planner.querySelectorAll<HTMLButtonElement>('[data-weekly-date]')).find(b=>
+     b.dataset.weeklySeries===weekly.series&&b.dataset.weeklyDate===weekly.date)
+    const control=target??planner.querySelector<HTMLElement>('[data-cal-weekly]')
+    control?.focus({preventScroll:true});control?.scrollIntoView({block:'nearest'})
+    return
+   }
+  }
   if(focusKey&&focusAgendaEvent(focusKey,preferFeatured))return
   const control=focusControl?dialog.querySelector<HTMLElement>(failedRefresh?'[data-cal-refresh]':focusControl):null
   if(control)control.focus({preventScroll:focusControl!=='[data-cal-filter]'||Boolean(failedRefresh)})
@@ -391,7 +412,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const {message='',reviewReply}=context
   const calendarPracticeSnapshot=calendar?.practices&&calendar.range.from===range().from&&calendar.range.to===range().to?JSON.stringify(calendar.practices):undefined
   const previousGroups=calendar?.groupPractices&&calendar.range.from===range().from&&calendar.range.to===range().to?calendar.groupPractices:undefined
-  busy=true;failedRefresh=null;calendar=null;notice=message||'Loading your tennis dates…';render()
+  busy=true;failedRefresh=null;notice=message||'Loading your tennis dates…'
+  if(!context.weekly||!calendar){calendar=null;render()}
   const expected=range()
   try{
    let value=await loadCalendarSources(client,owner,active,expected)
@@ -463,6 +485,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const confirmed=async(context:RefreshContext,{saved,loaded}:{saved?:PlayerCalendarItem|null;loaded?:NativeCalendar}={})=>{
   changed=true
+  if(pendingSkip){
+   const weekly=pendingSkip
+   pendingSkip=undefined;pending=null;panel='agenda'
+   await refresh({...context,weekly,focusControl:'[data-cal-refresh]'},false)
+   return
+  }
   if(schedulingRep&&practice?.practiceFocus&&saved?.practiceFocus){
    practice.onPracticeSaved?.(saved)
    notifyCalendarWeeklyRepChange(owner,true)
@@ -512,7 +540,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  const hitRemoved={message:'Hitting plan removed.',focusControl:'[data-cal-filter]'}
  const perform=async(intent:CalendarIntent)=>{
   if(!active()||busy||pending)return
-  busy=true;reuseDatesUntil=0;pending=intent;notice='Saving your calendar change…';render()
+  busy=true;reuseDatesUntil=0;pending=intent;notice='Saving your calendar change…'
+  if(pendingSkip){
+   const body=dialog.querySelector<HTMLElement>('.cal-body')!
+   body.inert=true
+   body.setAttribute('aria-busy','true')
+  }else render()
   try{
    const result=await calendarRequest(client,owner,active,{},intent);if(!active())return
    if(intent.action==='respond'){
@@ -522,6 +555,11 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    else{
     const saved=readCalendarItem(result.item)
     if(intent.action==='delete'?saved!==null:!saved||!sameCalendarDraft(personalDraft(saved),intent.item))throw Error()
+    if(pendingSkip){
+     const when=label(pendingSkip.date)
+     await confirmed({message:(saved?'Skipped ':'Removed the skip for ')+when+'. Other weeks are unchanged.'})
+     return
+    }
     if(intent.action==='delete'&&selected?.hittingPlan){await confirmed(hitRemoved);return}
     const message=intent.action==='delete'?'Personal event deleted.':saved?.id===weeklyId?'Weekly time saved. Quick Play will check your calendar before suggesting it.':saved?.hittingPlan
      ?hittingPlanConfirmed(saved)?'Hitting plan confirmed.':'Hitting plan saved.':'Personal event saved.'
@@ -567,6 +605,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     notice='The current reply differs or this date moved. Open the date to review its latest schedule.'
    }else{
     const id=intent.action==='delete'?intent.id:intent.item.id,result=await calendarRequest(client,owner,active,{item:id}),saved=readCalendarItem(result.item);if(!active())return
+    if(pendingSkip){
+     // Never turn a lost response into another create or an edit of the weekly series.
+     const matched=intent.action==='delete'?!saved:saved&&sameCalendarDraft(personalDraft(saved),intent.item)
+     await confirmed({message:matched?'Calendar change confirmed.':'Your calendar changed. Check the date again.'})
+     return
+    }
     const removingHit=intent.action==='delete'&&Boolean(selected?.hittingPlan)
     if((linkedPractice||removingHit)&&saved&&saved.id!==id)throw Error()
     if(intent.action==='delete'&&!saved||intent.action!=='delete'&&saved&&sameCalendarDraft(personalDraft(saved),intent.item)){
@@ -756,7 +800,6 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const full=groupByDate(events)
   const suggestions=calendar.warnings.length?[]:dates.filter(d=>d>today&&!(full.get(d)||[]).length).slice(0,3)
   const available=calendar.personal.filter(p=>p.kind==='availability'&&p.availabilityStatus==='available')
-  const weekly=available.filter(p=>p.time&&p.recurrenceRule==='FREQ=WEEKLY')
   const timing=available.length?hitCalendarSlots(events):[]
   const currentTime=new Date().toTimeString().slice(0,5)
   const notes=events.filter(e=>e.source==='personal'&&e.availabilityStatus==='available'&&
@@ -765,15 +808,15 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   return `<details class="cal-planner"><summary>Plan a session${firstPartyBuild?'<small>Weekly availability</small>':''}</summary>
    ${firstPartyBuild?`<div class="cal-regular">
     <h3>Your weekly times</h3>
-    <p>Quick Play and rematches start with times you prefer. Your schedule stays private.</p>
-    ${weekly.map(item=>`<button type="button" class="secondary" data-weekly-edit="${html(item.id)}">${html(weeklyTimeLabel(item))} <span>Edit</span></button>`).join('')}
+    <p>Quick Play and rematches use these private times. Skipping a time won’t cancel a plan.</p>
+    ${weeklyTimeRows(calendar.personal,events,dates)}
     <button type="button" class="secondary" data-cal-weekly>＋ Set weekly time</button>
    </div>`:''}
    ${suggestions.length?`<h3>Light days</h3><p>No dates on your loaded schedule. Check with teammates before booking.</p>
     <div class="cal-options">${suggestions.map(d=>`<button type="button" class="secondary" data-cal-suggest="${d}">${html(new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))}</button>`).join('')}</div>`:''}
    <h3>Share when you can play</h3>
    <p>Share just the dates and times you check. Review your schedule first.</p>
-   ${notes.map(e=>`<label><input type="checkbox" data-cal-slot value="${html([label(e.date),e.time].filter(Boolean).join(' · '))}">${html([label(e.date),e.time].filter(Boolean).join(' · '))}</label>`).join('')}
+   ${notes.map(e=>`<label><input type="checkbox" data-cal-slot="${html(e.key+'T'+e.time)}" value="${html([label(e.date),e.time].filter(Boolean).join(' · '))}">${html([label(e.date),e.time].filter(Boolean).join(' · '))}</label>`).join('')}
    <div class="cal-options"><button type="button" class="secondary" data-cal-available>Add availability</button>
    ${notes.length?'<button type="button" data-cal-send-slots disabled>Share selected</button>':''}</div>
    <button class="secondary" data-cal-weather>Check forecast at weather.gov ↗</button>
@@ -1262,6 +1305,22 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    weeklyId='player-calendar-'+crypto.randomUUID()
    setDraft({id:weeklyId,title:'Available to play',date:nextWeeklyDate(weekday,time,now),time,location:'',kind:'availability',
     recurrenceRule:'FREQ=WEEKLY',availabilityStatus:'available',venueDirectoryId:'',venuePreferenceId:''})
+  })
+  on('[data-weekly-date]',button=>{
+   if(!firstPartyBuild||!calendar||pending||!button.isConnected)return
+   const {weeklyDate:date,weeklySeries:series,weeklyUndo:undo}=button.dataset
+   const item=calendar.personal.find(p=>p.id===series)
+   if(!item||!date||date<calendar.range.from||date>calendar.range.to)return
+   const weekly={date,series:item.id,checked:Array.from(dialog.querySelectorAll<HTMLInputElement>('[data-cal-slot]:checked'),b=>b.dataset.calSlot!)}
+   if(!canSkipStart(item,date)){
+    void refresh({weekly,message:'This start has passed. Choose another date.'},false);return
+   }
+   const skip=calendar.personal.find(p=>(!undo||p.id===undo)&&isWeeklySkip(p)&&p.date===date&&p.time===item.time)
+   if(undo!==skip?.id)return
+   pendingSkip=weekly
+   button.textContent=skip?'Restoring…':'Skipping…'
+   void perform(skip?{action:'delete',id:skip.id,expectedUpdatedAt:skip.updatedAt}:
+    {action:'create',item:weeklySkip(date,item.time),expectedUpdatedAt:''})
   })
   on('[data-weekly-edit]',button=>{
    const item=calendar?.personal.find(p=>p.id===button.dataset.weeklyEdit&&p.kind==='availability')
