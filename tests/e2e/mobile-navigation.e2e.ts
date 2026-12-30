@@ -48,6 +48,7 @@ import {registerPracticeCopyCases} from '../fixtures/mobile-practice-copy-cases'
 import {registerPracticeReminderCases} from '../fixtures/mobile-practice-reminder-cases'
 import {registerPlayerPracticeClarityCases} from '../fixtures/mobile-player-practice-clarity-cases'
 import {registerPracticeLocationCases} from '../fixtures/mobile-practice-location-cases'
+import {installAccountIosBridge} from '../fixtures/mobile-account-ios-bridge'
 import {registerPracticeFollowupCases} from '../fixtures/mobile-practice-followup-cases'
 import {test,expect,type Page,type Locator,type TestInfo} from '@playwright/test'
 import '../fixtures/mobile-calendar-cases'
@@ -18832,6 +18833,132 @@ test('Updates: a late old-account inbox response cannot replace the next account
  await page.evaluate(()=>(window as unknown as UpdatesPreviewWindow).switchNavigationOwner());await expect(page.getByRole('dialog')).toHaveCount(0);await page.evaluate(()=>(window as unknown as UpdatesPreviewWindow).updatesFixture.release());await expect(page.locator('.native-updates-entry')).toHaveAttribute('aria-label','Updates, 0 unread')
  await page.locator('.native-updates-entry').click();const next=page.getByRole('dialog',{name:'Updates',exact:true});await expect(next).toContainText('No updates in this view.');await expect(next.locator('.updates-item')).toHaveCount(0)
 })
+for(const width of [320,390,820])test('More shortcuts, search and settings round trip at '+width+'px',async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ await installAccountIosBridge(page)
+ await page.setViewportSize({width,height:width===820?1180:844})
+ await page.goto(origin+'/?hit-alerts=1'+(width===320?'&large=1':''))
+ const more=page.locator('.app-navigation [data-screen="more"]')
+ await more.click({timeout:15000})
+ await page.locator('.preview-controls').evaluateAll(nodes=>nodes.forEach(el=>el.setAttribute('hidden','')))
+ const input=page.getByRole('searchbox',{name:'Find a tool',exact:true})
+ const edit=page.getByRole('button',{name:'Edit shortcuts'})
+ const shortcuts=page.locator('.more-strip button .more-label')
+ const matches=page.locator('.app-tool:visible')
+ const capture=async(name:string)=>{
+  await page.screenshot({path:info.outputPath(name+'.png'),scale:'css',animations:'disabled'})
+  await bounded(page)
+  await checkNativePanel(page,info,name)
+ }
+ await expect(shortcuts).toHaveText(['Calendar','Drills','Account'])
+ await expect(page.locator('[data-more-section="signin"]')).toHaveCount(1)
+ const requests=await requestCount(page)
+ await capture('more-home')
+ await edit.click()
+ const first=page.getByRole('combobox',{name:'Shortcut 1',exact:true})
+ await expect(first).toBeFocused()
+ await first.selectOption('training')
+ await expect(page.getByRole('combobox',{name:'Shortcut 2',exact:true})).toHaveValue('personalCalendar')
+ await first.press('Escape')
+ await expect(edit).toBeFocused()
+ await expect(shortcuts).toHaveText(['Calendar','Drills','Account'])
+ await edit.click()
+ await first.selectOption('teams')
+ await page.getByRole('combobox',{name:'Shortcut 2',exact:true}).selectOption('tactics')
+ await page.getByRole('combobox',{name:'Shortcut 3',exact:true}).selectOption('opening')
+ await capture('more-edit')
+ await page.locator('#more-editor').getByRole('button',{name:'Save'}).click()
+ await expect(edit).toBeFocused()
+ await expect(shortcuts).toHaveText(['Chats','Tactics','Start tab'])
+ await expect(page.locator('[data-app-destination="teams"]')).toHaveCount(1)
+ await capture('more-saved')
+ await input.fill('  RESTÓRE   purchases ')
+ await expect(matches).toHaveCount(1)
+ await expect(matches).toHaveAttribute('data-more-section','membership')
+ await input.fill('no results xyz')
+ await expect(matches).toHaveCount(0)
+ await expect(page.locator('[data-tools-empty]')).toBeVisible()
+ await capture('more-empty')
+ await input.press('Escape')
+ await expect(shortcuts).toHaveText(['Chats','Tactics','Start tab'])
+ expect(await requestCount(page)).toBe(requests)
+ for(const [query,key] of [['opening screen','opening'],['reset password','controls'],['push alerts','notifications'],['restore purchases','membership'],['face id','signin']]){
+  await input.fill(query)
+  await expect(matches).toHaveCount(1)
+  await expect(matches).toHaveAttribute('data-more-section',key)
+  if(key==='opening')await capture('more-search')
+  await matches.click()
+  const target=page.locator('[data-account-section="'+key+'"]')
+  await expect(target).toBeFocused()
+  await expect(target).toBeInViewport()
+  if(key==='opening')await capture('more-opening')
+  await page.getByRole('button',{name:'Close account settings',exact:true}).click()
+  await expect(matches).toBeFocused()
+  await expect(input).toHaveValue(query)
+ }
+ await page.locator('[data-clear-tool-search]').click()
+ await expect(input).toBeFocused()
+ if(width===390){
+  for(const [heading,name]of [['Account & settings','more-settings'],['Competitions','more-competitions']]){
+   await page.getByRole('heading',{name:heading,exact:true}).evaluate(el=>el.scrollIntoView({behavior:'instant',block:'start'}))
+   await capture(name)
+  }
+ }
+ await page.locator('.app-navigation [data-screen=compete]').click()
+ await more.click()
+ await expect(shortcuts).toHaveText(['Chats','Tactics','Start tab'])
+ await edit.click()
+ await page.locator('[data-reset-shortcuts]').click()
+ await page.locator('#more-editor').getByRole('button',{name:'Save'}).click()
+ await expect(shortcuts).toHaveText(['Calendar','Drills','Account'])
+})
+
+test('More shortcuts keep separate choices for two players and recover from unavailable storage',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?player-chat=1')
+ const more=page.locator('.app-navigation [data-screen="more"]')
+ const edit=page.getByRole('button',{name:'Edit shortcuts'})
+ const labels=page.locator('.more-strip button .more-label')
+ const change=async(key:string)=>{
+  await edit.click()
+  await page.getByRole('combobox',{name:'Shortcut 1'}).selectOption(key)
+  await page.locator('#more-editor').getByRole('button',{name:'Save'}).click()
+ }
+ await more.click()
+ await expect(page.locator('[data-more-section=signin],[data-more-section=membership]')).toHaveCount(0)
+ const drill=page.locator('.more-strip [data-app-destination=training]')
+ await drill.click()
+ await page.getByRole('button',{name:'Close Level Up'}).click()
+ await expect(drill).toBeFocused()
+ await change('tactics')
+ await expect(labels).toHaveText(['Tactics','Drills','Account'])
+ await page.evaluate(()=>(window as unknown as {switchNavigationOwner:()=>void}).switchNavigationOwner())
+ await expect(edit).toHaveCount(0)
+ await more.click()
+ await expect(labels).toHaveText(['Calendar','Drills','Account'])
+ await change('teams')
+ await page.reload()
+ await more.click()
+ await expect(labels).toHaveText(['Tactics','Drills','Account'])
+ await page.evaluate(()=>{
+  for(const key of Object.keys(localStorage))if(key.startsWith('tiq.more.shortcuts.'))localStorage.setItem(key,JSON.stringify(['tactics','tactics','unavailable']))
+ })
+ await page.reload()
+ await more.click()
+ await expect(labels).toHaveText(['Calendar','Drills','Account'])
+ await page.evaluate(()=>{
+  const set=Storage.prototype.setItem
+  Storage.prototype.setItem=function(key,value){
+   if(key.startsWith('tiq.more.shortcuts.'))throw new DOMException('Unavailable','QuotaExceededError')
+   set.call(this,key,value)
+  }
+ })
+ await change('teams')
+ await expect(labels).toHaveText(['Chats','Drills','Account'])
+ await expect(page.locator('[data-more-status]')).toContainText('for this visit')
+})
+
 for(const width of [320,390])test('tool search stays local, accessible and preserves the opener at '+width+'px',async({page},info)=>{
  await page.setViewportSize({width,height:844});await page.goto(origin+'/?large=1')
  await expect(page.locator('.lab-scoreboard')).toContainText('4.42')

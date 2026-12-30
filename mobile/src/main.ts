@@ -385,6 +385,7 @@ if (Capacitor.getPlatform() === 'android') {
     else if (recovery) login('account')
     else if (app.dataset.state==='sign-in') app.querySelector<HTMLButtonElement>('#welcome-back')?.click()
     else if (details?.isOpen()) history.back()
+    else if(hub==='more'&&app.querySelector('#more-editor:not([hidden])'))app.querySelector<HTMLButtonElement>('[data-cancel-shortcuts]')?.click()
     else if(hub==='coach'){
       const back=app.querySelector<HTMLButtonElement>('[data-coach-back]')
       if(back)back.click();else showHub('more')
@@ -915,7 +916,8 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
  teamRoom?.dispose();teamRoom=null;comparison?.dispose();comparison=null;following?.dispose();following=null
  explore?.dispose();explore=null;profileOpen=false;connection?.dispose();connection=null
  recovery?.dispose();recovery=null;details?.dispose();details=null
- ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role})
+ ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role,
+  notifications:next==='more'&&nativePush.supportsCoachAlerts(),platform:next==='more'?Capacitor.getPlatform():undefined})
  const back=app.querySelector<HTMLButtonElement>('[data-coach-back]')
  if(back)back.onclick=()=>{void lab('coach')}
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
@@ -962,7 +964,7 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
   if(destination==='competition-calendar'&&refreshCompeteCalendar){
    launchCalendar(trigger,{filter:'competition',onClose:refreshCompeteCalendar})
   }else openDestination(destination,trigger)
- })
+ },owner)
  app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
  const teams=app.querySelector<HTMLElement>('[data-compete-teams]')
  if(teams)mountCompeteTeams(teams,client,owner,current,destination=>{

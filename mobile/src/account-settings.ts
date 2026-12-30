@@ -7,6 +7,7 @@ import {clearMonthlyGoal} from './monthly-goal'
 import {clearPracticeAwards} from './practice-awards'
 import {nativeActionIcon} from './native-action-icons'
 import {clearCoachDeviceData} from './coach-device-cleanup'
+import {clearMoreShortcuts} from './more-tools'
 import {mountStoreMemberships,storeMembershipLabel,storeCancellationNotice} from './store-memberships'
 import {firstWeek} from './first-week'
 import {clearTournamentDraft} from './tournament-draft'
@@ -26,6 +27,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  const previous=opener??(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog'),host=document.createElement('div'),close=document.createElement('button')
  host.className='account-settings-body';dialog.className='account-settings-dialog';dialog.setAttribute('aria-label','Account settings');close.type='button';close.className='secondary account-dialog-close';close.textContent='Done';close.setAttribute('aria-label','Close account settings');const toolbar=document.createElement('div'),logout=document.createElement('button'),logoutError=document.createElement('p');toolbar.className='account-settings-toolbar';logout.type='button';logout.className='secondary';logout.textContent='Log out';logout.dataset.accountLogout='';logoutError.setAttribute('role','alert');logoutError.dataset.accountLogoutError='';toolbar.append(close,logout);dialog.append(toolbar,logoutError,host)
  const sectionPrefix='account-'+crypto.randomUUID()
+ let requestedSection=managementOnly?undefined:opener?.dataset.moreSection
  let disposed=false,signingOut=false,request=0,pane='settings',data:AccountSettings|null=null,child:ReturnType<typeof showEmailAuth>|ReturnType<typeof showPasswordRecovery>|null=null
  let accessPanel:ReturnType<typeof mountAccountAccess>|null=null
  let applePanel:ReturnType<typeof mountStoreMemberships>|null=null
@@ -34,7 +36,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  let notificationsPanel:{dispose:()=>void}|null=null
  let closeFamily:(()=>void)|undefined
  const valid=()=>!disposed&&current()&&dialog.isConnected
- const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearWorkspaceChoices(owner),clearScoreDrafts?.(),
+ const clearDeviceData=()=>Promise.allSettled([forgetBiometricSignIn(owner),clearCoachDeviceData(owner),openingPreferences(owner).clear(),clearWorkspaceChoices(owner),clearScoreDrafts?.(),clearMoreShortcuts(owner),
   ...(firstPartyBuild?[firstWeek.clear(owner),clearTournamentDraft(owner),clearStarterTiq(owner),clearPracticeAwards(owner),challengeStore(owner).clear(),clearMonthlyGoal(owner),medalReceipts(owner).clear()]:[])])
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
@@ -88,12 +90,17 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
    const lockHost=document.createElement('section');lockHost.className='account-access-panel';lockHost.setAttribute('aria-label','Face ID sign-in');lockHost.dataset.accountSection='signin';host.querySelector('[data-account-section=controls]')!.before(lockHost)
    lockPanel=mountBiometricSettings(lockHost,client,owner,()=>valid()&&pane==='settings')
   }else{void clearDeviceData()}
-  bindSections();bindReceipt();bindAccountLinks(host);host.querySelector<HTMLElement>('h1')!.focus();host.querySelector<HTMLButtonElement>('[data-password]')!.onclick=()=>{clearChild();request++;pane='recovery';child=showPasswordRecovery(host,client,()=>{void load()});host.querySelector<HTMLButtonElement>('#back-login')!.textContent='Back to account'}
+  const direct=bindSections()
+  bindReceipt();bindAccountLinks(host)
+  if(direct)direct.click()
+  else host.querySelector<HTMLElement>('h1')!.focus()
+  host.querySelector<HTMLButtonElement>('[data-password]')!.onclick=()=>{clearChild();request++;pane='recovery';child=showPasswordRecovery(host,client,()=>{void load()});host.querySelector<HTMLButtonElement>('#back-login')!.textContent='Back to account'}
   host.querySelector<HTMLButtonElement>('[data-delete]')!.onclick=()=>deletion()
   host.querySelector<HTMLButtonElement>('[data-billing]')!.onclick=async()=>{const b=host.querySelector<HTMLButtonElement>('[data-billing]')!,error=host.querySelector<HTMLElement>('[data-account-error]')!;if(b.disabled||!valid())return;const visit=++request;b.disabled=true;error.textContent='';try{const url=await loadBillingPortal(client,owner,()=>valid()&&visit===request);if(valid()&&visit===request)await Browser.open({url})}catch(e){if(valid()&&visit===request)error.textContent=e instanceof Error&&e.message==='billing_not_found'?'No existing web billing account was found.':'Couldn’t open billing. Check your connection and try again.'}finally{if(valid()&&visit===request&&b.isConnected)b.disabled=false}}
  }
  function bindSections(){
   const nav=host.querySelector<HTMLElement>('.account-section-links')!
+  let direct:HTMLButtonElement|undefined
   for(const [key,label]of [['tools','Your tools'],['notifications','Notifications'],['membership','Membership'],['opening','Opening screen'],['signin','Saved sign-in'],['controls','Account controls']]){
    const section=host.querySelector<HTMLElement>(`[data-account-section="${key}"]`)
    if(!section||section.hidden)continue
@@ -101,7 +108,14 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
    const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.setAttribute('aria-controls',section.id)
    button.onclick=()=>{if(!valid()||signingOut||pane!=='settings'||!section.isConnected)return;section.focus({preventScroll:true});section.scrollIntoView({block:'start',behavior:'instant'})}
    nav.append(button)
+   if(requestedSection===key){
+    // Keep the target above panels that can grow while the account loads.
+    nav.after(section)
+    direct=button
+   }
   }
+  requestedSection=undefined
+  return direct
  }
  function requestHtml(item:NonNullable<AccountSettings['request']>){const date=(v:string)=>new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});return `<section class="account-request-status"><h2>Permanent deletion requested</h2><p>${item.status==='requested'?'Your account is queued for automatic deletion.':item.status==='reviewing'?'Your account is being deleted automatically.':item.status==='erased'?'Erasure has been verified. Your completion email is pending.':'Your request is complete.'}</p><p>Requested ${html(date(item.requestedAt))}. Completion due ${html(date(item.dueAt))}.</p><p>You will be signed out as deletion begins. We will email you when removal is complete.</p><small>Reference ${html(item.id)}</small><button type="button" class="secondary" data-erasure-signout>Finish and sign out</button></section>`}
  function bindReceipt(){const button=host.querySelector<HTMLButtonElement>('[data-erasure-signout]');if(button)button.onclick=()=>{void signOut()}}
