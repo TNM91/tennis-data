@@ -1,5 +1,10 @@
 name: CI
 
+# Reuse setup-node's existing npm tarballs, still installing the locked tree
+# and fetching any cache misses. No extra cache, credentials or node_modules.
+env:
+  npm_config_prefer_offline: 'true'
+
 on:
   push:
     branches:
@@ -50,6 +55,9 @@ jobs:
 
       - name: Check browser dependency source selection
         run: node --test scripts/ci-ubuntu-sources.test.mjs
+
+      - name: Check release timing and Mac retry safeguards offline
+        run: node --test mobile/scripts/ios-release.test.mjs
 
       - name: Check native packaging guards
         run: |
@@ -632,8 +640,9 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
-          # Relative case counts from 486–487 WebKit timings, in shard order.
-          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '22:20:17:17:22:21:16' || '' }}
+          # Contiguous splits minimizing the slowest replay across builds 491–493.
+          # Validate actual discovery with node scripts/verify-navigation-shards.mjs.
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '245:210:161:174:237:216:154' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts

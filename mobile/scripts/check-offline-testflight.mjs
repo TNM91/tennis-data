@@ -32,8 +32,11 @@ async function read(path,query){
  const url = new URL(path,origin)
  url.search = new URLSearchParams(query).toString()
  const scope = `GET ${url.pathname}${decodeURIComponent(url.search)}`
+ // Apple's buildUploads endpoint rejects scope claims for this key. Only
+ // the local read-only probe uses the standard short-lived token here.
+ const probeUploads=process.argv.includes('--require-unused')&&url.pathname==='/v1/apps/6826324431/buildUploads'
  const response = await fetch(url,{
-  headers:{Authorization:`Bearer ${token(scope)}`},redirect:'error',signal:AbortSignal.timeout(10000),
+  headers:{Authorization:`Bearer ${token(probeUploads?undefined:scope)}`},redirect:'error',signal:AbortSignal.timeout(10000),
  })
  if(!response.ok)throw Object.assign(new Error(`App Store Connect returned HTTP ${response.status} for ${path}.`),{status:response.status})
  return response.json()
@@ -53,6 +56,22 @@ async function addBuildToGroup(buildId,groupId){
 const apps = await read('/v1/apps',{'filter[bundleId]':bundleId,'fields[apps]':'bundleId',limit:'2'})
 const [app] = apps.data
 if(apps.data.length!==1 || app.attributes.bundleId!==bundleId)throw new Error('Could not resolve the exact TenAceIQ app.')
+
+// The local release monitor must fail closed even while Apple is processing
+// an upload that hasn't appeared in /builds. Never reach assignment here.
+if(process.argv.includes('--require-unused')){
+ if(shouldAssign||targetVersion!=='1.1'||app.id!=='6826324431')throw Error('Expected read-only internal preflight for TenAceIQ 1.1.')
+ for(const [path,query] of [
+  ['/v1/builds',{'filter[app]':app.id,'filter[version]':buildNumber,limit:'1'}],
+  [`/v1/apps/${app.id}/buildUploads`,{'filter[cfBundleVersion]':buildNumber,limit:'1'}],
+ ]){
+  const result=await read(path,query)
+  if(!Array.isArray(result.data)||result.data.length||result.links?.next||result.meta?.paging?.total!==0)
+   throw Error('Apple has a record or could not confirm an unused build. Inspect TestFlight before continuing.')
+ }
+ console.log('Unused internal build '+buildNumber)
+ process.exit(0)
+}
 
 async function readBuild(number, expectedVersion){
  const reply = await read('/v1/builds',{'filter[app]':app.id,'filter[version]':number,

@@ -26,7 +26,7 @@ const result = await build({
   define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsBeta),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
-  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android),nativeWebsiteAdapters(),offlineTennisGifs,nativeUiTemplates],
+  plugins:[nativeMembershipAdapter(android),nativeCompetitionPublishAdapter(android,tournamentPractice),nativeWebsiteAdapters(),offlineTennisGifs,nativeUiTemplates],
 })
 if (firstParty) {
   const inputs = Object.values(result.metafile.outputs).flatMap(file => Object.entries(file.inputs))
@@ -36,6 +36,8 @@ if (firstParty) {
   }
   const hasPractice = inputs.some(([name, input]) => /(?:^|\/)tournament-practice\.ts$/.test(name) && input.bytesInOutput > 0)
   if (hasPractice !== tournamentPractice) throw Error('Tournament practice does not match the selected distribution channel.')
+  const appJs=result.outputFiles.find(file=>file.path.endsWith('app.js')).text
+  if (appJs.includes('data-desk-practice') !== tournamentPractice) throw Error('Unexpected tournament practice entry point.')
   const hasGoogleMembership = inputs.some(([name,input])=>/(?:^|\/)google-memberships\.ts$/.test(name)&&input.bytesInOutput>0)
   const hasAppleMembership = inputs.some(([name,input])=>/(?:^|\/)apple-memberships\.ts$/.test(name)&&input.bytesInOutput>0)
   if(hasGoogleMembership!==android||hasAppleMembership===android)throw Error('The membership screen does not match the native platform.')

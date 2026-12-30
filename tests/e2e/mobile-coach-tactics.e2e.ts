@@ -107,21 +107,11 @@ for(const width of [320,390])test('coach assigns a saved board and their player 
  await expect(viewer).toHaveCount(0)
  await expect(inbox).toHaveCount(0)
 })
-for(const width of [320,390])test('full-screen tactical engine, touch controls and saved library at '+width+'px',async({page},info)=>{
- if(width===390) await page.addInitScript(()=>{
-  const createObjectURL=URL.createObjectURL.bind(URL)
-  URL.createObjectURL=source=>{
-   if(source instanceof Blob&&source.type==='image/png'){
-    const preview=(window as Window & {tacticsPng?:Promise<number[]>})
-    preview.tacticsPng=source.slice(0,24).arrayBuffer().then(buffer=>{
-     const view=new DataView(buffer)
-     return [view.getUint32(0),view.getUint32(16),view.getUint32(20)]
-    })
-   }
-   return createObjectURL(source)
-  }
- })
- const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.setViewportSize({width,height:844});const d=await open(page,false,info.outputPath('coach-studio.png'))
+for(const width of [320,390]){
+test('full-screen tactical engine and touch controls at '+width+'px',async({page},info)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
+ await page.setViewportSize({width,height:844})
+ const d=await open(page,false,info.outputPath('coach-studio.png'))
  const navigation=d.getByRole('navigation',{name:'Tactics workspace'})
  await expect(navigation).toBeVisible();await fits(page)
  await expect(navigation.locator('[data-tiq-tactics-glyph][aria-hidden="true"]')).toHaveCount(5)
@@ -186,7 +176,33 @@ for(const width of [320,390])test('full-screen tactical engine, touch controls a
  await d.getByRole('button',{name:'Shot',exact:true}).click()
  await page.screenshot({path:info.outputPath('tactics-draw.png'),scale:'css'})
  await d.getByRole('button',{name:'Tools',exact:true}).click();await expect(d.locator('[data-tiq-toolbar]')).toBeVisible();await d.getByRole('button',{name:'Quick add player',exact:true}).click();await fits(page)
- await d.getByRole('button',{name:'Court',exact:true}).click();await expect(court).toBeVisible();await d.getByRole('button',{name:'Saved',exact:true}).click();await expect(d).toContainText('Saturday poach pattern')
+ await d.getByRole('button',{name:'Court',exact:true}).click();await expect(court).toBeVisible()
+ await d.getByRole('button',{name:'Saved',exact:true}).click()
+ await expect(d).toContainText('Saturday poach pattern')
+ expect(errors).toEqual([])
+})
+
+test('saved tactics library, export and landscape full screen at '+width+'px',async({page},info)=>{
+ if(width===390) await page.addInitScript(()=>{
+  const createObjectURL=URL.createObjectURL.bind(URL)
+  URL.createObjectURL=source=>{
+   if(source instanceof Blob&&source.type==='image/png'){
+    const preview=(window as Window & {tacticsPng?:Promise<number[]>})
+    preview.tacticsPng=source.slice(0,24).arrayBuffer().then(buffer=>{
+     const view=new DataView(buffer)
+     return [view.getUint32(0),view.getUint32(16),view.getUint32(20)]
+    })
+   }
+   return createObjectURL(source)
+  }
+ })
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
+ await page.setViewportSize({width,height:844})
+ const d=await open(page)
+ const navigation=d.getByRole('navigation',{name:'Tactics workspace'})
+ const court=d.getByTestId('tiq-court-surface')
+ const bounds=court.locator('[data-tiq-court-bounds]')
+ await d.getByRole('button',{name:'Saved',exact:true}).click()
  await d.getByRole('button',{name:/Saturday poach pattern/}).click();await d.getByRole('button',{name:'Details',exact:true}).click();await expect(d.locator('[data-tiq-inspector]')).toBeVisible();await fits(page)
  await d.getByRole('button',{name:'Court',exact:true}).click()
  await d.getByRole('button',{name:'Edit',exact:true}).click()
@@ -215,7 +231,9 @@ for(const width of [320,390])test('full-screen tactical engine, touch controls a
  await d.evaluate(element=>element.dispatchEvent(new Event('cancel',{cancelable:true})))
  await expect(navigation).toBeVisible()
  await expect(court).toBeVisible()
+ expect(errors).toEqual([])
 })
+}
 test('clears private tactics on account changes and keeps phone layouts bounded with larger text',async({page})=>{
  await page.setViewportSize({width:320,height:667});const d=await open(page,true);await fits(page)
  const draw=(await d.getByRole('button',{name:'Draw',exact:true}).boundingBox())!

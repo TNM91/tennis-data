@@ -64,23 +64,37 @@ const bundleNavigation=(firstParty=false)=>build({entryPoints:['tests/fixtures/m
 // before it applies weights. Cache only the compiled assets in each worker.
 let standardAssets:ReturnType<typeof loadNavigationAssets>|undefined
 let firstPartyScript:Promise<string>|undefined
+const assetRoot=process.env.TIQ_VISUAL_REVIEW==='1' && process.env.TIQ_LOCAL_PREVIEW==='1'
+ ?'.next/mobile-first-party-preview':'mobile/bundled'
 async function loadNavigationAssets(){
  const bundle=await bundleNavigation()
  const javascript=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text
- const stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>file==='app.css'?Promise.resolve(bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text):readFile('mobile/bundled/'+file,'utf8')))).join('\n')+'\n.preview-controls{padding:24px 12px 120px}.preview-controls button{min-height:44px}'
- const documentHtml=await readFile('mobile/bundled/index.html','utf8')
+ const stylesheet=(await Promise.all(['style.css','website-ui.css','app.css','website-parity.css','app-atmosphere.css','premium-surfaces.css'].map(file=>file==='app.css'?Promise.resolve(bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text):readFile(assetRoot+'/'+file,'utf8')))).join('\n')+'\n.preview-controls{padding:24px 12px 120px}.preview-controls button{min-height:44px}'
+ const documentHtml=await readFile(assetRoot+'/index.html','utf8')
  return {javascript,stylesheet,documentHtml}
 }
 const navigationAssets=()=>standardAssets??=loadNavigationAssets()
+// Read static files only once per worker. HTML, storage, requests and user
+// responses must remain private to the current browser context.
+const staticAssets=new Map<string,Promise<Buffer>>()
+function staticAsset(pathname:string){
+ let data=staticAssets.get(pathname)
+ if(!data){
+  data=readFile(assetRoot+pathname)
+  staticAssets.set(pathname,data)
+  data.catch(()=>staticAssets.delete(pathname))
+ }
+ return data
+}
 test.beforeEach(async({page})=>{
  const {javascript,stylesheet,documentHtml}=await navigationAssets()
  if(process.env.TIQ_VISUAL_AXE==='1')await page.addInitScript({path:'node_modules/axe-core/axe.min.js'})
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());if(url.origin!==origin)return route.abort()
   if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:javascript})
-  if(url.pathname==='/team-reader.css')return route.fulfill({contentType:'text/css',body:await readFile('mobile/bundled/team-reader.css','utf8')})
+  if(url.pathname==='/team-reader.css')return route.fulfill({contentType:'text/css',body:await staticAsset(url.pathname)})
   if(url.pathname.endsWith('.css'))return route.fulfill({contentType:'text/css',body:url.pathname==='/style.css'?stylesheet+(url.searchParams.has('large')?'\n:root{font-size:22px!important}.native-calendar-screen .cal-body{inline-size:calc(100% - 18px)}':''):''})
-  if(url.pathname.startsWith('/brand/')||url.pathname==='/logo.png')return route.fulfill({contentType:url.pathname.endsWith('.webp')?'image/webp':url.pathname.endsWith('.jpg')?'image/jpeg':'image/png',body:await readFile('mobile/bundled'+url.pathname)})
+  if(url.pathname.startsWith('/brand/')||url.pathname==='/logo.png')return route.fulfill({contentType:url.pathname.endsWith('.webp')?'image/webp':url.pathname.endsWith('.jpg')?'image/jpeg':'image/png',body:await staticAsset(url.pathname)})
   return route.fulfill({contentType:'text/html',body:url.searchParams.has('large')?documentHtml.replace('./style.css','./style.css?large=1'):documentHtml})
  })
 })
@@ -25227,8 +25241,15 @@ for(const width of [320,390])test('Personal weekly recap previews only selected 
  const image=await canvas.evaluate(el=>(el as HTMLCanvasElement).toDataURL())
  await (await import('node:fs/promises')).writeFile(info.outputPath('weekly-card.png'),Buffer.from(image.split(',')[1],'base64'))
  const verifyGraphic=async(period:'weekly'|'monthly')=>{
-  await recap.getByRole('button',{name:'Share '+period+' graphic',exact:true}).click()
-  await expect.poll(()=>page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.length)).toBe(period==='weekly'?1:2)
+  const graphic=recap.getByRole('button',{name:'Share '+period+' graphic',exact:true})
+  // The tall monthly preview can leave the control under the bottom dock.
+  // Center the real button before tapping, then wait for the PNG export itself.
+  await expect(graphic).toBeEnabled()
+  await graphic.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}))
+  await graphic.click()
+  await expect(graphic).toBeEnabled()
+  await expect(recap.locator('.player-week-preview [role=status]')).toBeEmpty()
+  expect(await page.evaluate(()=>(window as unknown as {shares:ShareData[]}).shares.length)).toBe(period==='weekly'?1:2)
   expect(await canvas.evaluate(async el=>{
    const file=(window as unknown as {shares:ShareData[]}).shares.pop()?.files?.[0]
    if(!file||file.type!=='image/png')return false

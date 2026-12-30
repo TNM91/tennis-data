@@ -1,4 +1,12 @@
 name: Mobile iOS signed build
+# Only this exact dispatch can be monitored for an unclaimed Mac retry.
+run-name: >-
+  ${{ inputs.upload && inputs.distribution == 'internal' && inputs.profile == 'first-party-full' &&
+      inputs.app_version == '1.1' && !inputs.schools_beta && !inputs.check_testflight && !inputs.assign_previous_group &&
+      format('Internal TestFlight 1.1 ({0})', inputs.build_number) || 'Mobile iOS signed build' }}
+
+env:
+  npm_config_prefer_offline: 'true'
 
 # Credentials must be scoped to the apple-testflight environment. Never add a
 # pull_request trigger or check out an arbitrary input ref in this workflow.
