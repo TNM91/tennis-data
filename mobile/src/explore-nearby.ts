@@ -8,6 +8,7 @@ import {loadCompetitions} from './competitions-data'
 import {listedExploreCourt,stLouisCourts,type ExploreCourt} from './explore-court-catalog'
 import {readSavedCourts} from './explore-saved-courts'
 import {openCourtFinder} from './explore-court-finder'
+import {bindTabSearch} from './tab-search'
 import {openCourtDirections} from './explore-court-directions'
 import {openCourtInfo,type LoadCourtFeedback} from './explore-court-info'
 import {openCourtInvite,type CourtInviteCalendar} from './explore-court-invite'
@@ -40,12 +41,13 @@ function nearbyAreaHtml(){
 export function nearbySectionsHtml(guest:boolean){
  return `<section class="native-section-group explore-court-launch" aria-label="Courts">
   <div class="explore-court-shortcuts" role="group" aria-label="Court shortcuts">
-   <header class="tab-hero tab-hero-court explore-spotlight">
-    <small class="stat-eyebrow">Explore <span>· St. Louis</span></small>
-    <h1 tabindex="-1">Play near you</h1>
+   <header class="tab-hero tab-hero-court explore-spotlight tab-discovery">
+    <h1 tabindex="-1">Explore</h1>
+    <p>Play in St. Louis.</p>
     <form class="tennis-lookup" role="search" aria-label="St. Louis courts">
      <label class="sr-only" for="explore-court-query">Search St. Louis courts by name, city or ZIP</label>
      <input type="search" id="explore-court-query" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Court, city or ZIP">
+     <button type="button" data-clear-query aria-label="Clear court search" hidden>Clear</button>
      <button type="submit" aria-label="Search courts" aria-haspopup="dialog">${websiteUi.actionIcons.search}</button>
     </form>
     <div class="explore-court-routes">
@@ -177,9 +179,11 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
    owner:signedInOwner,loadFeedback,initialType,initialQuery,calendar:calendarFor(trigger),onClose:refreshCourts,
   })
  }
+ const courtQuery=lookup.querySelector('input')!
+ bindTabSearch(courtQuery)
  lookup.onsubmit=event=>{
   event.preventDefault()
-  findCourts(lookup.querySelector('button')!,'all',lookup.querySelector('input')!.value.trim())
+  findCourts(lookup.querySelector<HTMLButtonElement>('button[type=submit]')!,'all',courtQuery.value.trim())
  }
  refreshCourts()
 

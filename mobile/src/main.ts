@@ -35,6 +35,7 @@ import {navigationHtml,currentTab,appHubHtml,homeShortcutsHtml,bindAppDestinatio
 import {mountCompeteTeams,type CompeteTeamDestination} from './compete-teams'
 import {bindCompeteFinder} from './compete-finder'
 import './chats-discovery.css'
+import './tab-discovery.css'
 import {storePurchases} from './store-memberships'
 import {showEmailAuth} from './email-auth'
 import {openAccountSettings} from './account-settings'

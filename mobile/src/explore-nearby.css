@@ -2,20 +2,18 @@
 .explore-nearby .explore-court-launch {min-width:0;margin:0;container-type:inline-size}
 .explore-court-launch .explore-court-shortcuts {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 body[data-screen] .explore-court-launch .explore-court-shortcuts .explore-spotlight {
- margin:0;max-width:none;padding:18px 14px 3px;background:linear-gradient(160deg,#04162b 50%,#102b4c)
+ margin:0;background:linear-gradient(160deg,#04162b 50%,#102b4c)
 }
-.explore-court-launch .stat-eyebrow span {color:#c0d7f6}
 :is(.explore-court-launch,[data-compete-finder]) .tab-hero form.tennis-lookup {
- margin:clamp(16px,6cqi,34px) 0 0;padding:4px 4px 4px 14px;
+ margin:auto 0 0;padding:4px 4px 4px 14px;
  display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:4px;
  background:#06162cf5;border-radius:16px;border:1px solid #5679a3;box-shadow:0 4px 12px #0002
 }
-.tennis-lookup:focus-within {outline:2px solid var(--premium-ice);outline-offset:2px}
 :is(.explore-court-launch,[data-compete-finder]) .tab-hero form.tennis-lookup input {
  grid-column:1;min-height:44px;min-width:0;width:100%;background:none;
  margin:0;padding:0;border:0;box-shadow:none;color:var(--premium-white);font-size:max(16px,.94rem)
 }
-:is(.explore-court-launch,[data-compete-finder]) .tab-hero form.tennis-lookup button {
+:is(.explore-court-launch,[data-compete-finder]) .tab-hero form.tennis-lookup button[type=submit] {
  display:grid;place-items:center;grid-row:1;grid-column:2;
  padding:0;margin:0;min-height:44px;color:#071831;border:0;border-radius:12px;background:var(--premium-lime)
 }
@@ -70,10 +68,13 @@ body[data-screen] .explore-court-launch .explore-court-shortcuts .explore-spotli
  color:var(--premium-lime);font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;margin:18px 0 6px
 }
 .explore-court-launch [data-explore-saved] ul {background:var(--premium-court-inlay);border-color:transparent}
+@container (max-width:20rem) {
+ .play-shortcuts strong {margin-inline:9px;gap:2px;font-size:min(1rem,5.55cqi)}
+ .play-shortcuts strong::after {display:none}
+ .play-shortcuts button>span {margin-inline:9px;text-wrap:balance}
+}
 @container (max-width:17rem) {
  .explore-court-routes button {text-wrap:balance}
- .play-shortcuts strong {margin-inline:9px;gap:2px;font-size:.9rem}
- .play-shortcuts button>span {margin-inline:9px;text-wrap:balance}
  .explore-court-launch .explore-court-list li {grid-template-columns:1fr;gap:0}
  .explore-court-launch .explore-court-list button[data-nearby-directions] {text-align:left;justify-content:flex-start}
 }

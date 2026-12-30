@@ -2,6 +2,7 @@ import type { TeamChatOption,TeamScope } from './team-room-data'
 import type { PlayerChatInbox } from '../../lib/player-chats-contract'
 import type { ConnectionIntent } from './player-connection-cards'
 import { savedPlayerMatches } from './chat-player-matches'
+import { bindTabSearch } from './tab-search'
 import { html } from './html'
 import { bindTeamChatAvatars,teamChatAvatarHtml } from './team-chat-icon'
 import { privateTeamRoomId,teamLeagueLabel } from '../../lib/private-team-contract'
@@ -167,6 +168,7 @@ export function mountChatInboxOrder(
   let generalUnread = new Map<string, number>()
   const renderedLists = new WeakMap<HTMLElement,string>()
   search.value=filters.query
+  const syncClear=bindTabSearch(search,{live:true,signal:signal.signal})
   const isHidden=(entry:Entry)=>{const hidden=preferences.read().hidden??[];return hidden.includes(entry.visibilityKey??entry.key)||!!entry.parentKey&&hidden.includes(entry.parentKey)}
   function visibility(entry:Entry,trigger:HTMLElement){
     if(!alive()||visibilityMenu?.isOpen())return
@@ -299,7 +301,7 @@ export function mountChatInboxOrder(
     unreadOnly.setAttribute('aria-pressed',String(filters.unreadOnly))
     teamsOnly.setAttribute('aria-pressed',String(teams))
     teamTools.hidden=!teams
-    clear.textContent=teams&&!words.length&&!filters.unreadOnly?'All chats':'Clear filters'
+    clear.hidden=showHidden||(!teams&&!filters.unreadOnly)
     search.placeholder=teams?'Search teams':showHidden?'Hidden chats':filters.unreadOnly?'Unread chats':'Chats or players'
     scope.textContent=teams?'Search teams and team rooms.':showHidden?'Search hidden chats.':
       filters.unreadOnly?'Search unread chats.':'Search conversations, teams and saved players.'
@@ -341,6 +343,9 @@ export function mountChatInboxOrder(
       else if(matched.length&&coachSnapshot.more)report+=' · Search includes your latest coach connections.'
       else if(!summaryText)report=showHidden?'No hidden chats match the conversations loaded here.':
        coachSnapshot.more?'No matches in the chats loaded here.':words.length?'No chats match your search.':'You’re all caught up.'
+      if(!showHidden&&filters.unreadOnly&&words.length&&!matched.length&&!incomplete&&!loading&&!coachSnapshot.more){
+       report=teams?'No unread team chats match. Turn off Unread to include read messages.':'No unread chats match. Turn off Unread to include read messages.'
+      }
       if(status.textContent!==report)status.textContent=report
       retry.hidden=teams?summary!==null:!incomplete||loading
       addContact.hidden=!canFindPlayers||!!savedCount||!!matched.length||incomplete||loading
@@ -433,7 +438,6 @@ export function mountChatInboxOrder(
   previewToggle.addEventListener('click',()=>{preferences.setPreviews(!preferences.previews());paint()},{signal:signal.signal})
   hiddenToggle?.addEventListener('click',()=>{showHidden=!showHidden;paint();heading.focus({preventScroll:true})},{signal:signal.signal})
   search.addEventListener('input',()=>{filters.query=search.value.slice(0,160);paint()},{signal:signal.signal})
-  search.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)search.blur()},{signal:signal.signal})
   unreadOnly.addEventListener('click',()=>{filters.unreadOnly=!filters.unreadOnly;paint()},{signal:signal.signal})
   teamsOnly.addEventListener('click',()=>{
     filters.teamsOnly=!filters.teamsOnly
@@ -441,8 +445,9 @@ export function mountChatInboxOrder(
     paint()
   },{signal:signal.signal})
   clear.addEventListener('click',()=>{
-    if(!searchWords(filters.query).length&&!filters.unreadOnly)filters.teamsOnly=false
+    filters.teamsOnly=false
     filters.query=search.value=''
+    syncClear()
     filters.unreadOnly=false
     paint()
     search.focus()

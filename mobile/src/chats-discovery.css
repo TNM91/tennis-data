@@ -2,14 +2,9 @@
 body[data-screen="teams"] header.chats-organized-heading {
  container:chats-hero / inline-size;
  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
- gap:0;padding:16px 12px 12px;min-block-size:0
+ gap:0;padding:16px 14px 14px;min-block-size:0
 }
-.chats-organized-heading .chats-heading-copy {min-block-size:calc(33.34cqi + 2px);padding-block-end:12px}
-.chats-organized-heading h1 {padding-inline-start:2px}
-body[data-screen="teams"] header.chats-organized-heading .chats-tagline {
- max-inline-size:48%;color:#c7dbf3;line-height:1.35;font-size:.91rem;
- margin:4px 0 0;padding:0 0 0 2px;text-wrap:balance
-}
+.chats-organized-heading .chats-heading-copy {min-block-size:calc(33.34cqi + 2px)}
 body[data-screen="teams"] header.chats-organized-heading .chats-compose-actions {
  display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr) minmax(0,.94fr);
  align-items:stretch;gap:8px;min-inline-size:0
@@ -45,9 +40,7 @@ body[data-screen="teams"] .chats-inbox-find button.secondary[data-inbox-unread][
  body[data-screen="teams"] .chats-compose-actions button.secondary {font-size:clamp(.72rem,5.6cqi,.81rem)}
 }
 body[data-screen="teams"] .chats-inbox-find {margin-block:12px 2px}
-/* One keyboard focus ring around the entire field, including its search icon. */
-body[data-screen="teams"] .chats-inbox-find .chats-inbox-search #chat-inbox-search:focus-visible {outline:none}
-body[data-screen="teams"] .chats-inbox-find :is(.chats-inbox-search,button.secondary[data-inbox-unread]) {border-radius:14px}
+body[data-screen="teams"] .chats-inbox-find button.secondary[data-inbox-unread] {border-radius:16px}
 body[data-screen="teams"] .chats-inbox-toolbar {border-bottom:1px solid var(--shell-rule)}
 body[data-screen="teams"] .chat-inbox-organized[data-chats-find] {margin-block-start:14px}
 body[data-screen="teams"] [data-chats-find] .chats-section-heading {gap:6px;margin-bottom:8px}

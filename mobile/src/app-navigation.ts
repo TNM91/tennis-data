@@ -6,6 +6,7 @@ import {firstPartyBuild} from './build-scope'
 import './compete-finder.css'
 import {bindMoreShortcuts,moreShortcutsHtml} from './more-tools'
 import './more-tools.css'
+import {bindTabSearch} from './tab-search'
 
 export type AppScreen='lab'|'explore'|'following'|'matchup'|'teams'|'compete'|'more'|'coach'
 export type AppDestination=AppScreen|'schools'|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'tournament-desk'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
@@ -132,7 +133,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
     ${group.keys.map(key=>{
      const tool=tools[key],league=key==='leagueDiscovery'
      return `<button type="button" class="secondary" data-app-destination="${tool.destination}" aria-label="${tool.title}" aria-haspopup="dialog" aria-describedby="compete-${key}">
-      <img src="./brand/tennis/${league?'leagues':'tournaments'}-v4.webp" alt="" width="1200" height="400">
+      <img src="./brand/tennis/${league?'leagues-v4':'results-v1'}.webp" alt="" width="1200" height="400">
       <strong>${league?'Leagues':'Tournaments'}</strong>
       <span id="compete-${key}">${league?'Teams & players':'Divisions & draws'}</span>
      </button>`
@@ -150,18 +151,19 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
   <label for="app-tool-query" class="sr-only">Find a tool</label>
   <div class="app-tool-search">
    <span aria-hidden="true">${nativeActionIcon('search')}</span>
-   <input id="app-tool-query" type="search" maxlength="80" autocomplete="off" placeholder="Find a tool" aria-controls="app-tool-results">
-   <button type="button" class="secondary" data-clear-tool-search hidden>Clear</button>
+   <input id="app-tool-query" type="search" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Find a tool" aria-controls="app-tool-results">
+   <button type="button" class="secondary" data-clear-tool-search data-clear-query hidden>Clear</button>
   </div>
   <p role="status" class="sr-only" data-tool-count>${total} tools</p>
  </div>`:''
  return `<div class="app-tools-hub" data-hub="${hub}"${finder?' data-compete-finder':''}${more?' data-more-tools':''}>
-  <header class="app-hub-heading${hub==='more'?' app-hub-heading-compact':hub==='compete'?' tab-hero tab-hero-court':' tab-hero'}">
+  <header class="app-hub-heading${hub==='more'?' app-hub-heading-compact':hub==='compete'?' tab-hero tab-hero-court':' tab-hero'}${more||finder?' tab-discovery':''}">
    ${hub==='coach'&&fromLab?`<button type="button" class="secondary coach-hub-back" data-coach-back><span aria-hidden="true">${nativeActionIcon('back')}</span>Back to My Lab</button>`:''}
    <h1 tabindex="-1">${title}</h1>${more?'<p>Tools & settings</p>'+toolFinder:hub==='more'?'':'<p>'+note+'</p>'}
    ${finder?`<form class="tennis-lookup" role="search" aria-label="Find competitions">
     <label class="sr-only" for="compete-query">League or tournament name</label>
     <input type="search" id="compete-query" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Search by name" aria-controls="compete-results">
+    <button type="button" data-clear-query aria-label="Clear competition search" hidden>Clear</button>
     <button type="submit" aria-label="Search competitions">${websiteUi.actionIcons.search}</button>
    </form>`:''}
   </header>
@@ -184,7 +186,7 @@ function bindToolFinder(host:HTMLElement,owner?:string){
  const input=host.querySelector<HTMLInputElement>('#app-tool-query')
  if(!input)return
  const buttons=Array.from(host.querySelectorAll<HTMLButtonElement>('.app-tool[data-tool-search]'))
- const clear=host.querySelector<HTMLButtonElement>('[data-clear-tool-search]')!,count=host.querySelector<HTMLElement>('[data-tool-count]')!,empty=host.querySelector<HTMLElement>('[data-tools-empty]')!
+ const count=host.querySelector<HTMLElement>('[data-tool-count]')!,empty=host.querySelector<HTMLElement>('[data-tools-empty]')!
  const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ')
  const shortcuts=owner&&host.querySelector('[data-more-tools]')?bindMoreShortcuts(host,owner,buttons,()=>render()):null
  function render(){
@@ -198,14 +200,12 @@ function bindToolFinder(host:HTMLElement,owner?:string){
    if(!button.hidden)found++
   }
   for(const group of host.querySelectorAll<HTMLElement>('.app-hub-group'))group.hidden=!group.querySelector('.app-tool:not([hidden])')
-  clear.hidden=!input.value;empty.hidden=found!==0
+  empty.hidden=found!==0
   count.classList.toggle('sr-only',!!shortcuts||words.length===0)
   count.textContent=found+' '+(found===1?'tool':'tools')+(words.length?' found':'')
  }
- const reset=()=>{input.value='';render();input.focus({preventScroll:true})}
  input.oninput=render
- input.onkeydown=event=>{if(event.key==='Escape'&&input.value){event.preventDefault();event.stopPropagation();reset()}}
- clear.onclick=reset
+ bindTabSearch(input,{live:true})
  render()
 }
 export function bindAppDestinations(host:HTMLElement,open:(destination:AppDestination,trigger:HTMLButtonElement)=>void,owner?:string){

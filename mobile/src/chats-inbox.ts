@@ -55,7 +55,7 @@ export function chatsStartActionHtml(kind:keyof typeof chatStartActions){
 }
 
 function chatsHeading(loading=false){
- return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading':''}">${firstPartyBuild?'<div class="chats-heading-copy">':''}<h1 tabindex="-1">Chats</h1>
+ return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading tab-discovery':''}">${firstPartyBuild?'<div class="chats-heading-copy">':''}<h1 tabindex="-1">Chats</h1>
  ${firstPartyBuild?'<p class="chats-tagline">Plan your next hit.</p></div>':''}
  ${loading?'<span class="inbox-progress" role="status">Loading chats…</span>':firstPartyBuild?`<div class="chats-compose-actions" role="group" aria-label="Chat shortcuts">
  <button type="button" class="secondary" data-player-chats aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('profile')}</span>Contacts</button>
@@ -70,8 +70,9 @@ export function chatsInboxHtml(data:NativeTeamData){
  return `${chatsHeading()}
  ${firstPartyBuild?`<section class="connection-update" aria-label="New connections" data-connection-updates hidden></section>
  <div class="chats-inbox-find" role="search" aria-label="Chat inbox">
- <label class="chats-inbox-search" for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span>
- <input type="search" id="chat-inbox-search" placeholder="Chats or players" maxlength="160" autocomplete="off" enterkeyhint="search" aria-describedby="chat-search-scope"></label>
+ <div class="chats-inbox-search"><label for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span></label>
+ <input type="search" id="chat-inbox-search" placeholder="Chats or players" maxlength="160" autocomplete="off" enterkeyhint="done" aria-describedby="chat-search-scope">
+ <button type="button" data-clear-query aria-label="Clear chat search" hidden>Clear</button></div>
  <span class="sr-only" id="chat-search-scope">Search conversations, teams and saved players.</span>
  <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>
  </div>
@@ -82,7 +83,7 @@ export function chatsInboxHtml(data:NativeTeamData){
  <p id="chat-preview-info" role="status" hidden>Shows the last message from player chats you open during this visit. Previews clear when you leave Chats.</p>
  <section class="native-section-group chat-inbox-organized" id="inbox-matches" data-chats-find aria-labelledby="chat-inbox-results" hidden>
  <div class="chats-section-heading"><h2 id="chat-inbox-results">Search results</h2>
- <button type="button" class="secondary" data-inbox-clear>Clear filters</button></div>
+ <button type="button" class="secondary" data-inbox-clear>All chats</button></div>
  <div class="team-chat-shortcuts" data-team-shortcuts hidden>
  <button type="button" class="secondary" data-team-create aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>Create a team</button>
  <button type="button" class="secondary" data-team-join aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plane')}</span>Join team</button>

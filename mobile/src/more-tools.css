@@ -1,25 +1,8 @@
 /* Match the Explore and Compete search headers without enlarging the equipment scene. */
 .app-tools-hub[data-more-tools] {container-type:inline-size}
-body[data-screen="more"] .app-tools-hub[data-more-tools] header.app-hub-heading-compact {
- display:flex;flex-direction:column;align-items:stretch;gap:0;max-inline-size:none;
- min-block-size:calc(33.34cqi + 74px);margin:0 0 12px;padding:16px 14px 14px;
- background-position:center,right top
-}
-body[data-screen="more"] .app-tools-hub[data-more-tools] header.app-hub-heading-compact:has(.app-tool-finder[hidden]) {
- min-block-size:33.34cqi;justify-content:center
-}
-body[data-screen="more"] [data-more-tools] .app-hub-heading-compact>p {
- margin:4px 0 12px;line-height:1.35;color:#c7dbf3;max-inline-size:52%;text-wrap:balance
-}
+body[data-screen="more"] .app-tools-hub[data-more-tools] header.app-hub-heading-compact {background-position:center,right top}
 body[data-screen="more"] [data-more-tools] .app-tool-finder {margin:auto 0 0}
-body[data-screen="more"] [data-more-tools] .app-tool-search {
- min-block-size:48px;border-radius:15px;background:#06162c;border:1px solid #42648d;padding:0 12px
-}
-body[data-screen="more"] [data-more-tools] .app-tool-search:focus-within {
- border-color:var(--premium-ice);box-shadow:0 0 0 2px #88cdff66
-}
-[data-more-tools] #app-tool-query:focus-visible {outline:none}
-[data-more-tools] #app-tool-query::-webkit-search-cancel-button {display:none}
+body[data-screen="more"] [data-more-tools] .app-tool-search {padding:0 12px}
 [data-more-tools] .app-tool-search input[type=search] {
  min-inline-size:0;flex:1;min-block-size:46px;font-size:1rem;outline:none;background:transparent;border:none;box-shadow:none
 }

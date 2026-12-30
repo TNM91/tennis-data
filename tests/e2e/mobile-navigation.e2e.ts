@@ -5472,8 +5472,9 @@ for(const width of [320,390,430,820])test('Chats shortcuts find saved players an
  await expect(teams).toHaveAttribute('aria-pressed','true')
  await expect(search).toHaveValue('city 4.0')
  await expect(tools).toBeFocused()
- await results.getByRole('button',{name:'Clear filters'}).click()
+ await page.getByRole('button',{name:'Clear chat search'}).click()
  await expect(search).toHaveValue('')
+ await expect(teams).toHaveAttribute('aria-pressed','true')
  await results.getByRole('button',{name:'All chats'}).click()
  await expect(teams).toHaveAttribute('aria-pressed','false')
  await expect(results).toBeHidden()
@@ -5564,7 +5565,7 @@ test('search chats finds named rooms, groups, and coach conversations and combin
  await page.getByRole('button',{name:'All team chats',exact:true}).click()
  await expect(search).toHaveValue('city match')
  await expect(match).toBeVisible()
- await found.getByRole('button',{name:'Clear filters'}).click()
+ await page.getByRole('button',{name:'Clear chat search'}).click()
  await expect(search).toBeFocused()
  await expect(page.getByLabel('View',{exact:true})).toHaveValue('recent')
  await expect(page.getByRole('region',{name:'Recent',exact:true})).toBeVisible()
@@ -17482,7 +17483,8 @@ for(const guest of [false,true])test(`first-party Explore searches reviewed leag
  await page.goto(origin+(guest?'/?signedOut=1':''))
  if(guest)await page.getByRole('button',{name:'Explore without signing in',exact:true}).click()
  else await page.getByRole('button',{name:'Explore',exact:true}).click()
- await expect(page.getByRole('heading',{name:'Play near you'})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Explore',exact:true})).toBeVisible()
+ await expect(page.locator('.explore-spotlight')).toContainText('Play in St. Louis.')
  await expect(page.locator('[data-explore-events] [role="status"]')).not.toContainText('Checking upcoming play')
  await page.getByRole('searchbox',{name:'League name (optional)'}).fill('Northside')
  const search=page.getByRole('button',{name:'Find leagues',exact:true})
@@ -24298,6 +24300,73 @@ const destinationArt={
  lab:'lab-v2.webp',chats:'bench-v1.webp',coach:'coach-v3.webp',
  training:'training-v4.webp',leagues:'leagues-v4.webp',tournaments:'tournaments-v4.webp',
 } as const
+for(const width of [320,390,820])test('Discovery tabs align and clear searches without losing chat filters at '+width,async({page},info)=>{
+ test.setTimeout(90000)
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===820?1180:width===320?690:844})
+ await page.clock.setFixedTime(new Date(2026,11,18,12))
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1&scoped-league-entry=1'+(width===320?'&large=1':''))
+ await page.locator('.preview-controls').evaluateAll(nodes=>nodes.forEach(el=>el.setAttribute('hidden','')))
+ const titles=[],cards=[]
+ const unread=page.locator('[data-inbox-unread]'),teams=page.locator('[data-inbox-teams]')
+ for(const [tab,id,query] of [['explore','explore-court-query','63109'],['compete','compete-query','Northside'],['teams','chat-inbox-search','Aces'],['more','app-tool-query','opening']] as const){
+  await page.locator('.app-navigation [data-screen='+tab+']').click()
+  const field=page.locator('#'+id)
+  await expect(field).toBeVisible()
+  await page.evaluate(()=>document.fonts.ready)
+  const heading=page.locator('.tab-discovery h1')
+  titles.push(await heading.evaluate(el=>{
+   const box=el.getBoundingClientRect()
+   return [Math.round(box.x),Math.round(box.y),getComputedStyle(el).fontSize]
+  }))
+  if(tab==='explore'||tab==='compete'){
+   cards.push(await page.locator('.play-shortcuts strong').evaluateAll(elements=>elements.map(el=>{
+    const box=el.getBoundingClientRect()
+    return [box.x,box.width,getComputedStyle(el).fontSize]
+   })))
+  }
+  if(tab==='teams'){
+   const row=page.locator('.chat-organized-row:has([data-organized-unread]:visible)').first()
+   await expect(row).toBeVisible()
+   expect(await row.evaluate(el=>{
+    const avatar=el.querySelector('.chats-team-avatar')!.getBoundingClientRect()
+    const badge=el.querySelector('[data-organized-unread]')!.getBoundingClientRect()
+    return badge.left>=avatar.right||badge.top>=avatar.bottom
+   })).toBe(true)
+   await teams.click()
+   await unread.click()
+  }
+  await field.fill(query)
+  const clear=page.locator('[data-clear-query]:visible')
+  await expect(clear).toHaveCount(1)
+  const box=await clear.boundingBox()
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  expect(box!.width).toBeGreaterThanOrEqual(44)
+  await checkNativePanel(page,info,'query-'+tab)
+  await page.screenshot({path:info.outputPath('query-'+tab+'.png'),scale:'css',animations:'disabled'})
+  await clear.click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+  await field.fill(query)
+  await field.press('Escape')
+  await expect(field).toHaveValue('')
+  if(tab==='teams'){
+   await expect(unread).toHaveAttribute('aria-pressed','true')
+   await expect(teams).toHaveAttribute('aria-pressed','true')
+   await field.fill(query)
+   await page.getByRole('button',{name:'All chats',exact:true}).click()
+   await expect(teams).toHaveAttribute('aria-pressed','false')
+   await expect(unread).toHaveAttribute('aria-pressed','false')
+   await expect(field).toHaveValue('')
+   await expect(field).toBeFocused()
+  }
+  await bounded(page)
+ }
+ expect(new Set(titles.map(t=>JSON.stringify(t))).size,JSON.stringify(titles)).toBe(1)
+ expect(cards[0]).toHaveLength(2)
+ expect(cards[1]).toEqual(cards[0])
+})
+
 for(const width of [320,390,768])test('Main tabs have distinct tennis headers at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})

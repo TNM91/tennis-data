@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {isValidCalendarDate} from '../../lib/calendar-date'
 import {loadCompetitions} from './competitions-data'
 import {loadTournaments} from './tournaments-data'
+import {bindTabSearch} from './tab-search'
 import {leagueStatus,tournamentStatus} from './competition-directory'
 import {html} from './match-details'
 
@@ -38,7 +39,8 @@ export function bindCompeteFinder(host:HTMLElement,client:SupabaseClient,owner:s
  const form=host.querySelector<HTMLFormElement>('[data-compete-finder] .tennis-lookup')
  if(!form)return
  const input=form.querySelector('input')!
- const submit=form.querySelector('button')!
+ const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!
+ const syncClear=bindTabSearch(input)
  const results=host.querySelector<HTMLElement>('#compete-results')!
  const status=results.querySelector<HTMLElement>('[role=status]')!
  const slots={league:results.querySelector<HTMLElement>('[data-event-list=league]')!,tournament:results.querySelector<HTMLElement>('[data-event-list=tournament]')!}
@@ -53,7 +55,7 @@ export function bindCompeteFinder(host:HTMLElement,client:SupabaseClient,owner:s
   loaded.clear();pending.clear()
  }
  function clear(){
-  reset();input.value='';input.focus()
+  reset();input.value='';syncClear();input.focus()
  }
  async function read(kind:Kind,query:string,active:()=>boolean):Promise<Listing>{
   if(kind==='league'){
@@ -108,7 +110,7 @@ export function bindCompeteFinder(host:HTMLElement,client:SupabaseClient,owner:s
  }
  input.oninput=reset
  input.onkeydown=event=>{
-  if(event.key==='Escape'&&!results.hidden){event.preventDefault();clear()}
+  if(event.key==='Escape'&&!event.isComposing&&!results.hidden){event.preventDefault();clear()}
  }
  results.onclick=event=>{
   const button=event.target instanceof Element?event.target.closest('button'):null
