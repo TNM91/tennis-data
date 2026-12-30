@@ -7043,7 +7043,19 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 }
 .practice-tools .practice-calendar-options strong { color:var(--premium-white);font-size:.94rem; }
 .practice-tools .practice-estimate time { font:inherit;font-weight:650;color:var(--premium-ice); }
-.practice-tools .practice-calendar-change { flex-basis:100%;color:#ffd593; }
+.practice-tools .practice-calendar-change,.player-chat-room-sheet .chat-plan-card>p.practice-calendar-change { flex-basis:100%;color:#ffd593; }
+.player-chat-room-sheet .hit-tools {
+  display:grid;grid-template-columns:minmax(0,1fr);align-self:stretch;inline-size:100%;min-inline-size:0;
+  gap:8px;margin-top:12px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5;overflow-wrap:anywhere;
+}
+.player-chat-room-sheet .hit-venue-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr));gap:8px; }
+.player-chat-room-sheet .hit-venue-actions :is(a,button) {
+  box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;
+  min-block-size:44px;min-inline-size:0;padding:10px;border:1px solid #86c9ff61;border-radius:13px;
+  color:var(--premium-ice);background:#102c49;font-weight:650;text-decoration:none;line-height:1.4;
+}
+.player-chat-room-sheet .hit-tools [data-group-calendar] { color:var(--premium-white); }
+.player-chat-room-sheet .hit-tools .practice-calendar-options:not([hidden]) { padding-block:10px;border-block:1px solid #8eb5e22b; }
 .player-chat-room-sheet .practice-signup .practice-reminder summary {
   display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;color:var(--premium-white);font-weight:600;
   list-style:none;overflow-wrap:anywhere;
@@ -11221,6 +11233,6 @@ body[data-screen="teams"] #chat-preview-info{margin:0 0 14px;padding-inline:6px;
  border-radius:14px
 }
 .player-chat-room-sheet .chat-plan-card:has(.chat-plan-facts):has(#chat-hit-title)>.chat-plan-heading{
- background-image:url("./brand/tennis/match-v1.webp");padding-inline-end:36%
+ background-image:url("./brand/tennis/match-v1.webp");padding-inline-end:36%;align-self:stretch;box-sizing:border-box;inline-size:100%
 }
 .player-chat-room-sheet .chat-plan-card:has(.chat-plan-attendance,.chat-plan-facts)>.chat-plan-heading .chat-plan-symbol{display:none}

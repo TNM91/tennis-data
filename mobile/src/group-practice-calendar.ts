@@ -1,6 +1,7 @@
 import {Capacitor,registerPlugin} from '@capacitor/core'
 import type {GroupPractice} from '../../lib/group-practice-contract'
-import {stLouisHittingClubs} from '../../lib/hitting-clubs'
+import type {ChatHit} from '../../lib/chat-hit-contract'
+import {listedHittingClub,stLouisHittingClubs} from '../../lib/hitting-clubs'
 import {resolveCalendarLocation} from '../../lib/calendar-location'
 import {buildTennisCalendarFeed} from '../../lib/tiq-league-schedule-calendar'
 import {Browser} from './native-browser'
@@ -37,6 +38,17 @@ export function practiceCalendarDetails(p:Pick<GroupPractice,'startsAt'|'court'>
 }
 type PracticeEvent=NonNullable<ReturnType<typeof practiceEvent>>
 
+// A calendar copy needs only the agreed time and public venue, never a chat identity.
+export function chatHitEvent(hit?:ChatHit|null,now=Date.now()) {
+  if(hit?.status!=='accepted'||!(Date.parse(hit.startsAt)>now))return null
+  const club=listedHittingClub(hit.clubId)
+  if(!club)return null
+  return {...practiceCalendarDetails({court:club.name,startsAt:hit.startsAt}),
+    title:'Tennis hit',notes:'End time estimated. Reserve the court separately. Check TenAceIQ for changes.'}
+}
+
+type CalendarSource='practice'|'hit'
+
 export function practiceGoogleUrl(event:PracticeEvent) {
   const utc=(date:string)=>date.replace(/[-:]/g,'').replace(/\.\d{3}/,'')
   const params=new URLSearchParams({action:'TEMPLATE',text:event.title,dates:utc(event.start)+'/'+utc(event.end),
@@ -44,14 +56,14 @@ export function practiceGoogleUrl(event:PracticeEvent) {
   return 'https://calendar.google.com/calendar/render?'+params
 }
 
-export function practiceIcs(id:string,event:PracticeEvent) {
+export function practiceIcs(id:string,event:PracticeEvent,source:CalendarSource='practice') {
   return buildTennisCalendarFeed([{
-    id:'group-practice-'+id, title:event.title, date:event.start.slice(0,10),startsAt:new Date(event.start),
+    id:(source==='hit'?'chat-hit:':'group-practice-')+id, title:event.title, date:event.start.slice(0,10),startsAt:new Date(event.start),
     durationMinutes:practiceMinutes,location:event.location,description:event.notes,
-  }],{calendarName:'TenAceIQ · Practice',includeEventUrls:false})
+  }],{calendarName:source==='hit'?'TenAceIQ · Hitting plan':'TenAceIQ · Practice',includeEventUrls:false})
 }
 
-export async function openPracticeCalendar(kind:'apple'|'google'|'file',owner:string,current:()=>boolean,id:string,event:PracticeEvent) {
+export async function openPracticeCalendar(kind:'apple'|'google'|'file',owner:string,current:()=>boolean,id:string,event:PracticeEvent,source:CalendarSource='practice') {
   if(!current())return
   if(kind==='apple'){
     const result=await editor.present(event)
@@ -61,6 +73,6 @@ export async function openPracticeCalendar(kind:'apple'|'google'|'file',owner:st
     await Browser.open({url:practiceGoogleUrl(event)})
     return {offered:true,message:'Finish saving in Google Calendar.'}
   }
-  await exportCoachFile(owner,current,new Blob([practiceIcs(id,event)],{type:'text/calendar'}),'TenAceIQ-practice.ics')
-  return {offered:true,message:'Calendar file prepared. Open it in your calendar to add the practice.'}
+  await exportCoachFile(owner,current,new Blob([practiceIcs(id,event,source)],{type:'text/calendar'}),'TenAceIQ-'+source+'.ics')
+  return {offered:true,message:'Calendar file prepared. Open it in your calendar to add the '+source+'.'}
 }

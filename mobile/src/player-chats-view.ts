@@ -17,7 +17,7 @@ import { groupPracticeStart,validPracticeLead,weeklyPracticeHeader,weeklyStarts 
 import {bindPracticeJoin,practiceOverview,previewWeeks,selectPracticeDate,weeklyAttendance} from './group-practice-weeks'
 import { bindPracticePoll,pollBuilder,practicePollCard,type Ballot } from './group-practice-poll'
 import { chatHitCard,groupPracticeCard,newGroupPracticeDraft,type ChatHitDraft,type GroupPracticeDraft } from './group-practice-card'
-import {openPracticeCalendar,practiceClub,practiceEvent,samePracticeSlot,type PracticeCalendarCopy} from './group-practice-calendar'
+import {chatHitEvent,openPracticeCalendar,practiceClub,practiceEvent,samePracticeSlot,type PracticeCalendarCopy} from './group-practice-calendar'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-hit-contract'
 import { hittingPlanStart } from '../../lib/hitting-plan'
@@ -144,6 +144,7 @@ export function openPlayerChats(
   let practiceDeadline:ReturnType<typeof setTimeout>|undefined
   // Only remember handoffs in this chat session. A file or Google handoff doesn't confirm a save.
   const practiceCopies=new Map<string,PracticeCalendarCopy>()
+  const hitCopies=new Map<string,PracticeCalendarCopy>()
   let directions: ReturnType<typeof openCourtDirections> | undefined
   let scoreReview: ReturnType<typeof openScoreReview> | undefined
   let contactTimer: ReturnType<typeof setTimeout> | undefined
@@ -1012,7 +1013,7 @@ export function openPlayerChats(
       ${managed&&value.partnerOffer?partnerPracticeCard(value.partnerOffer,owner,suggestion):''}
       ${managed&&value.partnerSessions?.length?practiceDay.cards(value.partnerSessions,!!value.partnerOffer,value.title):''}
       ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
-      ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value)):''}
+      ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value),hitCopies.get(value.id)):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
       ${managed?`<p class="player-chat-management-hint">${value.group?'Members and chat options are in Manage chat.':'Hide this conversation in Manage chat.'}</p>`:simpleButton('Hide from my chats','data-player-hide')}
@@ -1540,8 +1541,8 @@ export function openPlayerChats(
       void act({action:'practice_reminder',room:room.id,id:practice.id,revision:practice.revision,version:reminder.version,minutes})
     })
     click('[data-group-calendar]',button=>{
-      const options=dialog.querySelector<HTMLElement>('#practice-calendar-options')
-      if(!options)return
+      const options=button.closest('.practice-tools')?.querySelector<HTMLElement>('.practice-calendar-options')
+      if(!options||options.id!==button.getAttribute('aria-controls'))return
       options.hidden=!options.hidden
       button.setAttribute('aria-expanded',String(!options.hidden))
       if(!options.hidden)options.scrollIntoView({block:'nearest'})
@@ -1664,6 +1665,34 @@ export function openPlayerChats(
       if (room && hit && confirm(hit.status==='proposed'?'Withdraw this proposal?':'Cancel this hit for both players?')) {
         void act({action:'hit_cancel',room:room.id,id:hit.id})
       }
+    })
+    click('[data-hit-export]',button=>{
+      const kind=button.dataset.hitExport
+      const reviewed=room?.confirmedHit??room?.hit
+      if(!room||room.group||!reviewed||reviewed.status!=='accepted'||busy||pending||
+        (kind!=='apple'&&kind!=='file'&&kind!=='google'))return
+      const id=room.id
+      void run(async()=>{
+        await loadRoom(id)
+        if(!active()||room?.id!==id||room.group)return
+        const hit=room.confirmedHit??room.hit
+        const event=chatHitEvent(hit)
+        if(!hit||!event){
+          notice='This hit is no longer confirmed or has already started.'
+          return
+        }
+        const slot={id:hit.id,startsAt:hit.startsAt,court:hit.clubId}
+        if(!samePracticeSlot(slot,{...reviewed,court:reviewed.clubId})){
+          notice='Your hit changed. Review the new time and club before saving.'
+          return
+        }
+        try{
+          const result=await openPracticeCalendar(kind,owner,active,hit.id,event,'hit')
+          if(!active()||!result)return
+          if(result.offered)hitCopies.set(id,slot)
+          notice=result.message
+        }catch{notice='Couldn’t open the calendar. Try again or choose another option.'}
+      })
     })
     click('[data-chat-hit-directions]',button=>{
       const hit=button.dataset.chatHitDirections==='confirmed'?room?.confirmedHit:room?.hit

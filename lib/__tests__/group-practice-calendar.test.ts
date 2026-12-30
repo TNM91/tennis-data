@@ -4,7 +4,7 @@ import type {GroupPractice} from '../group-practice-contract'
 import {calendarOccurrences,calendarExport,isCurrentCalendarOccurrence} from '../../mobile/src/calendar-data'
 import {createCalendarFinder} from '../../mobile/src/calendar-finder'
 import {scheduleSlots,scheduleType} from '../../mobile/src/calendar-planner'
-import {practiceEvent,practiceGoogleUrl,practiceIcs,samePracticeSlot} from '../../mobile/src/group-practice-calendar'
+import {chatHitEvent,practiceEvent,practiceGoogleUrl,practiceIcs,samePracticeSlot} from '../../mobile/src/group-practice-calendar'
 
 const room='bbbbbbbb-0000-4000-8000-000000000004'
 const practice:GroupPractice={
@@ -13,6 +13,34 @@ const practice:GroupPractice={
   mine:'in',inCount:1,players:[{id:'bbbbbbbb-0000-4000-8000-000000000003',name:'Private Name'}],
   queue:{held:0,waiting:0,mine:null},
 }
+
+describe('confirmed hitting plan copies',()=>{
+  const hit={room,id:practice.id,proposedBy:'private-player',clubId:'vetta-west',date:'2027-03-14',
+    time:'01:30',startsAt:practice.startsAt,status:'accepted'} as const
+
+  it('only exports a confirmed future time at a listed club',()=>{
+    for(const status of ['proposed','cancelled','declined'] as const)expect(chatHitEvent({...hit,status},0)).toBeNull()
+    expect(chatHitEvent({...hit,clubId:'unknown'},0)).toBeNull()
+    expect(chatHitEvent({...hit,startsAt:'bad'},0)).toBeNull()
+    expect(chatHitEvent(hit,Date.parse(hit.startsAt))).toBeNull()
+  })
+
+  it('keeps the event identity and 90 minute estimate without sharing a chat or player',()=>{
+    const event=chatHitEvent(hit,0)!
+    expect(event).toMatchObject({title:'Tennis hit',start:'2027-03-14T07:30:00.000Z',end:'2027-03-14T09:00:00.000Z'})
+    expect(event.location).toContain('1330 Harvestowne Industrial Dr')
+    const file=practiceIcs(hit.id,event,'hit').replace(/\r\n /g,'')
+    expect(file).toContain('UID:chat-hit:'+hit.id+'@tenaceiq.com')
+    expect(file).toContain('SUMMARY:Tennis hit')
+    expect(file).toContain('DTSTART:20270314T073000Z\r\nDTEND:20270314T090000Z')
+    const url=new URL(practiceGoogleUrl(event))
+    expect(url.searchParams.get('dates')).toBe('20270314T073000Z/20270314T090000Z')
+    expect(url.searchParams.get('location')).toBe(event.location)
+    for(const text of [file,decodeURIComponent(url.href),JSON.stringify(event)]){
+      expect(text).not.toMatch(/ATTENDEE|ORGANIZER|URL:|private-player|bbbbbbbb|Group tennis practice/)
+    }
+  })
+})
 
 describe('group practice calendar',()=>{
   it('keeps the local day, searchable details and exact start without leaking the adjacent UTC day',()=>{

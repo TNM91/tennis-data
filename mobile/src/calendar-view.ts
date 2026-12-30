@@ -616,11 +616,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    <dl>
     <div><dt>Date</dt><dd><time datetime="${html(event.date)}">${html(label(event.date))}</time></dd></div>
     <div><dt>Time</dt><dd>${html(time?(club?time+' CT':time):missingTime)}</dd></div>
-    <div><dt>Location</dt><dd>${html(club?.destination??(event.location||'Location not set'))}</dd></div>
+    <div><dt>Location</dt><dd>${club&&'chatHit' in event&&event.chatHit?`<strong>${html(club.name)}</strong><br>`:''}${html(club?.destination??(event.location||'Location not set'))}</dd></div>
    </dl>
    ${showVenueSearch?`<button type="button" class="secondary cal-venue-link" data-cal-venue>${'source' in event&&event.source==='team'?'Find in Apple Maps':'Find venue in Apple Maps'} <span aria-hidden="true">↗</span></button><p class="cal-venue-status" role="status"></p>`:''}
   </div>`
  }
+ const callClub=(phone:ReturnType<typeof clubBookingPhone>)=>phone?`<a class="cal-hitting-call" href="${html(phone.href)}" aria-labelledby="cal-club-call" aria-describedby="cal-club-phone"><span id="cal-club-call">Call club</span><small id="cal-club-phone">${html(phone.label)}</small></a>`:''
  const availabilityControls=(match:MatchAvailability,readiness:string)=>{
   if(match.status==='Completed')return '<p>Availability replies are closed.</p>'
   const tone=match.responseIsStale?'changed':savedReply(match)==='available'?'available':'neutral'
@@ -858,11 +859,15 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
   if(panel==='respond'&&selected?.chatHit){
    const scorecard=openScorecard&&hittingPlanScorecardSeed(selected)
+   const club=listedHittingClub(selected.chatHit.clubId)
+   const upcoming=Date.parse(selected.chatHit.startsAt)>Date.now()
    return `<section class="cal-panel cal-event-panel"><div class="cal-hitting-heading"><h2 tabindex="-1">Hitting plan</h2>
     <p class="cal-event-readiness" data-tone="available">Confirmed</p></div>
     ${details(selected,'Time to be confirmed')}
     ${scorecard?'<button type="button" data-cal-scorecard>Log score</button>':''}
-    <button type="button"${scorecard?' class="secondary"':''} data-cal-court-directions aria-haspopup="dialog">Directions</button>
+    ${upcoming?'<p class="cal-practice-booking">Reserve the court separately.</p>':''}
+    <div class="cal-hitting-actions"><button type="button"${scorecard?' class="secondary"':''} data-cal-court-directions aria-haspopup="dialog">Directions</button>
+    ${upcoming&&club?callClub(clubBookingPhone(club)):''}</div>
     <button type="button" class="secondary" data-cal-hit-chat>Open chat</button>
     <button type="button" class="secondary" data-cal-agenda>Back to calendar</button></section>`
   }
@@ -876,7 +881,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     ${details(selected,'Time to be confirmed')}
     ${confirmed?'':`<p>Confirm once you’ve agreed on the time and checked court availability.</p><button type="button" data-cal-confirm-hit ${busy?'disabled':''}>Confirm plan</button>`}
     ${scorecard}<div class="cal-hitting-actions"><button type="button"${confirmed&&!scorecard?'':' class="secondary"'} data-cal-court-directions aria-haspopup="dialog">Directions</button>
-    ${phone?`<a class="cal-hitting-call" href="${html(phone.href)}" aria-labelledby="cal-club-call" aria-describedby="cal-club-phone"><span id="cal-club-call">Call club</span><small id="cal-club-phone">${html(phone.label)}</small></a>`:''}</div>
+    ${callClub(phone)}</div>
     <div class="cal-hitting-actions">${hitMessage()?'<button type="button" class="secondary" data-cal-hit-share-review>Share plan</button>':''}
     <button type="button" class="secondary" data-cal-edit-hit>Edit plan</button></div>
     ${exportableHit()?'<button type="button" class="secondary" data-cal-match-export-review>Export to calendar</button>':''}

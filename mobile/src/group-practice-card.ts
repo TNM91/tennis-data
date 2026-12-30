@@ -2,7 +2,8 @@ import {practiceLeads,type GroupPractice,type PracticeLead,type PracticeReminder
 import {practiceDatePicker,repeatOptions} from './group-practice-weeks'
 import type { ChatHit } from '../../lib/chat-hit-contract'
 import { listedHittingClub } from '../../lib/hitting-clubs'
-import { hasPracticeEditor,practiceClub,practiceEvent,practiceMinutes,samePracticeSlot,type PracticeCalendarCopy } from './group-practice-calendar'
+import { chatHitEvent,hasPracticeEditor,practiceClub,practiceEvent,practiceMinutes,samePracticeSlot,type PracticeCalendarCopy } from './group-practice-calendar'
+import { clubBookingPhone } from './explore-court-catalog'
 import { hittingClubOptions } from './hitting-club-picker'
 import { chatHitWhen, quickHitMarkup } from './chat-hit-times'
 import { hitCalendarMarkup } from './chat-hit-calendar'
@@ -178,8 +179,33 @@ function hitOptions(starts:string[],reply:boolean,choice?:string) {
   </div>`
 }
 
+function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy) {
+  const club=listedHittingClub(hit.clubId)
+  const event=chatHitEvent(hit)
+  if(!club||!event)return ''
+  const phone=clubBookingPhone(club)
+  const apple=hasPracticeEditor()
+  const changed=copy&&Date.parse(copy.startsAt)>Date.now()&&!samePracticeSlot(copy,{...hit,court:hit.clubId})
+  return `<div class="practice-tools hit-tools">
+    <span>Reserve the court separately.</span>
+    <div class="hit-venue-actions">
+      <button type="button" class="secondary" aria-haspopup="dialog" data-chat-hit-directions="${pendingChange?'confirmed':''}"${pendingChange?' aria-label="Directions to confirmed club"':''}>Directions</button>
+      ${phone?`<a href="${html(phone.href)}" aria-label="Call club at ${html(phone.label)}">Call club</a>`:''}
+    </div>
+    ${changed?'<span class="practice-calendar-change" role="status">Plan changed. Update your calendar copy if you saved one.</span>':''}
+    <button type="button" class="secondary" data-group-calendar aria-expanded="false" aria-controls="hit-calendar-options">Calendar options${websiteUi.actionIcons.down}</button>
+    <div id="hit-calendar-options" class="practice-calendar-options" role="group" aria-label="Confirmed hit calendar options" hidden>
+      <strong>${html(chatHitWhen(hit))}</strong>
+      <span>${html(event.location)}</span>
+      <span>${practiceMinutes} min estimated · Only TenAceIQ follows changes automatically.</span>
+      <button type="button" class="secondary" data-hit-export="${apple?'apple':'file'}">${apple?'Apple Calendar':'Calendar file (.ics)'}</button>
+      <button type="button" class="secondary" data-hit-export="google">Google Calendar</button>
+    </div>
+  </div>`
+}
+
 export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraft|null, saved:SavedCourts,
-  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false,canOffer=false,choice?:string) {
+  confirmedHit:ChatHit|undefined, canSuggest:boolean,native=false,canOffer=false,choice?:string,copy?:PracticeCalendarCopy) {
   const multi=native&&canOffer&&!draft?.replaces
   const options=multi?draft?.options??[]:[]
   if (draft) return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
@@ -221,18 +247,21 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
   const offers=native&&hit.status==='proposed'?hit.offeredStarts:undefined
   const cancel = hit.status==='accepted' || (hit.status==='proposed' && own)
   const confirmedClub=listedHittingClub(confirmedHit?.clubId)
+  const tools=native?hitTools(confirmedHit??hit,!!confirmedHit,copy):''
   return `<section class="group-practice-card${native?' chat-plan-card':''}" aria-labelledby="chat-hit-title">
     ${native?planHeading('Hitting plan','chat-hit-title','matchup'):'<h3 id="chat-hit-title" tabindex="-1">Hitting plan</h3>'}
-    ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),confirmedClub.name)}</div>`:`<p><strong>Currently confirmed</strong><br>
+    ${confirmedHit&&confirmedClub?native?`<div class="chat-plan-confirmed"><p class="chat-plan-status" data-plan-state="confirmed"><strong>Currently confirmed</strong></p>${planFacts(confirmedHit.startsAt,chatHitWhen(confirmedHit),confirmedClub.name)}${tools}</div>`:`<p><strong>Currently confirmed</strong><br>
       <time datetime="${html(confirmedHit.startsAt)}">${html(chatHitWhen(confirmedHit))}</time> · ${html(confirmedClub.name)}</p>`:''}
     ${native?`<div class="chat-plan-current"><p class="chat-plan-status" data-plan-state="${hit.status}"><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p>${offers?`<strong>${html(court.name)}</strong>${hitOptions(offers,reply,choice)}`:planFacts(hit.startsAt,chatHitWhen(hit),court.name)}</div>`:`<p><strong>${confirmedHit?'Proposed change · ':''}${status}</strong></p><p><time datetime="${html(hit.startsAt)}">${html(chatHitWhen(hit))}</time></p><p>${html(court.name)}</p>`}
+    ${!confirmedHit?tools:''}
+    ${native&&hit.status==='cancelled'&&copy?.id===hit.id?'<p class="practice-calendar-change" role="status">Remove this hit from your other calendar if you saved a copy.</p>':''}
     ${native&&reply?meetupAdvice+(!offers||choice?hitCalendarMarkup:''):''}
     <div class="player-chat-actions">
       ${reply?`<button type="button" data-chat-hit-reply="accepted" ${offers&&!choice?'disabled':''}>${confirmedHit?'Accept change':offers?'Confirm time':'Accept'}</button><button type="button" class="secondary" data-chat-hit-reply="declined">${confirmedHit?'Keep confirmed hit':'Decline'}</button>`:''}
       ${canSuggest&&(hit.status==='accepted'||hit.status==='proposed')?'<button type="button" class="secondary" data-chat-hit-suggest>Suggest another time</button>':''}
-      ${hit.status==='accepted'||hit.status==='proposed'?`<button type="button" class="secondary" data-chat-hit-directions>${confirmedHit?'Directions to proposed club':'Directions'}</button>`:''}
+      ${(hit.status==='accepted'&&!tools)||hit.status==='proposed'?`<button type="button" class="secondary" data-chat-hit-directions>${confirmedHit?'Directions to proposed club':'Directions'}</button>`:''}
       ${cancel?`<button type="button" class="secondary" data-chat-hit-cancel>${confirmedHit?'Withdraw suggestion':hit.status==='proposed'?'Withdraw proposal':'Cancel hit'}</button>`:''}
-      ${confirmedHit?`<button type="button" class="secondary" data-chat-hit-directions="confirmed">Directions to confirmed club</button>
+      ${confirmedHit?`${tools?'':'<button type="button" class="secondary" data-chat-hit-directions="confirmed">Directions to confirmed club</button>'}
         <button type="button" class="secondary" data-chat-hit-cancel="confirmed">Cancel confirmed hit</button>`:''}
       ${hit.status==='declined'||hit.status==='cancelled'?start:''}
     </div>

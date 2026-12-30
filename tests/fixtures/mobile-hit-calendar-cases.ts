@@ -233,6 +233,69 @@ export function registerHitCalendarCases(firstParty:(page:Page)=>Promise<void>,o
     await expect(chat).toContainText('Confirmed · On both calendars')
   })
 
+  test('hit calendar exports only the reviewed confirmation and stops on a move or cancellation',async({page},info)=>{
+    test.setTimeout(60000)
+    await page.addInitScript(()=>{
+      const editor={events:[] as Record<string,string>[],google:[] as string[]}
+      Object.assign(window,{hitEditor:editor,Capacitor:{
+        PluginHeaders:[{name:'TiqPracticeCalendar',methods:[{name:'present',rtype:'promise'}]}],
+        nativePromise:async(plugin:string,method:string,args:Record<string,string>)=>{
+          if(plugin!=='TiqPracticeCalendar'||method!=='present')throw Error('Unexpected calendar request')
+          editor.events.push(args)
+          return {saved:true}
+        },
+      }})
+      window.open=url=>{editor.google.push(String(url));return null}
+    })
+    const {chat}=await setup(page,'move')
+    const editor=()=>page.evaluate(()=>Reflect.get(window,'hitEditor'))
+    const options=chat.getByRole('button',{name:'Calendar options'})
+    const copy=chat.getByRole('group',{name:'Confirmed hit calendar options'})
+    const phone=chat.getByRole('link',{name:/Call club/})
+    await expect(phone).toHaveAttribute('href','tel:+16364410006')
+    await expect(options).toHaveCount(1)
+    await options.click()
+    await expect(copy).toContainText('1330 Harvestowne Industrial Dr')
+    await expect(copy).not.toContainText('Sunset')
+    await copy.getByRole('button',{name:'Apple Calendar'}).click()
+    await expect(chat).toContainText('Saved to Apple Calendar.')
+    expect((await editor()).events).toEqual([{
+      title:'Tennis hit',start:'2026-11-18T23:30:00.000Z',end:'2026-11-19T01:00:00.000Z',
+      location:expect.stringContaining('1330 Harvestowne Industrial Dr'),notes:expect.stringContaining('End time estimated'),
+    }])
+    await options.click()
+    await page.evaluate(()=>{
+      const f=(window as unknown as Preview).playerChatFixture
+      f.hit={...f.hit!,time:'19:30',startsAt:'2026-11-19T01:30:00Z',clubId:'vetta-sunset',status:'accepted'}
+      delete f.confirmedHit
+    })
+    await copy.getByRole('button',{name:'Google Calendar'}).click()
+    await expect(chat).toContainText('Your hit changed')
+    await expect(chat).toContainText('Update your calendar copy')
+    expect((await editor()).google).toEqual([])
+    await expect(phone).toHaveAttribute('href','tel:+13148492327')
+    await options.click()
+    await expect(copy).toContainText('10911 Gravois Industrial')
+    await copy.evaluate(el=>el.scrollIntoView({block:'center'}))
+    await page.screenshot({path:info.outputPath('calendar-copy.png'),scale:'css'})
+    await copy.getByRole('button',{name:'Google Calendar'}).click()
+    await expect(chat).toContainText('Finish saving in Google Calendar.')
+    const url=new URL((await editor()).google[0])
+    expect(url.searchParams.get('dates')).toBe('20261119T013000Z/20261119T030000Z')
+    expect(url.searchParams.get('location')).toContain('10911 Gravois Industrial')
+    expect(decodeURIComponent(url.href)).not.toMatch(/Jamie|Vetta West|Private coach|f2407652/i)
+    await page.setViewportSize({width:320,height:700})
+    await options.click()
+    expect(await chat.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+    await page.evaluate(()=>{(window as unknown as Preview).playerChatFixture.hit!.status='cancelled'})
+    await copy.getByRole('button',{name:'Apple Calendar'}).click()
+    await expect(chat).toContainText('no longer confirmed')
+    await expect(chat).toContainText('Remove this hit from your other calendar')
+    await expect(chat.locator('[data-hit-export]')).toHaveCount(0)
+    await expect(phone).toHaveCount(0)
+    expect((await editor()).events).toHaveLength(1)
+  })
+
   test('hit calendar excludes the existing hit from a change on either side',async({page})=>{
     const {chat,panel}=await setup(page,'move')
     await expect(panel).toContainText('No conflicts found')
