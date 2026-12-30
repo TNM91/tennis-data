@@ -100,7 +100,7 @@ export function scorecardRecommendation(owner:string,match:ReviewCard,history:re
   mood==='Rushed'?'Slow down on big points':strength?'Keep it sharp':recurring?.title??pattern?.reason??
    (story?.sets.length===3?'Practice closing out a deciding set.':story?.tight?'Rehearse the close games from this match.':'Rally warm-up · Change focus in Quick match review.')
  return {next,reason,strength,heldContext:strength?context('best',strength):'',
-  fromReview:!!(focus||strength||mood==='Rushed'||recurring)}
+  fromReview:!!(focus||strength||mood==='Rushed'||recurring),fromPattern:!!pattern}
 }
 
 export function matchInsights(owner:string,cards:readonly ReviewCard[],format?:ReviewCard['format']){

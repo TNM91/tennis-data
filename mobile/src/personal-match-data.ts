@@ -186,7 +186,10 @@ export async function loadPersonalMatches(client: SupabaseClient, owner: string,
 export function recentHitIds(hits:readonly CalendarChatHit[],match:PersonalMatch) {
   const source=hits.find(hit=>hit.id===match.chat_hit_id&&hit.status==='accepted')
   if(!source||source.date!==match.match_date)return []
-  return hits.filter(hit=>hit.status==='accepted'&&hit.room===source.room&&Date.parse(hit.startsAt)<=Date.parse(source.startsAt))
+  // The first score anchors the comparison. Another hit at the same instant
+  // cannot be considered an earlier meeting, regardless of calendar order.
+  return hits.filter(hit=>hit.status==='accepted'&&hit.room===source.room&&
+    (hit.id===source.id||Date.parse(hit.startsAt)<Date.parse(source.startsAt)))
     .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)).slice(0,10).map(hit=>hit.id)
 }
 
@@ -210,7 +213,8 @@ export async function loadHitHistory(client:SupabaseClient,owner:string,match:Pe
   if(!match.chat_hit_id||byHit.get(match.chat_hit_id)?.revision!==match.revision)throw new MatchChanged()
   return ids.flatMap(id=>{
     const card=byHit.get(id)
-    return card&&card.format===match.format&&card.match_date>=range.from&&card.match_date<=range.to?[card]:[]
+    return card&&card.format===match.format&&card.match_date>=range.from&&card.match_date<=range.to&&
+      card.match_date===calendar.chatHits?.find(hit=>hit.id===id)?.date?[card]:[]
   })
 }
 

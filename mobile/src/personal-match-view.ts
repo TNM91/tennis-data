@@ -4,7 +4,7 @@ import {courtRecapHtml,runThrough} from './court-recap'
 import {bindHitHistory,hitRecap} from './hit-recap'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {scorecardPractices} from './tiq-practice-impact'
-import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
+import {bindTakeaway,forgetTakeaway,readTakeaway,resultInsight} from './daily-focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Clipboard } from '@capacitor/clipboard'
 import { confirmScorecardNavigation } from './navigation-warning'
@@ -443,7 +443,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       refreshPractice=undefined
       return
     }
-    const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards)}
+    const refreshHit=!('scoreOrder' in match)&&match.chat_hit_id?bindHitHistory(editor,client,owner,match,active,{
+      practice:openReviewDrill,goal:drillGoal,warmup:()=>readTakeaway(owner,match.id)
+    }):undefined
+    const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards);refreshHit?.()}
     refreshPractice=bindReview(box,owner,match,active,{
       practice:openReviewDrill,goal:drillGoal,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
       recap:()=>scorecardPractices(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate()),
@@ -518,7 +521,6 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
-    if(match.chat_hit_id)bindHitHistory(editor,client,owner,match,active)
     matchReview(match,!!postedScore)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){
