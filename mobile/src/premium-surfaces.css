@@ -6939,14 +6939,34 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 .player-chat-room-sheet .chat-plan-card .hit-calendar {
  font-size:.78rem;line-height:1.5;text-align:start;color:var(--premium-copy);overflow-wrap:anywhere;
 }
-.player-chat-room-sheet .chat-plan-card .hit-calendar:is([data-state=warning],[data-state=missing]) {
+.player-chat-room-sheet .chat-plan-card .hit-calendar:is([data-state=warning],[data-state=missing],[data-saved-warning]) {
  border:1px solid #ffce793b;border-radius:14px;padding:11px 13px;
  color:#ffda96;background:linear-gradient(112deg,#4935298c,#192538);
 }
 .player-chat-room-sheet .hit-calendar [aria-live] { outline-offset:4px; }
 .player-chat-room-sheet .hit-calendar strong { display:block;font-size:.875rem;color:var(--premium-white);margin-top:2px; }
 .player-chat-room-sheet .chat-plan-card .hit-calendar button { margin-block-start:8px; }
-.player-chat-room-sheet .chat-plan-card :is(.hit-calendar,.hit-calendar button)[hidden] { display:none; }
+.player-chat-room-sheet .chat-plan-card :is(.hit-calendar,.hit-calendar button,[data-hit-backups])[hidden],
+.player-chat-room-sheet .hit-option-saved [data-hit-saved-check]:empty { display:none; }
+.player-chat-room-sheet .chat-plan-card button[data-hit-backups]:not([hidden]) {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-block-size:48px;block-size:auto;
+ padding:11px 8px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+ background:linear-gradient(115deg,#183c60,#0d2442);border:1px solid #5591bd;color:var(--premium-lime);
+}
+.player-chat-room-sheet .chat-plan-card [data-hit-backups] small {
+ color:var(--premium-white);font-size:.8125rem;line-height:1.5;font-weight:550;font-variant-numeric:tabular-nums;
+}
+.player-chat-room-sheet .chat-plan-card [data-hit-backups]:not([hidden])~[data-hit-add] {
+ color:var(--premium-ice);background:transparent;border-color:transparent;box-shadow:none;
+}
+.player-chat-room-sheet .hit-calendar [data-hit-review] {
+ margin:10px 0 0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;
+ font-size:.8125rem;line-height:1.45;font-variant-numeric:tabular-nums;
+}
+.player-chat-room-sheet .hit-calendar [data-hit-review] time {
+ color:var(--premium-white);display:block;border-top:1px solid #8eb5e230;padding-top:6px;
+}
+.player-chat-room-sheet .hit-calendar [data-hit-review] span { display:block;color:#ffda96;font-weight:650; }
 .player-chat-room-sheet .hit-options {
  display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-inline-size:0;
  color:var(--premium-white);font-variant-numeric:tabular-nums;

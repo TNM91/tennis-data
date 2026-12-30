@@ -1,18 +1,48 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatHit } from '../../lib/chat-hit-contract'
+import { listedHittingClub } from '../../lib/hitting-clubs'
 import { hittingPlanStart, hittingPlanTimeZone } from '../../lib/hitting-plan'
+import { todayDateKey } from '../../lib/team-room-match-flow'
 import { addDaysToDateString } from '../../lib/tiq-league-calendar'
 import { calendarOccurrences, type CalendarOccurrence } from './calendar-data'
 import { playing, scheduleSlots } from './calendar-planner'
 import { loadCalendarSources } from './calendar-practices-data'
-import {quickHitTimes} from './chat-hit-times'
+import {chatHitWhen,quickHitTimes} from './chat-hit-times'
 
 type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean }
 type Check = { slots:Slot[]; partial:boolean }
+type CheckedDays = {from:string;to:string}
 type Selection = Pick<ChatHit,'date'|'time'>
 const clock = new Intl.DateTimeFormat('en-US',{
   timeZone:hittingPlanTimeZone,weekday:'short',hour:'numeric',minute:'2-digit',timeZoneName:'short',
 })
+
+// Keep the final review in the same chronological order as the outgoing proposal.
+function offerReview(form:HTMLFormElement,offers:{startsAt:string;label:string}[]){
+  const review=document.createElement('div')
+  review.dataset.hitReview=''
+  const heading=document.createElement('strong')
+  heading.dataset.hitReviewClub=''
+  heading.textContent=reviewClub(form)
+  review.append(heading)
+  for(const {startsAt,label} of offers.sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt))){
+    const row=document.createElement('time')
+    row.dateTime=startsAt
+    row.textContent=chatHitWhen({startsAt})
+    if(label){
+      const warning=document.createElement('span')
+      warning.textContent=label
+      row.prepend(warning)
+    }
+    review.append(row)
+  }
+  return review
+}
+
+function reviewClub(form:HTMLFormElement){
+  const club=form.querySelector<HTMLSelectElement>('[name=clubId]')
+  return listedHittingClub(club?.value)?.name??'Choose a club'
+}
 
 // Keep only timing and generic categories in this dialog. No titles, names or locations.
 export function hitCalendarSlots(events:CalendarOccurrence[]):Slot[] {
@@ -60,7 +90,7 @@ export const hitCalendarMarkup=`<div class="hit-calendar" data-hit-calendar hidd
 // Share one short-lived read across edits, quick picks and redraws of this player's chat.
 export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=>boolean) {
   const ttl=60000
-  let cache: {from:string;to:string;until:number;result:Promise<Check|null>}|undefined
+  let cache: (CheckedDays & {until:number;result:Promise<Check|null>})|undefined
   function read(date:string,force:boolean) {
     if(!force&&cache&&cache.from<=date&&date<=cache.to&&cache.until>Date.now())return cache
     const from=addDaysToDateString(date,-1),to=addDaysToDateString(date,7)
@@ -164,7 +194,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     return pick&&{date:pick.date,time:pick.time}
   }
 
-  function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void) {
+  function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void,addBackups?:(starts:string[])=>void) {
     clearTimeout(expiry)
     const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel],[data-hit-compare]')
     if(checkPanel)bindPreview(checkPanel)
@@ -175,10 +205,25 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     const button=dialog.querySelector<HTMLButtonElement>('[data-chat-hit-form] button[type="submit"],[data-chat-hit-reply="accepted"]')!
     const standard=button.textContent!
     const add=form?.querySelector<HTMLButtonElement>('[data-hit-add]')
+    const backups=form?.querySelector<HTMLButtonElement>('[data-hit-backups]')
+    const saved=Array.from(form?.querySelectorAll<HTMLTimeElement>('.hit-option-saved time')??[])
     const status=panel.querySelector<HTMLElement>('[aria-live]')!
     const retry=panel.querySelector<HTMLButtonElement>('[data-hit-check-again]')!
     const later=panel.querySelector<HTMLButtonElement>('[data-hit-later]')!
     const current=()=>active()&&panel.isConnected
+    // Reuse the same private read for every time in range, including after a refresh.
+    function reviewSaved(check:Check|null,range?:CheckedDays){
+      return saved.map(time=>{
+        const startsAt=time.dateTime
+        const start=new Date(startsAt)
+        const date=todayDateKey(start,hittingPlanTimeZone)
+        const covered=range&&range.from<=date&&date<=range.to
+        const conflict=covered&&check&&hitCalendarWarning(check.slots,start.getTime())
+        const label=conflict?conflict.label:!covered||!check||check.partial?'Check your calendar':''
+        time.querySelector<HTMLElement>('[data-hit-saved-check]')!.textContent=label
+        return {startsAt,label}
+      })
+    }
     const selected=():Selection|undefined=>form?{
       date:form.querySelector<HTMLInputElement>('[name=date]')!.value,
       time:form.querySelector<HTMLInputElement>('[name=time]')!.value,
@@ -191,6 +236,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       later.onclick=null
       button.classList.toggle('secondary',!!detail||incomplete)
       panel.dataset.state=detail?'warning':incomplete?'missing':'clear'
+      panel.removeAttribute('data-saved-warning')
       status.textContent=label
       if(detail){
         const line=document.createElement('strong')
@@ -211,6 +257,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       const version=++revision
       target=key
       readyUntil=0
+      if(backups){backups.hidden=true;backups.onclick=null}
       button.textContent=standard
       button.disabled=false
       if(add){add.textContent='+ Add another time';add.disabled=false}
@@ -222,11 +269,13 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       button.disabled=true
       if(add)add.disabled=true
       show('Checking your TenAceIQ calendar…')
-      const finish=(check:Check|null,until:number)=>{
+      const finish=(check:Check|null,until:number,range?:CheckedDays)=>{
         if(!current()||version!==revision)return
         if(!form&&start.getTime()<=Date.now()){expired();return}
         const conflict=check&&hitCalendarWarning(check.slots,start.getTime(),replacing)
         const incomplete=!check||check.partial
+        const previous=reviewSaved(check,range)
+        const warning=previous.some(slot=>slot.label)
         if(conflict){
           const event=conflict.event
           show('Your calendar · '+conflict.label,event.label+' · '+clock.format(event.start),incomplete)
@@ -246,10 +295,38 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
             }
           }
         }else if(incomplete)show(check?'Some dates couldn’t load.':'Your calendar couldn’t load.','',true)
+        else if(warning)show(clock.format(start)+' · No conflicts found for this time.')
+        else if(saved.length)show((saved.length+1)+' times · No conflicts found on your TenAceIQ calendar.')
         else show(clock.format(start)+' · No conflicts found on your TenAceIQ calendar.')
+        if(warning){
+          panel.setAttribute('data-saved-warning','')
+          button.classList.add('secondary')
+        }
+        if(form&&previous.length)status.append(offerReview(form,[...previous,{startsAt:key,label:conflict?.label??(incomplete?'Check your calendar':'')}]))
+        if(backups&&addBackups&&check&&!incomplete&&!conflict&&range&&until>Date.now()){
+          const picks=quickHitTimes().filter(p=>p.date>slot.date&&p.date>=range.from&&p.date<=range.to
+            &&!hitCalendarWarning(check.slots,p.start.getTime())).slice(0,2)
+          if(picks.length){
+            backups.textContent=picks.length===1?'+ Add a backup time':'+ Add 2 backup times'
+            const times=document.createElement('small')
+            times.textContent=picks.map(p=>clock.format(p.start)).join(' · ')
+            backups.append(times)
+            backups.hidden=false
+            backups.onclick=()=>{
+              if(!current()||version!==revision)return
+              const next=selected()
+              if(Date.now()>=until||Date.now()>=start.getTime()||!next||hittingPlanStart(next)?.toISOString()!==key){
+                update(true)
+                return
+              }
+              addBackups(picks.map(p=>p.start.toISOString()))
+            }
+          }
+        }
         button.textContent=conflict?(form?'Send anyway':'Accept anyway'):incomplete?(form?'Send without checking':'Accept without checking'):standard
         if(add){
-          add.textContent=conflict?'Add this time anyway':incomplete?'Add without checking':'+ Add another time'
+          add.textContent=conflict?'Add this time anyway':incomplete?'Add without checking':
+            backups&&!backups.hidden?'Choose a custom backup':'+ Add another time'
           add.disabled=false
         }
         readyUntil=until
@@ -266,12 +343,16 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         void request.result.then(check=>{
           if(version!==revision)return
           clearTimeout(timer)
-          finish(check,request.until)
+          finish(check,request.until,request)
         })
       },form&&!force?200:0)
     }
     retry.onclick=()=>update(true)
-    form?.addEventListener('input',()=>update())
+    form?.addEventListener('input',()=>{
+      const club=status.querySelector<HTMLElement>('[data-hit-review-club]')
+      if(club)club.textContent=reviewClub(form)
+      update()
+    })
     update()
     // Also cover implicit form submissions and an app resumed after a long break.
     return ()=>{

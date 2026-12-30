@@ -1642,8 +1642,16 @@ export function openPlayerChats(
       dialog.querySelector<HTMLButtonElement>(suggesting?'[data-chat-hit-suggest]':'[data-chat-hit-start]')?.focus()
     })
     const replacing=room?.confirmedHit?.id??(room?.hit?.status==='accepted'?hitDraft?.replaces:undefined)
+    function addBackupTimes(starts:string[]){
+      if(!room?.canOfferTimes||room.group||!hitDraft||hitDraft.replaces||hitDraft.options?.length||!starts.length||starts.length>2)return
+      const first=hittingPlanStart(hitDraft)?.toISOString()
+      if(!first||first>=starts[0])return
+      const {date,time}=hitOption(starts[starts.length-1])
+      const options=[first,...starts.slice(0,-1)].map(startsAt=>({startsAt,warning:false}))
+      editHit({...hitDraft,date,time,options})
+    }
     const calendarReady=!busy&&!pending&&!retryVisit
-      ?bindHitCalendar?.(dialog,incoming,replacing,room?.canSuggestHit?suggestHit:undefined):undefined
+      ?bindHitCalendar?.(dialog,incoming,replacing,room?.canSuggestHit?suggestHit:undefined,addBackupTimes):undefined
     click('[data-chat-hit-reply]',button=>{
       const response=button.dataset.chatHitReply
       if(response==='accepted'&&calendarReady&&!calendarReady())return

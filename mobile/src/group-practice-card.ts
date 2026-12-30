@@ -188,7 +188,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
       ${multi?'<p>Offer up to three times at one club. Your partner picks one for both calendars.</p>':''}
       ${options.length?`<div class="hit-options" role="group" aria-label="Times to offer">
         ${options.map((slot,i)=>`<div class="hit-option-saved">
-          <time datetime="${html(slot.startsAt)}">${html(chatHitWhen(slot))}${slot.warning?'<small>Check your calendar</small>':''}</time>
+          <time datetime="${html(slot.startsAt)}">${html(chatHitWhen(slot))}<small data-hit-saved-check>${slot.warning?'Check your calendar':''}</small></time>
           <button type="button" class="secondary" data-hit-remove="${i}" aria-label="Remove ${html(chatHitWhen(slot))}">Remove</button>
         </div>`).join('')}
       </div>`:''}
@@ -201,6 +201,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
       ${draft.replaces&&(confirmedHit||hit?.status==='accepted')?'<p>Your confirmed hit stays on both calendars until the change is accepted.</p>':''}
       ${native?meetupAdvice:''}
       ${native?hitCalendarMarkup:''}
+      ${multi&&!options.length?'<button type="button" class="secondary" data-hit-backups hidden></button>':''}
       ${native?'<p data-hit-issue tabindex="-1" role="alert"></p>':''}
       ${multi&&options.length<2?'<button type="button" class="secondary" data-hit-add>+ Add another time</button>':''}
       <button type="submit">${draft.replaces?'Send suggestion':options.length?`Send ${options.length+1} times`:'Send proposal'}</button>
