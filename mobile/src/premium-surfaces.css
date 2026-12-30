@@ -283,6 +283,11 @@ body[data-screen]:not(.native-chat-conversation) .app-navigation {
  box-shadow:none;
  backdrop-filter:none;
 }
+@media(max-width:359px) {
+ body[data-screen]:not(.native-chat-conversation) .app-navigation {
+  grid-template-columns:.96fr 1.05fr 1fr 1.29fr .8fr;
+ }
+}
 body[data-screen]:not(.native-chat-conversation) .app-navigation button {
  position:relative;
  min-block-size:58px;
@@ -318,23 +323,30 @@ body[data-screen]:not(.native-chat-conversation) .app-navigation button[aria-cur
  box-shadow:inset 0 1px #f7faff14,0 2px 5px #020b1b88;
  pointer-events:none;
 }
-body[data-screen] .app-navigation button>.nav-tab-icon { inline-size:26px;block-size:26px; }
-body[data-screen] .app-navigation .nav-tab-icon>svg { inline-size:26px;block-size:26px; }
+/* Center the actual icon and unread count together, even with wider system fonts. */
+body[data-screen]:not(.native-chat-conversation) .app-navigation button>.nav-tab-icon {
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ inline-size:max-content;
+ block-size:26px;
+}
+body[data-screen] .app-navigation .nav-tab-icon>svg { flex:none;inline-size:26px;block-size:26px; }
 .app-navigation button:not([aria-current="page"]) .tab-filled,
 .app-navigation button[aria-current="page"] .tab-outline { display:none; }
 body[data-screen] .app-navigation button[aria-current="page"]>.nav-tab-icon { color:var(--premium-lime); }
-.app-navigation .nav-tab-icon:has([data-chat-badge]:not([hidden])) { transform:translateX(-2px); }
-.app-navigation .nav-tab-icon:has([data-chat-badge][data-wide]) { transform:translateX(-8px); }
 body[data-screen] .app-navigation .chat-unread-badge {
- inset-block-start:-1px;
- inset-inline-end:auto;
- inset-inline-start:22px;
+ position:static;
+ flex:none;
+ align-self:flex-start;
+ margin-inline-start:-4px;
  min-inline-size:16px;
  block-size:16px;
  border:1px solid var(--premium-page);
  background:var(--premium-lime);
  padding-inline:2px;
  font-size:10px;
+ font-variant-numeric:tabular-nums;
  line-height:1;
 }
 body[data-screen]:not(.native-chat-conversation) .app-atmosphere::after {

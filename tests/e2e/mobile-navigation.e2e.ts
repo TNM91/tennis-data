@@ -20574,7 +20574,9 @@ for(const width of [320,375,390,430,820])test('Compete finder opens both kinds a
  const space=await compete.evaluate(button=>{
   const box=button.getBoundingClientRect()
   const label=button.lastElementChild!.getBoundingClientRect()
-  const icon=button.querySelector('svg')!.getBoundingClientRect()
+  const visible=Array.from(button.querySelectorAll('svg')).filter(glyph=>glyph.getClientRects().length)
+  if(visible.length!==1||!visible[0].classList.contains('tab-filled'))throw Error('Expected only the filled Compete icon')
+  const icon=visible[0].getBoundingClientRect()
   const outline=getComputedStyle(button,'::before')
   const inset=(box.width-parseFloat(outline.width))/2
   const text=document.createRange()

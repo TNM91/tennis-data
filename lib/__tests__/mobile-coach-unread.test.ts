@@ -27,14 +27,14 @@ it('rejects malformed, duplicate or inconsistent private counts and keeps unavai
  expect(parseChatUnread({...payload,coach:{...unavailable,available:true}},owner).coach?.available).toBe(true)
 })
 it('announces a partial badge without claiming that unknown coach counts are zero',()=>{
- const badge={hidden:false,textContent:'',toggleAttribute:vi.fn()},setAttribute=vi.fn(),button={setAttribute,querySelector:()=>badge} as unknown as HTMLElement
+ const badge={hidden:false,textContent:''},setAttribute=vi.fn(),button={setAttribute,querySelector:()=>badge} as unknown as HTMLElement
  paintChatsBadge(button,7,true);expect(setAttribute).toHaveBeenLastCalledWith('aria-label','Chats, at least 7 unread messages. Some counts unavailable.');expect(badge.textContent).toBe('7')
  paintChatsBadge(button,0,true);expect(setAttribute).toHaveBeenLastCalledWith('aria-label','Chats, unread counts unavailable.');expect(badge.hidden).toBe(true)
  paintChatsBadge(button,100);expect(setAttribute).toHaveBeenLastCalledWith('aria-label','Chats, 99+ unread messages')
- expect(badge.toggleAttribute).toHaveBeenLastCalledWith('data-wide',true)
- paintChatsBadge(button,10,true);expect(badge.toggleAttribute).toHaveBeenLastCalledWith('data-wide',true)
- paintChatsBadge(button,9);expect(badge.toggleAttribute).toHaveBeenLastCalledWith('data-wide',false)
- paintChatsBadge(button,null);expect(badge.hidden).toBe(true);expect(badge.toggleAttribute).toHaveBeenLastCalledWith('data-wide',false)
+ expect(badge.textContent).toBe('99+')
+ paintChatsBadge(button,10,true);expect(badge.textContent).toBe('10')
+ paintChatsBadge(button,9);expect(badge.textContent).toBe('9')
+ paintChatsBadge(button,null);expect(badge.hidden).toBe(true);expect(badge.textContent).toBe('')
 })
 it('acknowledges one selected rendered message with no caller-supplied checkpoint or account override',async()=>{
  const send=vi.fn<CoachSend>(async()=>reply());await markCoachChatRead(client(),owner,()=>true,student,message,send)

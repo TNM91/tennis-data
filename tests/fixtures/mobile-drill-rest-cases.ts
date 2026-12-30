@@ -5,6 +5,10 @@ type RestWindow=Window&{restCapture:RestCapture;switchNavigationOwner:()=>void}
 async function openRest(page:Page,query='',title='Return Depth Lane',options:{plannedRest?:boolean;version?:'control'|'pressure';beforeStart?:(training:Locator)=>Promise<void>}={}){
  await page.clock.install({time:new Date('2026-11-23T04:00:00Z')})
  await page.goto('http://127.0.0.1:4283/?training-inbox-review=1'+query)
+ // Let the app finish mounting navigation before freezing the drill clock.
+ const more=page.getByRole('button',{name:'More',exact:true})
+ await expect(more).toBeVisible()
+ await expect(more).toBeEnabled()
  // Keep locator actions from adding real elapsed time to exact countdown checks.
  await page.clock.pauseAt(new Date('2026-11-23T04:01:00Z'))
  await page.evaluate(()=>{
@@ -18,7 +22,7 @@ async function openRest(page:Page,query='',title='Return Depth Lane',options:{pl
    return original(input,init)
   }
  })
- await page.getByRole('button',{name:'More',exact:true}).click();await page.locator('[data-app-destination="coach"]').click();await page.locator('[data-app-destination="training"]').click()
+ await more.click();await page.locator('[data-app-destination="coach"]').click();await page.locator('[data-app-destination="training"]').click()
  const training=page.getByRole('dialog',{name:'Level Up training',exact:true})
  await training.getByRole('searchbox',{name:'Find a drill',exact:true}).fill(title);await training.getByRole('button',{name:'Preview '+title,exact:true}).click()
  if(options.version)await training.getByRole('combobox',{name:'Practice version',exact:true}).selectOption(options.version)
