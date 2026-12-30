@@ -13,9 +13,15 @@ export type AppDestination=AppScreen|'schools'|'leagues'|'browse-leagues'|'tourn
 declare global {const TIQ_SCHOOLS_PILOT:boolean}
 declare global {const TIQ_SCHOOLS_DEMO:boolean}
 export type AppHub='compete'|'more'|'coach'
-export const mainTabs=[{screen:'lab',label:'My Lab',icon:'lab'},{screen:'explore',label:'Explore',icon:'explore'},{screen:'teams',label:'Chats',icon:'teams'},{screen:'compete',label:'Compete',icon:'compete'},{screen:'more',label:'More',icon:'more'}] as const
+export const mainTabs=[{screen:'lab',label:'My Lab'},{screen:'explore',label:'Explore'},{screen:'teams',label:'Chats'},{screen:'compete',label:'Compete'},{screen:'more',label:'More'}] as const
 export function currentTab(screen:AppScreen){return screen==='following'||screen==='matchup'||screen==='coach'?'more':screen}
-export function navigationHtml(){return mainTabs.map(t=>'<button type="button" data-screen="'+t.screen+'"><span class="nav-tab-icon" aria-hidden="true">'+(t.icon==='more'?nativeActionIcon('more'):websiteUi.icons[t.icon])+(t.screen==='teams'?'<span class="chat-unread-badge" data-chat-badge hidden></span>':'')+'</span><span>'+t.label+'</span></button>').join('')}
+export function navigationHtml(){
+ return mainTabs.map(({screen,label})=>{
+  const badge=screen==='teams'?'<span class="chat-unread-badge" data-chat-badge hidden></span>':''
+  const glyph=nativeActionIcon(`tab-${screen}` as const)
+  return `<button type="button" data-screen="${screen}"><span class="nav-tab-icon" aria-hidden="true">${glyph}${badge}</span><span>${label}</span></button>`
+ }).join('')
+}
 type Tool={destination:AppDestination;title:string;detail:string;icon:keyof typeof websiteUi.icons;web?:boolean;keywords?:string}
 const tools:Record<string,Tool>={
  ...(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT ? {

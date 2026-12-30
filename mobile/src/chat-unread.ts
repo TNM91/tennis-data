@@ -57,6 +57,7 @@ export function paintChatsBadge(button:HTMLElement,count:number|null,partial=fal
  button.setAttribute('aria-label',partial?(count?'Chats, at least '+(count===100?'99+':count)+' unread messages. Some counts unavailable.':'Chats, unread counts unavailable.'):count===null?'Chats':count===100?'Chats, 99+ unread messages':'Chats, '+count+' unread messages')
  const badge=button.querySelector<HTMLElement>('[data-chat-badge]');if(!badge)return
  badge.hidden=count===null||count===0;badge.textContent=count===null?'':count===100?'99+':String(count)
+ badge.toggleAttribute('data-wide',count!==null&&count>=10)
 }
 export function paintTeamUnread(host:HTMLElement,summary:ChatUnread|null,teams:TeamScope[]){
  for(const button of host.querySelectorAll<HTMLElement>('[data-open-team-chat]')){

@@ -8,6 +8,8 @@ import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { ChartLineUpIcon } from '@phosphor-icons/react/dist/csr/ChartLineUp'
 import { ChalkboardTeacherIcon } from '@phosphor-icons/react/dist/csr/ChalkboardTeacher'
 import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots'
+import { ChatsCircleIcon } from '@phosphor-icons/react/dist/csr/ChatsCircle'
+import { CompassIcon } from '@phosphor-icons/react/dist/csr/Compass'
 import { ClipboardTextIcon } from '@phosphor-icons/react/dist/csr/ClipboardText'
 import { FlaskIcon } from '@phosphor-icons/react/dist/csr/Flask'
 import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge'
@@ -17,6 +19,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { PresentationChartIcon } from '@phosphor-icons/react/dist/csr/PresentationChart'
 import { RankingIcon } from '@phosphor-icons/react/dist/csr/Ranking'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { TargetIcon } from '@phosphor-icons/react/dist/csr/Target'
 import { TennisBallIcon } from '@phosphor-icons/react/dist/csr/TennisBall'
 import { TreeStructureIcon } from '@phosphor-icons/react/dist/csr/TreeStructure'
@@ -24,6 +27,26 @@ import { TrophyIcon } from '@phosphor-icons/react/dist/csr/Trophy'
 import { UploadSimpleIcon } from '@phosphor-icons/react/dist/csr/UploadSimple'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import type { CSSProperties } from 'react'
+
+// The native tab bar uses paired glyphs. Its aria-current state chooses the
+// visible weight without rebuilding buttons, focus or live unread counts.
+export const tabGlyphs = {
+  lab: FlaskIcon,
+  explore: CompassIcon,
+  teams: ChatsCircleIcon,
+  compete: TrophyIcon,
+  more: SquaresFourIcon,
+} satisfies Record<string, Icon>
+
+export function TiqTabIcon({ name }: { name: keyof typeof tabGlyphs }) {
+  const Glyph = tabGlyphs[name]
+  return (
+    <>
+      <Glyph className="tab-outline" size={26} weight="regular" aria-hidden="true" focusable="false" />
+      <Glyph className="tab-filled" size={26} weight="fill" aria-hidden="true" focusable="false" />
+    </>
+  )
+}
 
 export type TiqFeatureIconName =
   | 'exploreTennis'

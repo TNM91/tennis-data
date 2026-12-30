@@ -11,8 +11,14 @@ for(const width of [320,390])test('Chats badges follow live unread counts and ke
  await page.evaluate(()=>{const f=(window as unknown as Preview).chatUnreadFixture;f.total=100;f.emit()})
  await expect(badge).toHaveText('99+');await expect(page.locator('[data-team-unread]')).toHaveText('99+')
  await expect(chats).toHaveAttribute('aria-label','Chats, 99+ unread messages')
+ expect(await chats.evaluate(button=>{
+  const bounds=button.getBoundingClientRect(),badge=button.querySelector('[data-chat-badge]')!.getBoundingClientRect()
+  const icon=button.querySelector('.tab-filled')!.getBoundingClientRect()
+  return badge.right<=bounds.right-1&&badge.top>=bounds.top+1&&badge.left>=icon.right-5&&icon.left>=bounds.left
+ }),'Unread count stays inside Chats and clears the center of the icon').toBe(true)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
- await page.screenshot({path:info.outputPath('chat-alerts-'+width+'.png')})
+ await page.screenshot({path:info.outputPath('chat-alerts-'+width+'.png'),scale:'css'})
+ await page.locator('.app-navigation').screenshot({path:info.outputPath('nav-alerts-'+width+'.png'),scale:'css'})
  await page.evaluate(()=>{const f=(window as unknown as Preview).chatUnreadFixture;f.total=0;f.emit()})
  await expect(badge).toBeHidden();await expect(page.locator('[data-team-unread]')).toBeHidden()
  await page.evaluate(()=>{const f=(window as unknown as Preview).chatUnreadFixture;f.fail=true;f.emit()})

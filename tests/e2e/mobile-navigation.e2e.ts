@@ -24404,6 +24404,16 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
   await nav.getByRole('button',{name:new RegExp('^'+tab)}).click()
   const header=page.locator(selector)
   await expect(header).toBeVisible()
+  const selected=nav.locator('[aria-current="page"]')
+  await expect(selected.locator('.tab-filled')).toBeVisible()
+  await expect(selected.locator('.tab-outline')).toBeHidden()
+  await expect(nav.locator('.tab-outline:visible')).toHaveCount(4)
+  await expect(nav.locator('.tab-filled:visible')).toHaveCount(1)
+  expect(await selected.evaluate(el=>{
+   const frame=el.getBoundingClientRect(),label=el.lastElementChild!.getBoundingClientRect()
+   const inset=(frame.width-parseFloat(getComputedStyle(el,'::before').width))/2
+   return label.left>=frame.left+inset+2&&label.right<=frame.right-inset-2&&label.height<=parseFloat(getComputedStyle(el).lineHeight)+1
+  }),tab+' fits inside its court outline').toBe(true)
   const scene=tab==='My Lab'?header.locator('.lab-scoreboard-intro'):header
   const art=await scene.evaluate((el,layer)=>getComputedStyle(el,layer).backgroundImage,pseudo)
   expect(art).toContain('/brand/tennis/'+file)
