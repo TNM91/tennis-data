@@ -23,6 +23,7 @@ import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-
 import { hittingPlanStart } from '../../lib/hitting-plan'
 import { bindHitTimes, hitDraftIssue } from './chat-hit-times'
 import { hitCalendarForChat } from './chat-hit-calendar'
+import {quickClub,quickPartner,quickPlayMarkup} from './quick-play'
 import { openCourtDirections } from './explore-court-directions'
 import { readSavedCourts } from './explore-saved-courts'
 import { chatIconHeaders, firstPartyBuild } from './build-scope'
@@ -116,8 +117,9 @@ export function openPlayerChats(
   let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string; personalId?:string } | null = null
   const playerCard=(id:string)=>inbox?.connections?.cards.find(card=>card.id===id)
   let pending: PlayerChatAction | null = null
-  let planOnOpen=false
-  type DirectVisit={roomId:string;target:string;plan:boolean;invite?:string}
+  type PlanMode=boolean|'quick'
+  let planOnOpen:PlanMode=false
+  type DirectVisit={roomId:string;target:string;plan:PlanMode;invite?:string}
   let retryVisit:DirectVisit|null=null
   let live: ReturnType<typeof watchTeamChat> | null = null
   let watchedRoom: string | null = null
@@ -513,7 +515,7 @@ export function openPlayerChats(
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
     const handoff = directDraft?.target === target ? directDraft : undefined
-    await loadRoom(roomId,invite || handoff ? target : undefined)
+    await loadRoom(roomId,invite || handoff || plan==='quick' ? target : undefined)
     if(!active()||!room)return
     if(handoff && !draft){
       draft=handoff.text
@@ -528,7 +530,12 @@ export function openPlayerChats(
         return
       }
       if(room.hit?.status!=='accepted'&&room.hit?.status!=='proposed'&&!room.confirmedHit){
-        hitDraft={date:'',time:'',clubId:listedHittingClub(readSavedCourts(owner).home)?.id??''}
+        const selection=plan==='quick'?await bindHitCalendar?.suggestedStart():undefined
+        if(!active()||room?.id!==roomId)return
+        const saved=readSavedCourts(owner)
+        const club=plan==='quick'?quickClub(saved):listedHittingClub(saved.home)
+        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??''}
+        if(plan==='quick')notice=selection?'Based on your calendar. Your partner still needs to confirm.':'Choose a time to check against your calendar.'
       }
       focusHit=true
     }
@@ -543,7 +550,7 @@ export function openPlayerChats(
     }).catch(()=>undefined)
   }
 
-  function act(input: PlayerChatAction,plan=false) {
+  function act(input: PlayerChatAction,plan:PlanMode=false) {
     const hitChange = input.action==='hit_propose' || input.action==='hit_suggest' || input.action==='hit_reply' || input.action==='hit_cancel'
     return run(async ()=>{
       if(practiceInvite&&input.action==='direct'){
@@ -811,6 +818,7 @@ export function openPlayerChats(
         ${activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links:not(.connection-history)')?.open,!!inbox?.connections)}
         ${connectionHistory(inbox,inviteNames)}
         ${sharedMarkup()}
+        ${firstPartyBuild&&!shared&&!newConnections(inbox).length?quickPlayMarkup(inbox,owner):''}
         ${contacts.length?`<div class="player-chat-hub-search"><label class="sr-only" for="player-hub-search">Find a contact</label>
           <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" placeholder="Find a contact" value="${html(hubQuery)}">
           <button class="secondary" type="button" data-hub-clear${hubQuery?'':' hidden'}>Clear search</button></div>
@@ -834,6 +842,8 @@ export function openPlayerChats(
   }
   function filterHubPlayers() {
     const rows=[...dialog.querySelectorAll<HTMLElement>('[data-hub-contact-name]')],query=contactSearchKey(hubQuery)
+    const quick=dialog.querySelector<HTMLElement>('.quick-play')
+    if(quick)quick.hidden=!!query
     for(const row of rows)row.hidden=!contactSearchKey(row.dataset.hubContactName??'').includes(query)
     const count=rows.filter(row=>!row.hidden).length,summary=dialog.querySelector<HTMLElement>('[data-hub-search-status]')
     if(summary)summary.textContent=query?count?`${count} of ${rows.length} players`:'No contacts match. Try another name or clear the search.':''
@@ -1653,6 +1663,10 @@ export function openPlayerChats(
       if (court && !directions?.isOpen()) directions=openCourtDirections(court,button,active)
     })
     click('[data-player-direct]',button=>{if(button.dataset.playerDirect)void act({action:'direct',target:button.dataset.playerDirect})})
+    click('[data-quick-player]',button=>{
+      const target=button.dataset.quickPlayer
+      if(page==='inbox'&&target&&quickPartner(inbox,owner)?.contact.id===target)void act({action:'direct',target},'quick')
+    })
     click('[data-plan-player]',button=>{if(button.dataset.planPlayer)void act({action:'direct',target:button.dataset.planPlayer},true)})
     click('[data-hub-options]',button=>{
       const tools=button.closest('li')?.querySelector<HTMLElement>('.player-hub-tools')

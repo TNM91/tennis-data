@@ -165,12 +165,16 @@ function hitOptions(starts:string[],reply:boolean,choice?:string) {
   const available=starts.filter(start=>Date.parse(start)>Date.now())
   if(!available.length)return '<p>These times have passed.</p>'
   return `<div class="hit-options" role="group" aria-label="Offered times">
-    <small>${reply?'Pick a time to check your calendar':'Times offered'}</small>
+    <small>${reply?'Pick a time to review':'Times offered'}</small>
     ${available.map(startsAt=>{
       const time=`<time datetime="${html(startsAt)}">${html(chatHitWhen({startsAt}))}</time>`
       return reply?`<button type="button" class="secondary" data-hit-option="${html(startsAt)}" aria-pressed="${startsAt===choice}">
-        ${time}<span aria-hidden="true">${startsAt===choice?'✓':''}</span></button>`:time
+        ${time}<span aria-hidden="true">${startsAt===choice?'✓':''}</span><small class="poll-check-result" hidden></small></button>`:time
     }).join('')}
+    ${reply&&available.length>1?`<div data-hit-compare>
+      <button type="button" class="secondary" data-compare-all>Compare with my calendar</button>
+      <p role="status"></p>
+    </div>`:''}
   </div>`
 }
 

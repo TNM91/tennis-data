@@ -109,10 +109,15 @@ function upcoming(game:Exhibition,owner:string,manage:boolean) {
       <p>${game.requested?'The spot stays open until someone joins.':'Send a private alert to group members who haven’t replied.'}</p>
       ${game.requested?'':action('Request a sub','data-exhibition-sub',true)}
     </aside>`:''}
-    ${find||replacement?`<details class="exhibition-find" data-exhibition-open="find-${game.id}"><summary>${replacement?'More ways to fill the spot':'Find a fourth'}</summary>
-      ${find?`<p>Review a message before sending it to this group.</p>
-      ${action('Ask this group','data-exhibition-ask')}`:''}
-      ${manage?`<p>Adding a player gives them access to this chat. They still need to join the match.</p>${action('Choose a player or invite by link','data-exhibition-invite')}`:''}
+    ${find?`<aside class="exhibition-find" aria-label="One spot left">
+      <strong>Find a fourth</strong>
+      <p>Review a message with the club and time before you send it.</p>
+      ${action('Ask this group','data-exhibition-ask')}
+    </aside>`:''}
+    ${manage&&(find||replacement)?`<details class="exhibition-more" data-exhibition-open="find-${game.id}">
+      <summary>Invite someone else</summary>
+      <p>Adding a player gives them access to this chat. They still need to join the match.</p>
+      ${action('Choose a player or invite by link','data-exhibition-invite')}
     </details>`:''}
     <details data-exhibition-open="more-${game.id}"><summary>Match options</summary>
       ${playing?'<p>For a reminder in Updates two hours before play, keep schedule alerts on and this chat unmuted.</p>':''}
@@ -133,13 +138,15 @@ function recent(game:Exhibition,owner:string,canRematch:boolean,draft?:Exhibitio
   const editing=draft?.kind==='score'&&draft.id===game.id
   const partner=others.find(p=>p.id===result?.partner)
   const opponents=others.filter(p=>p!==partner).map(p=>p.name).join(' & ')
-  return `<article class="exhibition-result"><strong>${format(game)} · ${html(when(game))}</strong><p>${html(club(game).name)}</p>
+  const sets=result?exhibitionScore(result.score)?.score.split(', '):null
+  return `<article class="exhibition-result"${result&&!editing?' data-scored':''}><strong>${format(game)} · ${html(when(game))}</strong><p>${html(club(game).name)}</p>
     ${editing?`<form data-exhibition-score="${game.id}">
       ${game.spots===4?`<label>Your partner<select required name="partner"><option value="">Choose a partner</option>${others.map(p=>`<option value="${p.id}"${draft.partner===p.id?' selected':''}>${html(p.name)}</option>`).join('')}</select></label>`:''}
       <label>Score · your side first<input required maxlength="64" name="score" value="${html(draft.score)}" placeholder="6-4 or 6-4, 3-6, 10-8"></label>
       ${privacy}<button type="submit">Save private score</button>${action('Back','data-exhibition-dismiss')}
       ${result?action('Delete my score','data-exhibition-clear="'+game.id+'"'):''}
-    </form>`:`${result?`<h3>${exhibitionScore(result.score)?.won?'Won':'Lost'} · ${html(result.score)}</h3>
+    </form>`:`${result?`<h3>${exhibitionScore(result.score)?.won?'Won':'Lost'}<span class="sr-only"> · ${html(result.score)}</span></h3>
+      ${sets?.length?`<div class="quick-score" aria-hidden="true">${sets.map((set,i)=>`<span><small>${i===2&&set.split('-').some(v=>Number(v)>=10)?'Decider':'Set '+(i+1)}</small><b>${html(set)}</b></span>`).join('')}</div>`:''}
       <p>${partner?'With '+html(partner.name)+' vs ':'Against '}${html(opponents)}</p>
       <p class="exhibition-record">Head-to-head in this group <b>${result.wins}W ${result.losses}L</b></p>`:`<p>${html(others.map(p=>p.name).join(' · '))}</p>`}
       <div class="exhibition-tools">

@@ -345,3 +345,59 @@ body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-i
 [data-personal-status][data-first-look] {--first-scene:url("./brand/tennis/results-v1.webp")}
 .explore-nearby-message[data-first-look] {--first-scene:url("./brand/tennis/daybreak-v1.webp")}
 .player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v1.webp")}
+
+/* Saved partners, match cards and the week ahead. */
+.player-chats-dialog .quick-play:not([hidden]) {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-wrap:anywhere;
+ padding:16px;margin:12px 0;border-radius:20px;border:1px solid #385b88;
+ background:linear-gradient(90deg,#091e3b 0%,#092044ec 36%,#051a3580),url("./brand/tennis/bench-v1.webp") right center/cover
+}
+.player-chats-dialog .quick-play small,.player-chats-dialog .exhibition-find strong {
+ color:var(--premium-lime);font-weight:750
+}
+.player-chats-dialog .quick-play small {letter-spacing:.13em;font-size:.72rem}
+.player-chats-dialog .quick-play :is(h3,p) {margin:0;text-align:start;color:white}
+.player-chats-dialog .quick-play h3 {font-size:1.3rem;line-height:1.2}
+.player-chats-dialog .quick-play p {color:#deedff;font-size:.875rem;line-height:1.4}
+.player-chats-dialog .quick-play button.secondary {
+ display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;
+ border:1px solid #4b6e9a;border-radius:13px;padding:9px 12px;margin-top:9px;background:#06172eeb;color:#fff
+}
+.quick-play button span {color:var(--premium-lime);font-size:1.38rem}
+.player-chats-dialog .exhibition-card .exhibition-find {
+ border:1px solid #426993;border-radius:16px;
+ background:linear-gradient(101deg,#122f5d,#0a2143 70%,#152f54);padding:12px;display:grid;gap:8px;min-width:0
+}
+.player-chats-dialog .exhibition-card .exhibition-more summary {min-height:46px;align-content:center;overflow-wrap:anywhere}
+.player-chats-dialog .exhibition-card .exhibition-find p {margin:0}
+.player-chats-dialog .exhibition-result[data-scored] h3 {font-size:1.32rem;margin:12px 0 0}
+.player-chats-dialog .exhibition-result[data-scored] {
+ background:linear-gradient(155deg,#133460,#081b36 76%);border:1px solid #385988;border-radius:16px;padding:12px
+}
+.player-chats-dialog .quick-score {display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;font-variant-numeric:tabular-nums}
+.quick-score span {flex:1 1 52px;display:grid;gap:3px;align-content:center;background:#061831;border-radius:10px;padding:8px 3px;text-align:center}
+.quick-score small {color:#adcff4;font-size:.72rem;line-height:1.25}
+.quick-score b {color:white;font-size:1.13rem;line-height:1.2}
+.lab-today .play-week:not([hidden]) {min-width:0;border-radius:16px;border:1px solid #365376;background:linear-gradient(112deg,#102a4c,#081b34)}
+.lab-today .play-week summary {
+ display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap;
+ min-height:48px;padding:10px 14px;line-height:1.35;font-size:.94rem;font-weight:700
+}
+.lab-today .play-week summary::-webkit-details-marker {display:none}
+.lab-today .play-week summary small {color:#bad8fa;font-weight:550}
+.lab-today .play-week summary span:after {content:' +';color:var(--premium-lime)}
+.lab-today .play-week[open] summary span:after {content:' −'}
+.lab-today .play-week button.secondary {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-height:48px;width:100%;padding:12px 14px;
+ text-align:start;overflow-wrap:anywhere;background:transparent;border:0;border-top:1px solid #325075;
+ border-radius:0;box-shadow:none;font-size:.94rem;line-height:1.35
+}
+.play-week button span {font-size:.83rem;font-weight:500;color:#bed5f0}
+.play-week button b {color:var(--premium-lime);font-size:.85rem}
+.player-chat-room-sheet .chat-plan-card .hit-options button[data-hit-option] {display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:4px 8px;align-items:center}
+.player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result {grid-column:1/-1;text-align:start;color:#bfddff}
+.player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result[hidden] {display:none}
+.player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result[data-state=clear] {color:var(--premium-lime)}
+.player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result[data-state=warning] {color:#ffd596}
+.player-chat-room-sheet [data-hit-compare] button.secondary {width:100%;min-height:46px;overflow-wrap:anywhere;white-space:normal}
+.player-chat-room-sheet [data-hit-compare] p:empty {display:none}

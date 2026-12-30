@@ -245,6 +245,33 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const list=today.querySelector<HTMLDetailsElement>('.today-agenda')!
     const summary=list.querySelector('summary')!
     const focused=today.contains(document.activeElement)
+    // Reuse this calendar read. No extra fetch on expand or event open.
+    const week=today.querySelector<HTMLDetailsElement>('.play-week')
+    if(week){
+     week.hidden=!remaining.length
+     const needsReply=(item:CalendarOccurrence)=>pending.includes(item)||item.source==='team'&&item.readiness==='No reply yet'
+     const count=remaining.filter(needsReply).length
+     week.querySelector('small')!.textContent=[remaining.length+(remaining.length===1?' event':' events'),
+      count?count+' to answer':'',incomplete?'Partial':''].filter(Boolean).join(' · ')
+     const renderWeek=()=>{
+      if(!week.open||!active())return
+      const rows=week.querySelector('div')!
+      const focusedIndex=Array.from(rows.children).findIndex(el=>el===document.activeElement)
+      const items=remaining.slice().sort((a,b)=>Number(needsReply(b))-Number(needsReply(a)))
+      rows.replaceChildren(...items.map(item=>{
+       const b=document.createElement('button')
+       b.type='button'
+       b.className='secondary'
+       b.innerHTML='<span>'+html(highlightDateDetails(item,now))+'</span><strong>'+html(item.title)+'</strong>'+
+        (needsReply(item)?'<b>Review &amp; reply</b>':'')
+       b.onclick=()=>{if(active()&&b.isConnected){b.focus({preventScroll:true});open(b,item,afterClose)}}
+       return b
+      }))
+      if(focusedIndex>=0)(rows.children[focusedIndex] as HTMLElement|undefined)?.focus({preventScroll:true})
+     }
+     week.ontoggle=renderWeek
+     if(week.open)renderWeek()
+    }
     // Keep the next court and the answer it needs ahead of optional training.
     // On an open day a distant event can wait until after today's drill.
     const focus=today.querySelector<HTMLElement>('.daily-focus')

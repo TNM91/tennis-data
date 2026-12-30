@@ -5,6 +5,7 @@ import { addDaysToDateString } from '../../lib/tiq-league-calendar'
 import { calendarOccurrences, type CalendarOccurrence } from './calendar-data'
 import { playing, scheduleSlots } from './calendar-planner'
 import { loadCalendarSources } from './calendar-practices-data'
+import {quickHitTimes} from './chat-hit-times'
 
 type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean }
 type Check = { slots:Slot[]; partial:boolean }
@@ -98,10 +99,11 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
 
   function bindPreview(panel:HTMLElement) {
     const practice=panel.dataset.calendarAt
-    const choices=practice?[]:Array.from(panel.parentElement!.querySelectorAll<HTMLElement>('[data-poll-slot]'))
-    const starts=practice?[practice]:choices.map(choice=>choice.dataset.pollSlot!)
-    const key=[practice?'practice':'poll',panel.dataset.practiceCheckPanel??panel.dataset.pollCalendar,...starts].join('|')
-    const button=panel.querySelector<HTMLButtonElement>('[data-poll-check],[data-practice-check]')!
+    const direct=panel.hasAttribute('data-hit-compare')
+    const choices=practice?[]:Array.from(panel.parentElement!.querySelectorAll<HTMLElement>(direct?'[data-hit-option]':'[data-poll-slot]'))
+    const starts=practice?[practice]:choices.map(choice=>direct?choice.dataset.hitOption!:choice.dataset.pollSlot!)
+    const key=[practice?'practice':direct?'direct':'poll',panel.dataset.practiceCheckPanel??panel.dataset.pollCalendar,...starts].join('|')
+    const button=panel.querySelector<HTMLButtonElement>('[data-poll-check],[data-practice-check],[data-compare-all]')!
     const status=panel.querySelector<HTMLElement>('[role=status],[data-practice-result]')!
     const current=()=>active()&&panel.isConnected
     const display=(hints?:Hint[])=>choices.forEach((choice,index)=>{
@@ -133,7 +135,8 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       }else{
         display(hints)
         const warnings=hints.filter(h=>h.state==='warning').length
-        status.textContent=hints.some(h=>h.state==='missing')?'Calendar incomplete. You can still vote.':
+        status.textContent=direct?(hints.some(h=>h.state==='missing')?'Calendar incomplete. Check the time before you confirm.':'Only you see these checks. Pick a time to confirm.'):
+          hints.some(h=>h.state==='missing')?'Calendar incomplete. You can still vote.':
           warnings?`Only you see ${warnings} schedule ${warnings===1?'alert':'alerts'}.`:'No conflicts found. Only you see this.'
       }
       expiry=setTimeout(expire,request.until-Date.now())
@@ -148,9 +151,22 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     if(preview?.key===key&&preview.until>Date.now())void show(preview)
   }
 
-  return function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void) {
+  async function suggestedStart():Promise<Selection|undefined>{
+    const picks=quickHitTimes()
+    if(!picks.length)return
+    // A slow calendar must not keep the player waiting to edit a draft.
+    const request=read(picks[0].date,false)
+    let timer:ReturnType<typeof setTimeout>|undefined
+    const limit=new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),2000)})
+    const check=await Promise.race([request.result,limit]).finally(()=>clearTimeout(timer))
+    if(!active()||!check||check.partial)return
+    const pick=picks.find(p=>p.start.getTime()>Date.now()&&!hitCalendarWarning(check.slots,p.start.getTime()))
+    return pick&&{date:pick.date,time:pick.time}
+  }
+
+  function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void) {
     clearTimeout(expiry)
-    const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel]')
+    const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel],[data-hit-compare]')
     if(checkPanel)bindPreview(checkPanel)
     else preview=undefined
     const panel=dialog.querySelector<HTMLElement>('[data-hit-calendar]')
@@ -272,4 +288,5 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       return true
     }
   }
+  return Object.assign(bind,{suggestedStart})
 }

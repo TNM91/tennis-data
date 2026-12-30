@@ -1243,7 +1243,8 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         <span data-today-state role="status">Checking your calendar…</span></div>
         <button type="button" class="secondary" data-today-replies hidden></button>
         <button type="button" class="secondary" data-my-week>My week</button></div>
-        <details class="today-agenda" hidden><summary></summary><div></div></details>`
+        <details class="today-agenda" hidden><summary></summary><div></div></details>
+        <details class="play-week" hidden><summary><span>Next 7 days</span><small></small></summary><div></div></details>`
       const recap=today.querySelector<HTMLButtonElement>('[data-my-week]')!
       recap.onclick=()=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
