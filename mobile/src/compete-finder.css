@@ -1,0 +1,50 @@
+/* Compete shares the search and two action cards with Explore. */
+.app-tools-hub[data-compete-finder] {container-type:inline-size}
+body[data-screen] .app-tools-hub[data-compete-finder] header.app-hub-heading {
+ max-width:none;display:flex;flex-direction:column;align-items:stretch;gap:0;
+ min-block-size:calc(33.34cqi + 74px);margin:0 0 12px;padding:16px 14px 14px
+}
+body[data-screen] .app-tools-hub[data-compete-finder] header.app-hub-heading>p {
+ margin:4px 0 12px;line-height:1.35;color:#c7dbf3;max-inline-size:49%
+}
+.app-tools-hub[data-compete-finder] .tab-hero form.tennis-lookup {margin-top:auto}
+.app-tools-hub[data-compete-finder] section.compete-picks {
+ container-type:inline-size;min-inline-size:0;margin:0 0 14px
+}
+[data-compete-finder] .play-shortcuts strong {font-size:clamp(1rem,5cqi,1.15rem)}
+@container (max-width:20rem) {
+ .compete-picks .play-shortcuts strong {margin-inline:9px;font-size:min(1rem,5.5cqi)}
+ .compete-picks .play-shortcuts strong::after {display:none}
+ .compete-picks .play-shortcuts button>span {margin-inline:9px;text-wrap:balance}
+}
+.app-tools-hub[data-compete-finder] .compete-results {margin:0 0 14px;min-inline-size:0}
+.compete-results[hidden] {display:none}
+.compete-search-summary {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.compete-results .compete-search-summary p[role=status] {
+ margin:0;padding:0;color:var(--premium-white);background:none;border:none;font-weight:700;
+ font-size:1rem;line-height:1.35;overflow-wrap:anywhere
+}
+.compete-results .compete-search-summary button.secondary,.compete-results button[data-retry] {
+ inline-size:auto;margin:0;padding:6px 12px;min-block-size:44px;font-size:.85rem;color:var(--premium-ice)
+}
+.compete-results [data-event-list]:not(:empty) {margin:6px 0 12px}
+.compete-results h2 {margin:8px 0;font-size:.875rem;color:var(--premium-ice)}
+.compete-results p {color:var(--premium-copy);margin:5px 0;font-size:.875rem}
+.compete-results ul {margin:0;padding:0;list-style:none;border:1px solid #365782;border-radius:18px;background:var(--shell-tile)}
+.compete-results li+li {border-top:1px solid var(--shell-rule)}
+.compete-results button.secondary[data-open-event] {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;
+ margin:0;padding:12px 14px;border:0;border-radius:16px;background:none;box-shadow:none;
+ color:var(--premium-white);text-align:left;overflow-wrap:anywhere;white-space:normal;line-height:1.35
+}
+.compete-results button[data-open-event]:active {background:#244568}
+.compete-results button[data-open-event] small {
+ grid-column:1;color:var(--premium-ice);font-size:.75rem;letter-spacing:.03em;font-weight:650
+}
+.compete-results button[data-open-event] strong {font-size:1rem;letter-spacing:-.012em}
+.compete-results button[data-open-event] span {grid-column:1;color:var(--premium-copy);font-size:.8125rem;font-weight:500}
+.compete-results button[data-open-event]::after {
+ grid-area:1/2/5/3;content:"";width:7px;height:7px;border:solid var(--premium-lime);
+ border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:2px
+}
+.compete-results summary {padding:12px 6px;min-height:44px;font-size:.875rem;color:var(--premium-ice)}

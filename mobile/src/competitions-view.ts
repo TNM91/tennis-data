@@ -7,7 +7,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {publicCompetitionOwner,type CompetitionSnapshot,type CompetitionScope} from '../../lib/native-competitions-contract'
 import type {OfficeDetail,OfficeResult} from '../../lib/native-league-office-contract'
 import {loadCompetitions} from './competitions-data'
-import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchResults} from './competition-directory'
+import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchResults,leagueStatus as stateLabel} from './competition-directory'
 import {competitionEntryActionHtml} from './competition-entry-action'
 import {openTournaments} from './tournaments-view'
 import {entryStatusLabel,openLeagueEntry} from './league-entry-view'
@@ -41,7 +41,6 @@ import './match-day.css'
 import {competitionEmptyHtml,competitionLoadNoticeHtml} from './competition-feedback'
 type View='home'|'fixtures'|'results'|'standings'|'participants'
 type ReturnPosition={scroll:number}&({target:'league'|'league-entry'|'match-day'|'attention-scorecard'|'confirmation'|'schedule-requests';id:string}|{target:'registration'|'entry-requests'|'entry-contacts'|'score-queue'}|{target:'round-readiness';round:ScheduleRoundReturn})
-const stateLabel=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
 export function competitionCardsHtml(snapshot:CompetitionSnapshot){
  return snapshot.leagues.length?'<div class="competition-cards">'+snapshot.leagues.map((l,i)=>{
   const related=snapshot.scope==='mine'?snapshot.connections.filter(c=>c.leagueId===l.id):[]
@@ -76,6 +75,7 @@ export function competitionSeasonHtml(d:OfficeDetail,view:View,today?:string,fil
 export function openCompetitions(client:SupabaseClient,owner:string,current:()=>boolean,initial:CompetitionScope='mine',onChats?:()=>void,send?:ScenarioSend,trigger?:HTMLElement,initialLeague='',calendarEntry?:{matchId?:string;fromUpdates?:true},initialQuery='',openPersonal?:(seed:CalendarScorecardSeed)=>void){
  const previous=trigger||(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog competitions-dialog';dialog.setAttribute('aria-label','Competitions')
+ const fromFinder=!!initialLeague&&trigger?.dataset.openEvent===initialLeague
  const guest=firstPartyBuild&&owner===publicCompetitionOwner
  let disposed=false,version=0,busy=false,scope=initial,query=initialQuery,selected=/^[a-zA-Z0-9_-]{1,80}$/.test(initialLeague)?initialLeague:'',view:View=calendarEntry?'fixtures':'home',snapshot:CompetitionSnapshot|null=null,notice=''
  let calendarMatchId=calendarEntry?.matchId
@@ -157,7 +157,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   if(entryContacts?.isOpen())return entryContacts.back()
   if(priorityMatchReturn&&view==='fixtures'){returnToPriorities();return true}
   if(scheduleMatchReturn&&view==='fixtures')return returnToScheduleSource()
-  if(calendarEntry){dispose();return true}
+  if(calendarEntry||fromFinder){dispose();return true}
   if(selected){
    const returning:ReturnPosition|undefined=leagueListScroll===null?undefined:{target:'league',id:selected,scroll:leagueListScroll}
    selected='';view='home';leagueListScroll=null;showFullSchedule=false;priorityMatchReturn=null;scheduleMatchReturn=null;previewMatchId='';previewCache=null;attentionFilter='all';attentionQuery='';confirmations=null;confirmationView=emptyLeagueConfirmationView()
@@ -219,7 +219,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const matchFilters=view==='fixtures'||view==='results'?filters[view]:undefined
   const displayedFilters=view==='fixtures'&&showFullSchedule?emptyLeagueMatchFilters():matchFilters
   const toolbar=`<header class="competition-header${compactDetail?' competition-header-compact':''}">
-   <button type="button" class="secondary" data-competition-back>${calendarEntry?fromLabel:selected?'← Competitions':'Close'}</button>
+   <button type="button" class="secondary" data-competition-back>${calendarEntry?fromLabel:fromFinder?'← Search results':selected?'← Competitions':'Close'}</button>
    ${entryAvailable&&compactDetail?competitionEntryActionHtml('league',true):''}
    <button type="button" class="secondary" data-competition-refresh ${busy?'disabled':''}>Refresh</button>
   </header>`

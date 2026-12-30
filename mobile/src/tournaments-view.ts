@@ -5,7 +5,7 @@ import {formatTournamentEventDate,formatTournamentEventTime} from '../../lib/tou
 import {tennisMatchScoreText} from '../../lib/tennis-match-result'
 import {loadTournaments} from './tournaments-data'
 import {firstPartyBuild} from './build-scope'
-import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchResults} from './competition-directory'
+import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchResults,tournamentStatus as status} from './competition-directory'
 import {competitionEntryActionHtml} from './competition-entry-action'
 import {competitionMatchFilterEmptyHtml} from './competition-filters'
 import {bindCompetitionHistory,captureCompetitionHistory,competitionHistoryNavigationHtml,competitionHistorySectionHtml,createCompetitionHistoryState,restoreCompetitionHistory} from './competition-history'
@@ -23,7 +23,6 @@ import {competitionProgressHtml} from './competition-progress'
 import {tournamentScheduleMatchHtml} from './tournament-schedule-match'
 type View='home'|'draw'|'schedule'|'results'|'standings'
 type Entrant=Pick<TournamentStanding,'name'|'group'>
-const status=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
 export function tournamentCardsHtml(tournaments:TournamentSummary[],event?:TournamentSummary){
  const division=Boolean(event)
  if(!tournaments.length)return competitionEmptyHtml({icon:'tournaments',heading:'h3',title:'No public '+(division?'divisions':'tournaments')+' found',detail:division?'The organizer has not published a division yet. Refresh to check for updates.':'Published tournaments will appear here. Search by name or refresh to check again.'})
@@ -109,6 +108,7 @@ export function tournamentDetailHtml(d:TournamentDetail,view:View,filters:Tourna
 export function openTournaments(client:SupabaseClient,owner:string,current:()=>boolean,onClose:()=>void,send?:ScenarioSend,trigger?:HTMLElement,backLabel='← Competitions',initialTournament='',calendarEntry?:{divisionId?:string;matchId?:string}){
  const previous=trigger||(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog competitions-dialog tournaments-dialog';dialog.setAttribute('aria-label','Tournaments')
+ const fromFinder=!!initialTournament&&trigger?.dataset.openEvent===initialTournament
  let child:ReturnType<typeof openTournamentEntry>|ReturnType<typeof openTournamentDraft>|null=null
  let disposed=false,version=0,busy=false,query='',selected=/^[a-zA-Z0-9_-]{1,80}$/.test(initialTournament)?initialTournament:'',division=calendarEntry?.divisionId??'',view:View=calendarEntry?'draw':'home',snapshot:TournamentSnapshot|null=null,notice='',filters=emptyTournamentMatchFilters(),entrant:Entrant|null=null,standingsScroll=0,standingFilters=emptyTournamentStandingFilters()
  let tournamentListScroll:number|null=null,divisionListScroll=0
@@ -131,7 +131,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   if(entrant){returnToStandings();return true}
   if(matchReturn&&view==='schedule')return returnToMatchSource()
   if(view==='draw'&&drawTrail.length)return returnToDrawSource()
-  if(calendarEntry){dispose();return true}
+  if(calendarEntry||fromFinder&&!division){dispose();return true}
   if(!selected){dispose();return true}
   const returning=division?{id:division,scroll:divisionListScroll}:tournamentListScroll===null?undefined:{id:selected,scroll:tournamentListScroll}
   if(division)division=''
@@ -194,7 +194,7 @@ export function openTournaments(client:SupabaseClient,owner:string,current:()=>b
   if(d&&matchReturn&&view==='schedule')showFullSchedule=!filterTournamentMatches(d.matches,'schedule',filters).some(match=>match.id===matchReturn!.id)
   const matchFilters=view==='schedule'&&showFullSchedule?emptyTournamentMatchFilters():filters
   const toolbar=`<header class="competition-header${entrant?' competition-history-toolbar':compactDetail?' competition-header-compact':''}">
-   <button type="button" class="secondary" data-tournament-back>${html(entrant?'← Standings':view==='draw'&&drawTrail.length?(drawTrail.length===1?'← Draw':'← Previous match'):calendarEntry?'Back to calendar':division?'← Event':selected?'← Tournaments':backLabel)}</button>
+   <button type="button" class="secondary" data-tournament-back>${html(entrant?'← Standings':view==='draw'&&drawTrail.length?(drawTrail.length===1?'← Draw':'← Previous match'):calendarEntry?'Back to calendar':division?'← Event':fromFinder?'← Search results':selected?'← Tournaments':backLabel)}</button>
    ${entryAvailable&&compactDetail?competitionEntryActionHtml('tournament',true):''}
    <button type="button" class="secondary" data-tournament-refresh aria-label="Refresh tournaments" ${busy?'disabled':''}>Refresh</button>
   </header>`

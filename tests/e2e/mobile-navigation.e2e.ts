@@ -20279,6 +20279,118 @@ test('My Lab Up Next checks moved dates and drops the previous account preview',
  await expect(shortcut).toContainText('Check your tennis dates.')
  await expect(shortcut).not.toContainText('Riverside Rally')
 })
+for(const width of [320,375,390,430,820])test('Compete finder opens both kinds and restores the exact result at '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:width===820?1180:844})
+ await page.clock.setFixedTime(new Date('2026-11-11T18:00:00Z'))
+ await page.goto(origin+'/?scoped-league-entry=1'+(width===320||width===430?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ const compete=nav.getByRole('button',{name:'Compete',exact:true})
+ await compete.click()
+ const search=page.getByRole('searchbox',{name:'League or tournament name'})
+ const results=page.getByRole('region',{name:'Competition results'})
+ const browse=page.getByRole('region',{name:'Browse competitions'})
+ await expect(browse.getByRole('button',{name:'Browse leagues'})).toBeInViewport({ratio:1})
+ await expect(browse.getByRole('button',{name:'Browse tournaments'})).toBeInViewport({ratio:1})
+ await expect(page.locator('[data-compete-next-match]')).toBeVisible()
+ await expect(compete).toHaveAttribute('aria-current','page')
+ await page.evaluate(()=>document.fonts.ready)
+ const space=await compete.evaluate(button=>{
+  const box=button.getBoundingClientRect()
+  const label=button.lastElementChild!.getBoundingClientRect()
+  const icon=button.querySelector('svg')!.getBoundingClientRect()
+  const outline=getComputedStyle(button,'::before')
+  const inset=(box.width-parseFloat(outline.width))/2
+  const text=document.createRange()
+  text.selectNodeContents(button.lastElementChild!)
+  return {lines:text.getClientRects().length,edge:Math.min(label.left-box.left-inset,box.right-inset-label.right),
+   bottom:box.bottom-label.bottom,top:icon.top-box.top}
+ })
+ expect(space.lines).toBe(1)
+ expect(space.edge).toBeGreaterThanOrEqual(4)
+ expect(space.bottom).toBeGreaterThanOrEqual(5)
+ expect(space.top).toBeGreaterThanOrEqual(3)
+ await page.screenshot({path:info.outputPath('dock.png'),scale:'css'})
+ await search.fill('Northside')
+ await expect(results).toBeHidden()
+ if(width===390)await search.press('Enter')
+ else await page.getByRole('button',{name:'Search competitions'}).click()
+ await expect(results.getByRole('status')).toHaveText('2 competitions found')
+ await expect(results.getByText('In season',{exact:true})).toBeVisible()
+ await expect(results.getByText('Scheduled',{exact:true})).toBeVisible()
+ await checkNativePanel(page,info,'compete-results')
+ await page.screenshot({path:info.outputPath('search.png'),scale:'css'})
+ for(const [label,title] of [['Competitions','Northside Singles Ladder'],['Tournaments','Northside Open']]){
+  const choice=results.getByRole('button',{name:new RegExp(title)})
+  await choice.click()
+  const dialog=page.getByRole('dialog',{name:label,exact:true})
+  await expect(dialog.getByRole('heading',{name:title,exact:true})).toBeVisible()
+  await dialog.getByRole('button',{name:'← Search results',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(choice).toBeFocused()
+  await expect(search).toHaveValue('Northside')
+ }
+ await results.getByRole('button',{name:'Clear'}).click()
+ await expect(search).toHaveValue('')
+ await expect(search).toBeFocused()
+ await expect(results).toBeHidden()
+ await bounded(page)
+})
+
+test('Compete finder ignores superseded searches, retries one directory and recovers from no results',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin)
+ await page.evaluate(()=>{
+  const original=window.fetch
+  const reads:string[]=[]
+  const slow=new Promise<void>(release=>Object.assign(window,{releaseSearch:release}))
+  Object.assign(window,{eventReads:reads})
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   const kind=url.pathname.split('/').at(-1)
+   if(!url.pathname.startsWith('/api/mobile/first-party/')||!['competitions','tournaments'].includes(kind||''))return original(input,init)
+   const query=url.searchParams.get('q')
+   reads.push(kind+'/'+query)
+   if(query==='Slow')await slow
+   if(query==='Northside'&&kind==='tournaments'&&reads.filter(x=>x==='tournaments/Northside').length===1)return Response.json({ok:false},{status:503})
+   const response=await original(input,init)
+   if(query!=='Unlisted')return response
+   const data=await response.json()
+   if(kind==='competitions')data.leagues=[]
+   else data.tournaments=[]
+   return Response.json(data)
+  }
+ })
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'eventReads') as string[])
+ await page.getByRole('button',{name:'Compete',exact:true}).click()
+ const search=page.getByRole('searchbox',{name:'League or tournament name'})
+ const results=page.locator('#compete-results')
+ await search.fill('Slow')
+ expect(await reads()).toEqual([])
+ await search.press('Enter')
+ await expect.poll(reads).toHaveLength(2)
+ await search.fill('Unlisted')
+ await search.press('Enter')
+ await expect(results.getByRole('status')).toContainText('No matches')
+ await page.evaluate(()=>Reflect.get(window,'releaseSearch')())
+ await expect(results.locator('[data-open-event]')).toHaveCount(0)
+ await page.screenshot({path:info.outputPath('no-results.png'),scale:'css'})
+ await search.fill('Northside')
+ await search.press('Enter')
+ const league=results.getByRole('button',{name:/Northside Night League/})
+ await expect(league).toBeVisible()
+ const original=await league.elementHandle()
+ await results.getByRole('button',{name:'Retry tournaments'}).click()
+ await expect(results.getByRole('status')).toHaveText('2 competitions found')
+ expect(await original!.evaluate(el=>el.isConnected)).toBe(true)
+ expect((await reads()).filter(name=>name==='competitions/Northside')).toHaveLength(1)
+ expect((await reads()).filter(name=>name==='tournaments/Northside')).toHaveLength(2)
+ await search.press('Escape')
+ await expect(results).toBeHidden()
+ await expect(search).toBeFocused()
+})
+
 test('Compete My Teams opens team tools directly and restores the exact team shortcut',async({page},info)=>{
  await page.clock.setFixedTime(new Date(2026,10,8,8))
  await page.setViewportSize({width:390,height:844})
@@ -23931,7 +24043,7 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
  for(const [tab,selector,file,pseudo] of [
   ['My Lab','.lab-scoreboard',destinationArt.lab,null],
   ['Explore','.explore-spotlight','daybreak-v1.webp','::before'],
-  ['Compete','.app-hub-heading','results-v1.webp','::before'],
+  ['Compete','.app-hub-heading','pennants-v2.webp','::before'],
   ['Chats','.chats-organized-heading',destinationArt.chats,null],
   ['More','.app-hub-heading-compact','captain-v4.webp',null],
  ] as const){

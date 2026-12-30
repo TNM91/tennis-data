@@ -43,7 +43,7 @@ export function nearbySectionsHtml(guest:boolean){
    <header class="tab-hero tab-hero-court explore-spotlight">
     <small class="stat-eyebrow">Explore <span>· St. Louis</span></small>
     <h1 tabindex="-1">Play near you</h1>
-    <form class="explore-lookup" role="search" aria-label="St. Louis courts">
+    <form class="tennis-lookup" role="search" aria-label="St. Louis courts">
      <label class="sr-only" for="explore-court-query">Search St. Louis courts by name, city or ZIP</label>
      <input type="search" id="explore-court-query" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Court, city or ZIP">
      <button type="submit" aria-label="Search courts" aria-haspopup="dialog">${websiteUi.actionIcons.search}</button>
@@ -53,7 +53,7 @@ export function nearbySectionsHtml(guest:boolean){
      <button type="button" class="secondary" data-nearby-find="club" aria-haspopup="dialog">Tennis clubs</button>
     </div>
    </header>
-   <div class="explore-partners">
+   <div class="play-shortcuts">
     <button class="secondary" type="button" data-nearby-invite aria-haspopup="dialog" aria-labelledby="explore-hit" aria-describedby="explore-hit-caption">
      <img src="./brand/tennis/timing-v1.webp" width="1200" height="400" alt="">
      <strong id="explore-hit">Invite to hit</strong>
@@ -120,7 +120,7 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
  const eventStatus=overview.querySelector<HTMLElement>('[data-explore-event-status]')!
  const followups=overview.querySelector<HTMLElement>('[data-explore-followups]')!
  const browse=overview.querySelector<HTMLElement>('.explore-nearby-actions')!
- const lookup=overview.querySelector<HTMLFormElement>('.explore-lookup')!
+ const lookup=overview.querySelector<HTMLFormElement>('.tennis-lookup')!
  const savedSlot=overview.querySelector<HTMLElement>('[data-explore-saved]')!
  const parks=overview.querySelector<HTMLElement>('.explore-court-list')!
  type Source=ExploreEvent['kind']
@@ -166,7 +166,7 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
    const id=restore.nearbyCourtInfo||restore.nearbyInvite
    const action=restore.nearbyCourtInfo?'data-nearby-court-info':'data-nearby-invite'
    const replacement=id?overview.querySelector<HTMLButtonElement>(`[${action}="${CSS.escape(id)}"]`):null
-   const fallback=restore.nearbyCourtInfo?'[data-nearby-find=all]':'.explore-partners [data-nearby-invite]'
+   const fallback=restore.nearbyCourtInfo?'[data-nearby-find=all]':'.play-shortcuts [data-nearby-invite]'
    ;(replacement??overview.querySelector<HTMLButtonElement>(fallback)!).focus({preventScroll:true})
   }
  }

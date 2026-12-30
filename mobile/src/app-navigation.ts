@@ -3,6 +3,7 @@ import {nativeActionIcon} from './native-action-icons'
 import {html} from './match-details'
 import {APP_STORY} from '../../lib/product-story'
 import {firstPartyBuild} from './build-scope'
+import './compete-finder.css'
 
 export type AppScreen='lab'|'explore'|'following'|'matchup'|'teams'|'compete'|'more'|'coach'
 export type AppDestination=AppScreen|'schools'|'leagues'|'browse-leagues'|'tournaments'|'tournament-entries'|'tournament-desk'|'league-office'|'league-draft'|'imports'|'account'|'training'|'training-inbox'|'training-progress'|'coach-workspace'|'coach-connection'|'coach-tactics'|'coach-lessons'|'coach-calendar'|'coach-weeks'|'coach-proof'|'coach-video'|'coach-messages'|'coach-dates'|'updates'|'calendar'|'competition-calendar'
@@ -76,7 +77,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
  const studioFirst=hub==='coach'&&role==='coach'
  const organizeFirst=hub==='compete'&&role==='organizer'
  const groups:{title:string;keys:string[];lane?:'player'|'studio';lead?:boolean}[]=hub==='compete'
-  ?[{title:'Browse competitions',keys:['leagueDiscovery','tournamentDiscovery'],lead:discoveryFirst&&!organizeFirst},
+  ?[{title:'Browse competitions',keys:['leagueDiscovery','tournamentDiscovery'],lead:(discoveryFirst||firstPartyBuild)&&!organizeFirst},
     {title:'Your season',keys:['competitionCalendar','leagueEntries','tournamentEntries']},
     {title:'Organize',keys:firstPartyBuild?['leagueDraft','tournamentDesk']:['office'],lead:organizeFirst}]
   :hub==='coach'
@@ -84,7 +85,8 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
    :[{title:'Your game',keys:['personalCalendar','following','matchup','coach']},{title:'Your competitions',keys:['leagues','tournaments',...(firstPartyBuild?['leagueDraft','tournamentDesk']:['office']),'teams']},{title:'Your account',keys:['updates','imports','account']}]
  const title=hub==='compete'?'Compete':hub==='coach'?'Coach & training':'More'
  if(typeof TIQ_SCHOOLS_PILOT!=='undefined'&&TIQ_SCHOOLS_PILOT&&hub==='more')groups[0].keys.unshift('schools')
- const note=firstPartyBuild&&hub==='compete'?'Enter a league or tournament without Pro. Follow your schedule, standings and draw.':organizeFirst?'Start a league or run a tournament.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Take your next lesson onto the court. Follow a plan and check in after practice.'
+ const finder=firstPartyBuild&&hub==='compete'
+ const note=organizeFirst?'Start a league or run a tournament.':finder?'Find your next match.':discoveryFirst?'Find a league or tournament to play.':hub==='compete'?'Find events and follow your season.':'Take your next lesson onto the court. Follow a plan and check in after practice.'
  if (firstPartyBuild) {
   const unavailable = new Set(['imports','following','matchup','office'])
   for (const group of groups) group.keys = group.keys.filter(key => !unavailable.has(key))
@@ -97,11 +99,23 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
   </div>`:''
  const groupHtml=groups.map((group,index)=>{
   const discovery=hub==='compete'&&index===0
+  if(discovery&&finder)return `<section class="native-section-group compete-picks" data-compete-discovery aria-label="Browse competitions">
+   <div class="play-shortcuts">
+    ${group.keys.map(key=>{
+     const tool=tools[key],league=key==='leagueDiscovery'
+     return `<button type="button" class="secondary" data-app-destination="${tool.destination}" aria-label="${tool.title}" aria-haspopup="dialog" aria-describedby="compete-${key}">
+      <img src="./brand/tennis/${league?'leagues':'tournaments'}-v4.webp" alt="" width="1200" height="400">
+      <strong>${league?'Leagues':'Tournaments'}</strong>
+      <span id="compete-${key}">${league?'Teams & players':'Divisions & draws'}</span>
+     </button>`
+    }).join('')}
+   </div>
+  </section>`
   const studio=group.lane==='studio'
   const lane=group.lane?` id="coach-${group.lane}-tools" data-coach-lane${studio===studioFirst?'':' hidden'}`:''
   return `<section class="native-section-group app-hub-group"${lane}${discovery?' data-compete-discovery aria-labelledby="compete-discovery-title"':''}>
    ${group.lane==='player'?'<div class="coach-next-assignment" data-coach-next-assignment hidden></div><div class="coach-latest-feedback" data-coach-latest-feedback hidden></div>':''}
-   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${firstPartyBuild&&group.keys.includes('leagueDraft')&&hub==='compete'?`<p class="rating-context">${html(APP_STORY.organizer)}</p>`:''}${studio?toolHtml(tools.tactics,true):''}
+   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${finder&&group.keys.includes('leagueDraft')?`<p class="rating-context">Enter a league or tournament without Pro. ${html(APP_STORY.organizer)}</p>`:''}${studio?toolHtml(tools.tactics,true):''}
    <div class="app-hub-tools">${group.keys.filter(key=>key!=='tactics').map(key=>toolHtml(tools[key])).join('')}</div></section>`
  })
  const toolFinder=hub==='more'?`<div class="app-tool-finder" role="search" aria-label="Tools">
@@ -113,11 +127,20 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role}:{fr
   </div>
   <p role="status" class="sr-only" data-tool-count>${total} tools</p>
  </div>`:''
- return `<div class="app-tools-hub" data-hub="${hub}">
+ return `<div class="app-tools-hub" data-hub="${hub}"${finder?' data-compete-finder':''}>
   <header class="app-hub-heading${hub==='more'?' app-hub-heading-compact':hub==='compete'?' tab-hero tab-hero-court':' tab-hero'}">
    ${hub==='coach'&&fromLab?`<button type="button" class="secondary coach-hub-back" data-coach-back><span aria-hidden="true">${nativeActionIcon('back')}</span>Back to My Lab</button>`:''}
    <h1 tabindex="-1">${title}</h1>${hub==='more'?'':'<p>'+note+'</p>'}
+   ${finder?`<form class="tennis-lookup" role="search" aria-label="Find competitions">
+    <label class="sr-only" for="compete-query">League or tournament name</label>
+    <input type="search" id="compete-query" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Search by name" aria-controls="compete-results">
+    <button type="submit" aria-label="Search competitions">${websiteUi.actionIcons.search}</button>
+   </form>`:''}
   </header>
+  ${finder?`<section class="native-section-group compete-results" id="compete-results" aria-label="Competition results" hidden>
+   <div class="compete-search-summary"><p role="status" tabindex="-1"></p><button type="button" class="secondary" data-compete-clear>Clear</button></div>
+   <div data-event-list="league"></div><div data-event-list="tournament"></div>
+  </section>`:''}
   ${groupHtml.filter((_,index)=>groups[index].lead).join('')}
   ${hub==='compete'?`<div class="compete-next-match" data-compete-next-match hidden></div><button type="button" class="secondary compete-replies" data-compete-replies hidden><b data-reply-count aria-hidden="true"></b> Matches that need a reply <span aria-hidden="true">›</span></button>
    <button type="button" class="secondary app-tool compete-my-event" data-compete-my-event aria-labelledby="compete-my-event-title" aria-describedby="compete-my-event-name" hidden>

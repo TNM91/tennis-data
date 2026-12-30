@@ -1,6 +1,10 @@
 import websiteUi from '../generated/website-ui.json'
 import {html} from './match-details'
 import {showExploreSearchEmpty} from './explore-search-empty'
+import type {TournamentSummary} from '../../lib/native-tournaments-contract'
+
+export const leagueStatus=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
+export const tournamentStatus=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
 
 export function competitionDirectoryHtml(kind:'league'|'tournament',query:string,busy:boolean,{controls='',count,resetLabel}: {
  controls?:string;count?:number;resetLabel?:string

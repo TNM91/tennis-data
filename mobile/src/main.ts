@@ -33,6 +33,7 @@ import {openCoachConnection} from './coach-connection-view'
 import {openNativeTactics} from './coach-tactics-view'
 import {navigationHtml,currentTab,appHubHtml,homeShortcutsHtml,bindAppDestinations,type AppScreen,type AppHub,type AppDestination} from './app-navigation'
 import {mountCompeteTeams,type CompeteTeamDestination} from './compete-teams'
+import {bindCompeteFinder} from './compete-finder'
 import {storePurchases} from './store-memberships'
 import {showEmailAuth} from './email-auth'
 import {openAccountSettings} from './account-settings'
@@ -920,6 +921,10 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
  const nextMatch=app.querySelector<HTMLElement>('[data-compete-next-match]')
  let refreshCompeteCalendar:((changed:boolean)=>void)|undefined
  if(nextMatch){
+  if(firstPartyBuild)bindCompeteFinder(app,client,owner,current,(kind,id,trigger)=>{
+   if(kind==='league')launchCompetitions('discover',trigger,undefined,id)
+   else launchTournaments(trigger,id)
+  })
   const replies=app.querySelector<HTMLButtonElement>('[data-compete-replies]')!
   const tournament=app.querySelector<HTMLButtonElement>('[data-compete-my-event]')!
   refreshCompeteCalendar=calendarHighlights.mount(nextMatch,owner,current,true,
