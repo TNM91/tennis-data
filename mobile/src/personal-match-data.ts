@@ -4,7 +4,8 @@ import { hittingPlanConfirmed, hittingPlanStart, hittingPlanTimeZone } from '../
 import type { NativeCalendarCompetition } from '../../lib/native-calendar-contract'
 import { isTeamResultScorecardKey, readTeamCourtScore } from '../../lib/team-results-contract'
 import { todayDateKey } from '../../lib/team-room-match-flow'
-import { localCalendarDate, type CalendarOccurrence } from './calendar-data'
+import { calendarRequest, localCalendarDate, readCalendar, shiftCalendarDay, type CalendarOccurrence } from './calendar-data'
+import type { CalendarChatHit } from '../../lib/chat-hit-contract'
 import { hittingPlanCourt, listedExploreCourt } from './explore-court-catalog'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 
@@ -179,6 +180,38 @@ export async function loadPersonalMatches(client: SupabaseClient, owner: string,
   await requireOwner(client, owner, current)
   if (error || !Array.isArray(data) || data.length > pageSize + 1) throw Error('Couldn’t load your match history.')
   return { matches: data.slice(0, pageSize).map(row => readMatch(row, owner)), more: data.length > pageSize }
+}
+
+// Use confirmed room membership, never an editable opponent name, to link results.
+export function recentHitIds(hits:readonly CalendarChatHit[],match:PersonalMatch) {
+  const source=hits.find(hit=>hit.id===match.chat_hit_id&&hit.status==='accepted')
+  if(!source||source.date!==match.match_date)return []
+  return hits.filter(hit=>hit.status==='accepted'&&hit.room===source.room&&Date.parse(hit.startsAt)<=Date.parse(source.startsAt))
+    .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)).slice(0,10).map(hit=>hit.id)
+}
+
+export async function loadHitHistory(client:SupabaseClient,owner:string,match:PersonalMatch,current:()=>boolean) {
+  const range={from:shiftCalendarDay(match.match_date,-59),to:match.match_date}
+  const calendar=readCalendar(await calendarRequest(client,owner,current,range),owner,range)
+  if(!calendar.chatHits)throw Error('Hitting plans unavailable.')
+  const ids=recentHitIds(calendar.chatHits,match)
+  if(!ids.length)return null
+  await requireOwner(client,owner,current)
+  const {data,error}=await client.from(table).select(columns).eq('owner_user_id',owner)
+    .in('chat_hit_id',ids).limit(ids.length+1).abortSignal(timeout()).retry(false)
+  await requireOwner(client,owner,current)
+  if(error||!Array.isArray(data)||data.length>ids.length)throw Error('Scorecards unavailable.')
+  const byHit=new Map<string,PersonalMatch>()
+  for(const row of data){
+    const card=readMatch(row,owner)
+    if(!card.chat_hit_id||!ids.includes(card.chat_hit_id)||byHit.has(card.chat_hit_id))throw Error('Check your scorecards.')
+    byHit.set(card.chat_hit_id,card)
+  }
+  if(!match.chat_hit_id||byHit.get(match.chat_hit_id)?.revision!==match.revision)throw new MatchChanged()
+  return ids.flatMap(id=>{
+    const card=byHit.get(id)
+    return card&&card.format===match.format&&card.match_date>=range.from&&card.match_date<=range.to?[card]:[]
+  })
 }
 
 async function lookup(client: SupabaseClient, owner: string, field: 'id' | keyof MatchCalendarLink, key: string, current: () => boolean) {

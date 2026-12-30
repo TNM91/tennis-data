@@ -98,6 +98,7 @@ const playerChatFixture={
  partnerSessions:[] as import('../../lib/partner-practice').PartnerSession[],
  partnerActions:[] as Record<string,unknown>[],
  rematchSource:null as ChatHit|null,
+ pastHits:[] as ChatHit[],
  confirmedHit:undefined as ChatHit|undefined,
  practice:null as import('../../lib/group-practice-contract').GroupPractice|null,
  weekly:new URL(location.href).searchParams.has('weekly')?{later:[],attendance:[]} as WeeklyPractice:undefined,
@@ -1923,7 +1924,8 @@ window.fetch=async(input,init)=>{
    return Response.json({...await response.json(),practices:f.deny?[]:f.items.slice(0,1).filter(p=>p.date>=from&&p.date<=to)})
   }
   if(response.ok&&hit?.status==='accepted'&&from&&to&&hit.date>=from&&hit.date<=to&&new Headers(init?.headers).get(chatHitsHeader)==='1'){
-   return Response.json({...await response.json(),chatHits:[{...hit,partner:'Jamie'}]})
+   const earlier=playerChatFixture.pastHits.filter(p=>p.date>=from&&p.date<=to)
+   return Response.json({...await response.json(),chatHits:[hit,...earlier].map(p=>({...p,partner:'Jamie'}))})
   }
   if(response.ok&&new URL(location.href).searchParams.has('practice-completion-review')){
    const data=await response.json()

@@ -1,6 +1,7 @@
 import {bindReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
 import type {DrillLookup} from './scorecard-drills'
 import {courtRecapHtml,runThrough} from './court-recap'
+import {bindHitHistory,hitRecap} from './hit-recap'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {scorecardPractices} from './tiq-practice-impact'
 import {bindTakeaway,forgetTakeaway,resultInsight} from './daily-focus'
@@ -480,13 +481,14 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const club = stLouisHittingClubs.find(court => court.id === venue?.id)
     const venueName = match.court_venue_key ? venue?.name ?? 'Court no longer listed' : ''
     const logRematch = `<button type="button" class="secondary" data-log-rematch ${reading ? 'disabled' : ''}>Log a rematch</button>`
+    const scorecard=scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')
     editor.innerHTML = `<article class="lab-first-scorecard lab-scorecard-view lab-scorecard-personal" aria-label="Saved scorecard">
       <h3 tabindex="-1">${html(match.opponent)}</h3>
       <p>${html(matchDate(match.match_date))} · ${formatName(match.format)}</p>
       ${venueName ? `<p>${html(venueName)}</p>` : ''}
       ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
       ${match.calendar_match_id ? `<p>${isTeamResultScorecardKey(match.calendar_match_id)?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
-      ${scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')}
+      ${match.chat_hit_id?hitRecap(match,scorecard):scorecard}
       ${postedScore ? `<section class="lab-team-score-review" aria-labelledby="lab-team-score-title">
         <h4 id="lab-team-score-title">Team score</h4>
         <p><strong>${html(postedScore.score)}</strong> · ${postedScore.outcome}</p>
@@ -502,7 +504,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         ${match.court_feedback ? courtFeedbackList(match.court_feedback) : ''}
         <button type="button" class="secondary" data-edit-court-feedback ${reading ? 'disabled' : ''}>${match.court_feedback ? 'Edit court ratings' : 'Rate this court'}</button>
       </section>` : ''}
-      ${club || match.chat_hit_id ? `<div class="lab-rematch-actions" role="group" aria-label="Play again">
+      ${club && !match.chat_hit_id ? `<div class="lab-rematch-actions" role="group" aria-label="Play again">
         <button type="button" class="secondary" data-plan-rematch aria-haspopup="dialog">Plan another hit</button>${logRematch}
       </div>` : logRematch}
       ${match.outcome==='Won'&&!postedScore&&/^[\d\s(),\[\]–-]{1,40}$/.test(match.score)?`
@@ -516,6 +518,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
+    if(match.chat_hit_id)bindHitHistory(editor,client,owner,match,active)
     matchReview(match,!!postedScore)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
     if(win){

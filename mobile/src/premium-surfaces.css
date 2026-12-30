@@ -5104,7 +5104,7 @@ body[data-screen] .lab-trophy-case>section { margin:0;padding:8px 0 16px;border:
 .lab-scorecard-view { margin-block:16px;padding-block:16px;border-block:1px solid var(--premium-line); }
 .lab-scorecard-view>h3 { margin-block:0 8px;font-size:1.375rem;line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere; }
 .lab-scorecard-view>p { margin-block:6px;color:var(--premium-copy);font-size:.8125rem;line-height:1.5; }
-.lab-scorecard-view .lab-scorecard-result {
+.lab-scorecard-view .lab-scorecard-result,.lab-scorecard-view .hit-recap-score {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 12px;min-inline-size:0;margin-block:16px;padding:18px 16px;
  border:1px solid var(--premium-line);border-radius:var(--premium-panel-radius);
  background:radial-gradient(ellipse at 100% 0%,#204c90,transparent 75%),linear-gradient(120deg,#102c54,#07182e);
@@ -5129,6 +5129,41 @@ body[data-screen] .lab-trophy-case>section { margin:0;padding:8px 0 16px;border:
 .lab-scorecard-personal>button[data-remove-match] { color:#ffbdc8; }
 .lab-scorecard-personal>button[data-close-scorecard] { margin-block:4px 0; }
 .lab-scorecard-personal>p[data-scorecard-copy-status]:empty { display:none; }
+.lab-scorecard-personal .hit-recap {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-inline-size:0;margin:0 0 8px;
+  padding:0;color:var(--premium-white);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.lab-scorecard-personal:has(.hit-recap)>:is(p,h3) { margin-block:0; }
+.lab-scorecard-personal:has(.hit-recap)>p+p { margin-top:-6px; }
+.lab-scorecard-view .hit-recap-score { grid-template-columns:minmax(0,1fr);gap:14px;margin:4px 0 0; }
+.lab-scorecard-view .hit-recap-score .lab-scorecard-result { background:transparent;padding:0;margin:0;border:none; }
+.hit-recap-games { display:grid;gap:8px;font-size:.9rem;line-height:1.4; }
+.hit-recap-games span { color:var(--premium-ice);font-size:.84rem; }
+.hit-recap-games progress {
+  appearance:none;inline-size:100%;height:6px;border:0;border-radius:4px;overflow:hidden;
+  color:var(--premium-lime);background:#36567f;
+}
+.hit-recap-games progress::-webkit-progress-bar { background:#36567f; }
+.hit-recap-games progress::-webkit-progress-value { background:var(--premium-lime);border-radius:4px; }
+.hit-recap-games progress::-moz-progress-bar { background:var(--premium-lime);border-radius:4px; }
+.lab-scorecard-personal .hit-recap details {
+  min-inline-size:0;border:0;border-block:1px solid var(--premium-line);margin:0;padding:0;
+  border-radius:0;box-shadow:none;background:transparent;
+}
+.hit-recap details summary { min-block-size:44px;padding:12px 0;color:var(--premium-ice);font-size:.9rem;line-height:1.45;font-weight:650; }
+.hit-recap [data-hit-record] { color:var(--premium-copy);font-size:.84rem;line-height:1.5;padding-bottom:12px; }
+.hit-record-total { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px; }
+.hit-record-total span { color:var(--premium-ice);font-size:.78rem;font-weight:650; }
+.hit-record-total b { font-size:1.15rem;color:var(--premium-white); }
+.hit-recap ol { margin:6px 0;padding:0;list-style:none; }
+.hit-recap li { display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;padding:8px 0;border-block-start:1px solid var(--premium-line); }
+.hit-recap li time { color:var(--premium-copy);font:inherit;margin-inline-end:auto; }
+.hit-recap li b { color:var(--premium-white); }
+.hit-recap [data-result=Won] { color:var(--premium-lime); }
+.hit-recap [data-result=Lost] { color:var(--premium-ice); }
+.hit-recap [data-hit-record] small { display:block;font-size:.78rem;line-height:1.5; }
+.lab-scorecard-personal .hit-recap button { margin:0;min-height:46px;width:100%;white-space:normal; }
+.hit-recap [data-hit-retry][hidden] { display:none; }
 .lab-saved-scorecards button.lab-saved-scorecard.secondary { grid-template-columns:minmax(0,1fr) 20px;gap:8px 12px;padding:16px;border-color:var(--premium-line);background:var(--premium-card); }
 .lab-saved-scorecards .lab-saved-scorecard-copy { grid-column:1; }
 .lab-saved-scorecards .lab-saved-scorecard-copy>strong { font-size:1rem;line-height:1.35;letter-spacing:-.02em; }

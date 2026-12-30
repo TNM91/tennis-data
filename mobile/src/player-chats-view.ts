@@ -355,8 +355,11 @@ export function openPlayerChats(
       await loadRoom(destination.room)
       if (!active() || !room || room.group || room.hit===undefined) throw Error('The hitting plan couldn’t load. Refresh to try again.')
       rematchClub=destination.clubId
-      if (room.hit?.status!=='accepted' && room.hit?.status!=='proposed') {
-        hitDraft={date:'',time:'',clubId:rematchClub}
+      if (room.hit?.status!=='accepted' && room.hit?.status!=='proposed' && !room.confirmedHit) {
+        const selection=await bindHitCalendar?.suggestedStart()
+        if(!active()||room?.id!==destination.room)return
+        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:rematchClub}
+        if(bindHitCalendar)notice=selection?'Same club, new time. Review before sending.':'Choose a time to check against your calendar.'
       }
       focusHit=true
     })

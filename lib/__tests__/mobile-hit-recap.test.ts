@@ -1,0 +1,40 @@
+import {describe,it,expect} from 'vitest'
+import {hitBreakdown} from '../../mobile/src/hit-recap'
+import {recentHitIds,type PersonalMatch} from '../../mobile/src/personal-match-data'
+import type {CalendarChatHit} from '../chat-hit-contract'
+
+const match:PersonalMatch={
+  id:'saved',chat_hit_id:'hit-16',calendar_match_id:null,revision:'latest',created_at:'2026-11-16T23:00Z',
+  match_date:'2026-11-16',opponent:'Jamie',score:'6-4 6-3',format:'singles',outcome:'Won',
+  court_venue_key:'vetta-west',court_feedback:null,
+}
+function hit(day:number):CalendarChatHit{
+  const date='2026-11-'+String(day).padStart(2,'0')
+  return {date,id:'hit-'+day,time:'14:00',startsAt:date+'T20:00:00Z',clubId:'vetta-west',status:'accepted',
+    proposedBy:'player',partner:'Jamie',room:'same-chat'}
+}
+
+describe('personal hitting recap',()=>{
+  it('orients games toward the owner and keeps the deciding tiebreak out of the count',()=>{
+    expect(hitBreakdown(match)).toMatchObject({games:12,total:19})
+    expect(hitBreakdown({score:'6-4 6-3',outcome:'Lost'})).toMatchObject({games:7,total:19})
+    expect(hitBreakdown({score:'4-6 3-6',outcome:'Lost'})).toMatchObject({games:7,total:19})
+    expect(hitBreakdown({score:'6-4, 3-6, 10-7',outcome:'Lost'})).toEqual({games:10,total:19,breaker:'7–10'})
+    expect(hitBreakdown({score:'6-4, 3-6, 7-10',outcome:'Won'})).toEqual({games:10,total:19,breaker:'10–7'})
+  })
+  it('does not estimate games on incomplete scores or walkovers',()=>{
+    for(const score of ['6-4 2-1 RET','walkover','W-DEFAULT','5-4'])expect(hitBreakdown({score,outcome:'Won'})).toBeUndefined()
+  })
+  it('uses the verified room even after a rename and stops at this hit',()=>{
+    const hits=[hit(17),{...hit(14),room:'different-chat'},hit(16),{...hit(13),partner:'Earlier name'},
+      {...hit(15),status:'cancelled' as const},{...hit(16),id:'evening',startsAt:'2026-11-16T22:00:00Z'}]
+    expect(recentHitIds(hits,match)).toEqual(['hit-16','hit-13'])
+    expect(recentHitIds(hits,{...match,match_date:'2026-11-15'})).toEqual([])
+    expect(recentHitIds(hits,{...match,chat_hit_id:null})).toEqual([])
+    expect(recentHitIds(hits.filter(row=>row.id!=='hit-16'),match)).toEqual([])
+  })
+  it('limits the lookup to the ten most recent confirmed hits through this result',()=>{
+    const hits=Array.from({length:20},(_,i)=>hit(i+1))
+    expect(recentHitIds(hits,match)).toEqual(Array.from({length:10},(_,i)=>'hit-'+(16-i)))
+  })
+})

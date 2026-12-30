@@ -14,10 +14,12 @@ export function personalMatchQuery() {
   let action = 'read', values: Partial<Row> = {}, single = false, limit = 21
   let afterId: string | undefined
   let teamScoreKeys: string[] | undefined
+  let hitKeys:string[]|undefined
   let ratedOnly = false, columns = ''
   const chain = {
     eq(key: string, value: string) { filters.set(key, value); return chain },
     in(key: string, keys: string[]) {
+      if(key==='chat_hit_id'){hitKeys=keys;return chain}
       if (key !== 'calendar_match_id') throw Error('Unexpected scorecard query.')
       teamScoreKeys = keys
       return chain
@@ -40,7 +42,7 @@ export function personalMatchQuery() {
     async then(resolve: (result: { data: unknown; error: { message: string } | null }) => void) {
       const fixture = personalMatchFixture
       if (action !== 'read') await fixture.beforeWrite?.()
-      if (action === 'read' && !single && !teamScoreKeys && !ratedOnly) {
+      if (action === 'read' && !single && !teamScoreKeys && !hitKeys && !ratedOnly) {
         fixture.historyReads++
         if (fixture.beforeHistory) await fixture.beforeHistory()
       }
@@ -54,6 +56,7 @@ export function personalMatchQuery() {
         if (fixture.failCourtFeedbackRead) return fail('Court ratings unavailable')
       }
       const selected = fixture.rows.filter(row => (!teamScoreKeys || row.calendar_match_id && teamScoreKeys.includes(row.calendar_match_id)) &&
+        (!hitKeys||row.chat_hit_id&&hitKeys.includes(row.chat_hit_id)) &&
         (!ratedOnly || row.court_feedback != null) &&
         [...filters].every(([key, value]) => row[key as keyof Row] === value))
       if (action === 'insert') {

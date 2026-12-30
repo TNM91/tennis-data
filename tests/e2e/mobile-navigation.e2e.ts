@@ -4231,6 +4231,35 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  await expect(saved).toContainText('6-4 6-3')
  await expect(saved).toContainText('From your hitting plan')
  await expect(saved.locator('.match-takeaway')).toContainText('You won both sets')
+ const recap=saved.getByRole('region',{name:'Private hit recap'})
+ await expect(recap).toContainText('You won 12 of 19 games')
+ await expect(recap.locator('[data-hit-record]')).toBeEmpty()
+ await page.evaluate(()=>{
+  const f=Reflect.get(window,'playerChatFixture')
+  const {personalMatchFixture}=window as unknown as typeof import('../fixtures/mobile-personal-matches')
+  const source=personalMatchFixture.rows.find(row=>row.chat_hit_id===f.hit.id)!
+  for(const day of [13,14,15]){
+   const previous={...f.hit,id:crypto.randomUUID(),date:'2026-11-'+day,startsAt:'2026-11-'+(day+1)+'T00:00:00.000Z',
+     room:day===14?crypto.randomUUID():f.hit.room}
+   f.pastHits.push(previous)
+   personalMatchFixture.rows.push({...source,chat_hit_id:previous.id,id:crypto.randomUUID(),revision:crypto.randomUUID(),
+     match_date:previous.date,score:day===15?'3-6 6-7':'0-6 0-6',outcome:'Lost',format:day===13?'doubles':'singles'})
+  }
+  Reflect.get(window,'calendarFixture').fail=true
+ })
+ await recap.locator('summary').click()
+ await expect(recap).toContainText('Couldn’t check your shared hits')
+ await recap.getByRole('button',{name:'Try again'}).click()
+ await expect(recap).toContainText('1W · 1L')
+ await expect(recap.locator('li')).toHaveCount(2)
+ await expect(recap).toContainText('3-6 6-7')
+ await expect(recap).not.toContainText('0-6 0-6')
+ await saved.locator('h3').first().evaluate(el=>el.scrollIntoView({block:'start'}))
+ await page.screenshot({path:info.outputPath('hit-recap.png'),scale:'css'})
+ await page.setViewportSize({width:320,height:690})
+ expect(await recap.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.setViewportSize({width:390,height:844})
+ await recap.locator('summary').click()
  await saved.getByText('Quick match review',{exact:true}).click()
  await saved.locator('[data-best]').selectOption('serve')
  await saved.locator('[data-work]').selectOption('rally')
@@ -4260,8 +4289,12 @@ test('past confirmed hits open a private prefilled scorecard and reopen the save
  const proposal=chat.getByRole('region',{name:'Plan a hit',exact:true})
  await expect(proposal.getByRole('heading')).toBeFocused()
  await expect(proposal.getByRole('combobox',{name:'Club'})).toHaveValue('vetta-west')
- await expect(proposal.getByLabel('Date',{exact:true})).toHaveValue('')
- await expect(proposal.getByLabel('Start time (CT)',{exact:true})).toHaveValue('')
+ await expect(proposal.getByLabel('Date',{exact:true})).toHaveValue('2026-11-19')
+ await expect(proposal.getByLabel('Start time (CT)',{exact:true})).toHaveValue('18:00')
+ await expect(proposal.locator('[data-hit-calendar]')).toContainText('No conflicts found')
+ await expect(chat).not.toContainText('6-4 6-3')
+ expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').hit.status)).toBe('accepted')
+ await page.screenshot({path:info.outputPath('hit-again.png'),scale:'css'})
  await proposal.getByLabel('Date',{exact:true}).fill('2026-11-20')
  await proposal.getByLabel('Start time (CT)',{exact:true}).fill('18:30')
  await proposal.getByRole('button',{name:'Send proposal'}).click()
