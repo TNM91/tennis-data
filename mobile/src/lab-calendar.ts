@@ -4,6 +4,7 @@ import {eventCalendarStart,isValidCalendarDate} from '../../lib/calendar-date'
 import {html} from './match-details'
 import {calendarOccurrences,calendarTournamentEntry,isCurrentCalendarOccurrence,isPracticeInProgress,isScheduledCompetitionMatch,localCalendarDate,shiftCalendarDay,type CalendarOccurrence,type CalendarPractice,type CalendarTournamentEntry} from './calendar-data'
 import {loadCalendarSources} from './calendar-practices-data'
+import {needsCalendarReply,scheduleSummary} from './calendar-planner'
 import {readCalendarWeeklyReps} from './calendar-weekly-reps'
 import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import type {NativeCalendar} from '../../lib/native-calendar-contract'
@@ -226,6 +227,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     return false
    }):undefined
    const today=shortcuts?.today
+   let nextAlert:string|undefined
    if(today&&firstPartyBuild&&!matchOnly){
     const remaining=calendar?events.filter(item=>isCurrentCalendarOccurrence(item,calendar,now)&&!linkedRep(item)?.progress?.completed):[]
     const day=remaining.filter(item=>item.date===(item.timeZone?todayDateKey(now,item.timeZone):localCalendarDate(now)))
@@ -238,7 +240,13 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
      if(team&&shortcuts.team){shortcuts.team(b,team,false);return}
      open(b,item,afterClose)
     })
-    const pending=remaining.filter(item=>item.matchNeedsReply||item.source==='team'&&item.kind==='practice'&&item.readiness.startsWith('No reply yet'))
+    const pending=remaining.filter(needsCalendarReply)
+    const alerts=pending.length?scheduleSummary(remaining,{reviewReplies:true}).replyWarnings:undefined
+    if(event)nextAlert=alerts?.get(event.key)?.label
+    const timing=(item:CalendarOccurrence)=>{
+     const warning=alerts?.get(item.key)
+     return warning?'<span class="reply-timing">'+html(warning.label)+' · '+html(warning.other.title)+'</span>':''
+    }
     if(today.hasAttribute('data-upcoming')!==!!remaining.length){
      today.toggleAttribute('data-upcoming',!!remaining.length)
      today.dispatchEvent(new Event('agendachange'))
@@ -253,25 +261,33 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const week=today.querySelector<HTMLDetailsElement>('.play-week')
     if(week){
      week.hidden=!remaining.length
-     const needsReply=(item:CalendarOccurrence)=>pending.includes(item)||item.source==='team'&&item.readiness==='No reply yet'
-     const count=remaining.filter(needsReply).length
-     week.querySelector('small')!.textContent=[remaining.length+(remaining.length===1?' event':' events'),
+     const count=pending.length
+     const totals=week.querySelector('small')!
+     totals.textContent=[remaining.length+(remaining.length===1?' event':' events'),
       count?count+' to answer':'',incomplete?'Partial':''].filter(Boolean).join(' · ')
+     if(alerts?.size){
+      const flag=document.createElement('strong')
+      flag.textContent=alerts.size+(alerts.size===1?' timing alert':' timing alerts')
+      totals.append(flag)
+     }
      const renderWeek=()=>{
       if(!week.open||!active())return
       const rows=week.querySelector('div')!
-      const focusedIndex=Array.from(rows.children).findIndex(el=>el===document.activeElement)
-      const items=remaining.slice().sort((a,b)=>Number(needsReply(b))-Number(needsReply(a)))
+      const focusedKey=rows.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.weekEvent:undefined
+      const items=[...pending,...remaining.filter(item=>!needsCalendarReply(item))]
       rows.replaceChildren(...items.map(item=>{
        const b=document.createElement('button')
        b.type='button'
+       b.dataset.weekEvent=item.key
        b.className='secondary'
-       b.innerHTML='<span>'+html(highlightDateDetails(item,now))+'</span><strong>'+html(item.title)+'</strong>'+
-        (needsReply(item)?'<b>Review &amp; reply</b>':'')
+       const {when,where}=highlightDateParts(item,now)
+       b.innerHTML='<time datetime="'+html(item.date)+'">'+html(when)+'</time><strong>'+html(item.title)+'</strong>'+
+        (where?'<span>'+html(where)+'</span>':'')+timing(item)+
+        (needsCalendarReply(item)?'<b>Review &amp; reply <i aria-hidden="true">›</i></b>':'')
        b.onclick=()=>{if(active()&&b.isConnected){b.focus({preventScroll:true});open(b,item,afterClose)}}
        return b
       }))
-      if(focusedIndex>=0)(rows.children[focusedIndex] as HTMLElement|undefined)?.focus({preventScroll:true})
+      if(focusedKey)(Array.from(rows.querySelectorAll('button')).find(b=>b.dataset.weekEvent===focusedKey)??week.querySelector('summary'))?.focus({preventScroll:true})
      }
      week.ontoggle=renderWeek
      if(week.open)renderWeek()
@@ -292,9 +308,10 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     replies.hidden=!next
     replies.textContent=pending.length+(pending.length===1?' reply due':' replies due')
     if(next){
-     replies.setAttribute('aria-label',replies.textContent+' in the next 7 days. Review '+next.title)
+     const alert=alerts?.get(next.key)
+     replies.setAttribute('aria-label',replies.textContent+' in the next 7 days. Review '+next.title+(alert?'. '+alert.label+' with '+alert.other.title:''))
      const title=document.createElement('span')
-     title.textContent=next.title
+     title.textContent=next.title+(alert&&next!==event?' · '+alert.label:'')
      replies.append(title)
     }
     replies.onclick=()=>{if(active()&&next){replies.focus({preventScroll:true});open(replies,next,afterClose)}}
@@ -305,7 +322,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     rows.replaceChildren(...extras.map(item=>{
      const b=document.createElement('button')
      b.type='button';b.className='secondary'
-     b.innerHTML='<strong>'+html(item.title)+'</strong><span>'+html(highlightDateDetails(item,now))+'</span>'+(pending.includes(item)?'<b>Review &amp; reply</b>':'')
+     b.innerHTML='<strong>'+html(item.title)+'</strong><span>'+html(highlightDateDetails(item,now))+'</span>'+timing(item)+(pending.includes(item)?'<b>Review &amp; reply</b>':'')
      b.onclick=()=>{if(active()&&b.isConnected){b.focus({preventScroll:true});open(b,item,afterClose)}}
      return b
     }))
@@ -383,11 +400,11 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    action.hidden=!event
    if(!event){details.textContent=incomplete?'Check your tennis dates.':skippedDone?'No other dates in the next 7 days.':'No events in the next 7 days.';return}
    const teamPractice=event.source==='team'&&event.kind==='practice'
-   const needsReply=event.matchNeedsReply||teamPractice&&event.readiness.startsWith('No reply yet')
+   const needsReply=needsCalendarReply(event)
    action.toggleAttribute('data-reply-needed',Boolean(needsReply))
    if(teamPractice||event.groupPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
    else if(matchOnly||event.source==='competition'&&calendar?.competitions.some(item=>item.id===event?.id&&item.eventType==='match'))action.textContent=(needsReply?'Review match':'View match')+' · '+event.readiness
-   else action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:event.source==='team'?'View match':'View event'
+   else action.textContent=scheduledPractice?'Open practice drill':event.hittingPlan?'View plan · '+event.readiness:event.source==='team'?(needsReply?'Review & reply':'View match'):'View event'
    const {when,where}=highlightDateParts(event,now)
    details.textContent=[match?.opponent?match.competitionName:'',when].filter(Boolean).join(' · ')
    if(where){
@@ -395,6 +412,12 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     venue.className='next-venue'
     venue.textContent=where
     details.append(' ',venue)
+   }
+   if(nextAlert){
+    const note=document.createElement('span')
+    note.className='reply-timing'
+    note.textContent=nextAlert
+    details.append(note)
    }
   }
   const refresh=()=>paintWeek(owner,paint)

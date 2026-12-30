@@ -6,6 +6,48 @@ function match(key:string,time:string,extra:Partial<CalendarOccurrence>={}):Cale
  return {key,id:key,source:'team',date:'2026-12-18',kind:'match',time,title:key,location:'',detail:'',readiness:'Scheduled',recurring:false,timeZone:'America/Chicago',...extra}
 }
 describe('Tennis schedule',()=>{
+ it('checks a pending practice against a later lesson without treating the invite as booked',()=>{
+  const request=match('practice','18:00',{kind:'practice',endTime:'19:30',readiness:'No reply yet'})
+  const lesson=match('lesson','20:15',{source:'coach',kind:'lesson',timeZone:'America/New_York'})
+  const summary=scheduleSummary([lesson,request],{reviewReplies:true})
+  expect(summary.replyWarnings.get(request.key)).toEqual({kind:'overlap',label:'Schedule overlap',other:lesson})
+  expect(summary.replyWarnings.has(lesson.key)).toBe(false)
+  expect(summary.conflicts.size+summary.warnings.size).toBe(0)
+  expect(scheduleSummary([lesson,request]).replyWarnings.size).toBe(0)
+ })
+ it('keeps unanswered season, league and tournament dates separate from one another',()=>{
+  const requests=[
+   match('season','18:00',{readiness:'No reply yet'}),
+   match('league','18:00',{source:'competition',kind:'league',matchNeedsReply:true,readiness:'No reply yet'}),
+   match('draw','18:00',{source:'competition',kind:'tournament',matchNeedsReply:true,readiness:'Schedule changed · Reply again'}),
+  ]
+  const other=match('personal','18:00',{source:'personal'})
+  const review=(...events:CalendarOccurrence[])=>scheduleSummary([...requests,...events],{reviewReplies:true}).replyWarnings
+  expect(review().size).toBe(0)
+  expect([...review(other).values()].map(w=>w.label)).toEqual(Array(3).fill('Same start time'))
+  for(const readiness of ['Out','Out · Captain-confirmed','Proposed','Completed','Cancelled','Maybe','No reply yet','Waitlist','Can’t play']){
+   expect(review({...other,readiness}).size).toBe(0)
+  }
+  expect(review({...other,time:''},{...other,kind:'reminder'},{...other,teamStatus:'cancelled'}).size).toBe(0)
+ })
+ it('prefers a real overlap to a nearby start and checks travel on either side of a reply',()=>{
+  const request=match('invite','17:00',{endTime:'18:00',location:'West',readiness:'No reply yet'})
+  const previous=match('previous','16:45',{location:'East'})
+  const following=match('following','18:10',{location:'East'})
+  const review=(...events:CalendarOccurrence[])=>scheduleSummary([request,...events],{reviewReplies:true}).replyWarnings.get(request.key)
+  expect(review(previous)).toMatchObject({label:'Starts 15 min apart',kind:'travel'})
+  expect(review(following)).toMatchObject({label:'10 min between events',kind:'travel'})
+  expect(review({...previous,endTime:'17:00'})).toMatchObject({label:'No travel gap'})
+  expect(review({...following,time:'18:30'})).toBeUndefined()
+  expect(review({...following,location:'West · Court 2'})).toBeUndefined()
+  for(const location of ['West · Courts 2 and 3','West Courts 2–4','West, Cts 2, 3 & 4','Courts 1-3']){
+   expect(review({...following,location})).toBeUndefined()
+  }
+  expect(review({...following,location:'East · Courts 2 and 3'})?.kind).toBe('travel')
+  expect(review(previous,{...following,time:'17:59'})?.kind).toBe('overlap')
+  const long=match('long','16:05',{endTime:'17:10'})
+  expect(review(long,previous)?.other).toBe(long)
+ })
  it('uses venue time zones and only warns for tight changes of club',()=>{
   const first=match('a','17:00',{endTime:'18:00',location:'West Club - Court 2'})
   const second=match('b','19:00',{location:'East Club',timeZone:'America/New_York'})

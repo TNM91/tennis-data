@@ -215,6 +215,10 @@ if(new URL(location.href).searchParams.has('team-practice-review')){
  if(location.search.includes('today-reply=1'))calendarTeamFixture.items[0].response='unanswered'
 }
 const calendarPaths:string[]=[]
+if(location.search.includes('reply-timing=1')){
+ const match=calendarFixture.competitions[0]
+ Object.assign(calendarFixture.personal[0],{title:'Backhand tune-up',date:match.date,time:match.time,recurrenceRule:'',location:'Westside Tennis Club'})
+}
 if(new URL(location.href).searchParams.has('empty-calendar')){
  calendarFixture.personal=[];calendarFixture.competitions=[];calendarFixture.coach=[]
 }

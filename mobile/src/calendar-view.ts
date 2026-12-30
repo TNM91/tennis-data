@@ -18,6 +18,7 @@ import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import {hittingPlanConfirmed,hittingPlanTimeZone} from '../../lib/hitting-plan'
 import {CalendarRequestFault,calendarRequest,readCalendarItem,calendarWindow,shiftCalendarDay,shiftCalendarPeriod,localCalendarDate,calendarExport,calendarMatchExport,calendarMatchVenueHref,calendarTournamentEntry,calendarCoachAssignmentId,exportableCalendarOccurrences,isExportableHittingPlan,personalCalendarOccurrence,personalOccurrenceKey,isCurrentCalendarOccurrence,isPracticeInProgress,isScheduledCompetitionMatch,type CalendarOccurrence,type CalendarPractice} from './calendar-data'
 import {loadCalendarSources} from './calendar-practices-data'
+import {highlightDateDetails} from './lab-calendar'
 import {createCalendarFinder} from './calendar-finder'
 import {CALENDAR_WEEKLY_REP_CHANGED,notifyCalendarWeeklyRepChange,readCalendarWeeklyReps,saveCalendarWeeklyRep,type CalendarWeeklyRep,type CalendarWeeklyRepChange} from './calendar-weekly-reps'
 import {openPlayerPractices} from './player-practices-view'
@@ -149,7 +150,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  let summarySource:NativeCalendar|null=null,summary=scheduleSummary([])
  const fullSummary=()=>{
-  if(summarySource!==calendar){summarySource=calendar;summary=scheduleSummary(findEvents(''))}
+  if(summarySource!==calendar){summarySource=calendar;summary=scheduleSummary(findEvents(''),{reviewReplies:firstPartyBuild})}
   return summary
  }
  const needsMatchReply=(event:CalendarOccurrence,now:Date)=>Boolean(calendar&&event.matchNeedsReply&&isCurrentCalendarOccurrence(event,calendar,now))
@@ -609,6 +610,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   </div>`
  }
  const details=(event:CalendarOccurrence|CalendarDraft,missingTime:string,showVenueSearch=false,venueTime='')=>{
+  const alert=panel==='respond'&&'key' in event&&calendar&&isCurrentCalendarOccurrence(event,calendar,new Date())
+   ?fullSummary().replyWarnings.get(event.key):undefined
   const time=venueTime||formatCaptainPracticeTimeRange(event.time.slice(0,5),'endTime' in event?event.endTime?.slice(0,5):undefined)
   const club='chatHit' in event&&event.chatHit?listedHittingClub(event.chatHit.clubId):hittingPlanCourt(event)
   return `<div class="cal-event-summary">
@@ -619,6 +622,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     <div><dt>Time</dt><dd>${html(time?(club?time+' CT':time):missingTime)}</dd></div>
     <div><dt>Location</dt><dd>${club&&'chatHit' in event&&event.chatHit?`<strong>${html(club.name)}</strong><br>`:''}${html(club?.destination??(event.location||'Location not set'))}</dd></div>
    </dl>
+   ${alert?`<aside class="cal-reply-timing" aria-label="Before you reply">
+    <strong>${html(alert.label)}</strong>
+    <span>${html(alert.other.title)}</span>
+    <small>${html(highlightDateDetails(alert.other,new Date()))}</small>
+    <small>Only you see this reminder.</small>
+   </aside>`:''}
    ${showVenueSearch?`<button type="button" class="secondary cal-venue-link" data-cal-venue>${'source' in event&&event.source==='team'?'Find in Apple Maps':'Find venue in Apple Maps'} <span aria-hidden="true">↗</span></button><p class="cal-venue-status" role="status"></p>`:''}
   </div>`
  }
@@ -668,8 +677,9 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const actions=scheduled?`<div class="cal-featured-practice">${practiceButton(event,'cal-highlight-title')}${details}</div>`:details
   const maps=featuredClub(event)?`<button type="button" class="secondary" data-featured-map="${html(event.key)}" aria-haspopup="dialog">Directions</button>`:''
   const countdown=calendarCountdown(event,now)
-  const clash=fullSummary().conflicts.has(event.key)
-  const timing=countdown||clash?`<div class="cal-start-strip">${countdown?'<strong>'+countdown+'</strong>':''}${clash?'<span>Schedule overlap</span>':''}</div>`:''
+  const {conflicts,replyWarnings}=fullSummary()
+  const clash=conflicts.has(event.key)?'Schedule overlap':replyWarnings.get(event.key)?.label
+  const timing=countdown||clash?`<div class="cal-start-strip">${countdown?'<strong>'+countdown+'</strong>':''}${clash?'<span>'+html(clash)+'</span>':''}</div>`:''
   const heading=timing?`<div class="cal-hero-top"><small class="stat-eyebrow">${eyebrow}</small>${timing}</div>`:top
   return heading+`<h2 id="cal-highlight-title">${html(event.title)}</h2>${dateAndTime?'<p>'+html(dateAndTime)+'</p>':''}${event.location?'<p>'+html(event.location)+'</p>':''}${replyStatus}${scheduled?practiceStatus(event.id):''}${actions}${maps}`
  }
@@ -683,7 +693,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(!list.length&&filter==='competition'&&!query.trim())return '<div class="cal-empty"><h3>No competition dates here.</h3><p>Check another week or month for your league and tournament dates.</p></div>'
   if(!list.length&&filter==='hitting-plans'&&!query.trim())return `<div class="cal-empty"><h3>No hitting plans here.</h3><p>Check another date or plan a hit from ${firstPartyBuild?'a direct chat or Tennis clubs in Explore':'Tennis clubs in Explore'}.</p></div>`
   if(!list.length)return (firstPartyBuild?filter==='practice-invites':filter==='team')&&calendar.practicesUnavailable?'<div class="cal-empty"><h3>Team practices are unavailable.</h3><p>Refresh to check your current invitations.</p></div>':query.trim()?'<div class="cal-empty"><h3>No matching dates loaded.</h3><p>Try another name or venue, clear search, or choose another week or month.</p></div>':'<div class="cal-empty"><h3>No dates in this view.</h3><p>Try all dates, another type or add a personal plan.</p></div>'
-  const {warnings}=fullSummary()
+  const {warnings,replyWarnings}=fullSummary()
   let last=''
   const now=new Date()
   return list.slice(0,shown).map(e=>{
@@ -695,7 +705,8 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const readiness=(e.readiness?`<span${needsMatchReply(e,now)?' data-cal-reply-needed':''}>${html(e.readiness)}</span>`:'')+completionBadge(e)
    const scheduled=canOpenPractice(e)
    const titleId='cal-scheduled-rep-'+html(e.id)
-   const warning=warnings.get(e.key)
+   const proposed=replyWarnings.get(e.key)
+   const warning=warnings.get(e.key)??(proposed&&calendar&&isCurrentCalendarOccurrence(e,calendar,now)?proposed:undefined)
    const description=warning?html([warning.kind==='travel'?'Check travel':'',warning.label,warning.other.title].filter(Boolean).join(' \u00b7 ')):''
    const row=`<button type="button" class="cal-event ${e.source==='chat'?'personal':e.source}" data-sport="${scheduleType(e)}" data-cal-event="${html(e.key)}"${description?` aria-description="${description}"`:''}><span class="cal-event-time"${hit?' data-cal-hit-time':''}>${html(time)}${hit?' <small>CT</small>':''}</span><span class="cal-event-copy"><small>${html(type)}${e.recurring?' · Repeats':''}</small><strong${scheduled?` id="${titleId}"`:''}>${html(e.title)}</strong>${e.location?'<span>'+html(e.location)+'</span>':''}${readiness}${description?`<span class="cal-clash" aria-hidden="true">${description}</span>`:''}${scheduled?practiceStatus(e.id):''}</span><span aria-hidden="true">›</span></button>`
    return heading+(scheduled?`<div class="cal-scheduled-rep">${row}${practiceButton(e,titleId)}</div>`:row)

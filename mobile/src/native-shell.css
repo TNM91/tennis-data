@@ -387,13 +387,29 @@ body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-i
 .lab-today .play-week summary small {color:#bad8fa;font-weight:550}
 .lab-today .play-week summary span:after {content:' +';color:var(--premium-lime)}
 .lab-today .play-week[open] summary span:after {content:' −'}
-.lab-today .play-week button.secondary {
- display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-height:48px;width:100%;padding:12px 14px;
- text-align:start;overflow-wrap:anywhere;background:transparent;border:0;border-top:1px solid #325075;
- border-radius:0;box-shadow:none;font-size:.94rem;line-height:1.35
+.lab-today .play-week summary small strong {
+ display:block;color:#ffcf87;font-weight:700
 }
+body[data-screen="lab"] .lab-today details.play-week button.secondary {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-height:48px;width:100%;padding:14px;margin:0;
+ text-align:start;overflow-wrap:anywhere;white-space:normal;background:transparent;border:0;border-top:1px solid #325075;
+ border-radius:0;box-shadow:none;font-size:1rem;line-height:1.35
+}
+.play-week button time {font-size:.8125rem;color:#99d4ff;font-weight:650;font-variant-numeric:tabular-nums}
 .play-week button span {font-size:.83rem;font-weight:500;color:#bed5f0}
-.play-week button b {color:var(--premium-lime);font-size:.85rem}
+.play-week button b {display:flex;align-items:center;justify-content:space-between;color:var(--premium-lime);font-size:.875rem}
+.play-week button i {font:inherit;font-size:1.15rem;line-height:1}
+.lab-today details button span.reply-timing,.native-calendar-screen .cal-reply-timing {
+ margin-top:5px;min-inline-size:0;max-inline-size:100%;border-inline-start:3px solid #f8ba60;
+ padding:4px 0 4px 9px;color:#ffcf87;font-weight:650;overflow-wrap:anywhere;text-align:start
+}
+.native-calendar-screen .cal-reply-timing {
+ display:grid;gap:4px;grid-template-columns:minmax(0,1fr);margin-top:12px;
+ background:linear-gradient(100deg,#ffc36012,transparent);padding:9px 11px;line-height:1.4;font-size:.94rem
+}
+.native-calendar-screen .cal-reply-timing span {color:var(--premium-white)}
+.native-calendar-screen .cal-reply-timing small {font-size:.84rem;font-weight:500;color:#c5d9f3}
+.lab-today .lab-up-next [data-next-details] .reply-timing {display:block;color:#ffcf87;font-weight:650;margin-top:4px}
 .player-chat-room-sheet .chat-plan-card .hit-options button[data-hit-option] {display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:4px 8px;align-items:center}
 .player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result {grid-column:1/-1;text-align:start;color:#bfddff}
 .player-chat-room-sheet .hit-options [data-hit-option] .poll-check-result[hidden] {display:none}
