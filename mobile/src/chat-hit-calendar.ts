@@ -275,6 +275,19 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     return {date:pick?.date??'',time:pick?.time??'',calendarPicks:calendarPicks.sort((a,b)=>a.start.getTime()-b.start.getTime())}
   }
 
+  async function partnerWindow(){
+    const check=await read(todayDateKey(new Date(),hittingPlanTimeZone),true).result
+    if(!active()||!check||check.partial)return
+    const clear=(start:string)=>{
+      const stamp=Date.parse(start),lead=stamp-Date.now()
+      return lead>=halfHour&&lead<=7*86400000&&!hitCalendarWarning(check.slots,stamp)
+    }
+    const preferred=new Set(check.preferred.map(p=>p.start.toISOString()))
+    const options=[...new Set([...preferred,...quickHitTimes().map(p=>p.start.toISOString())])]
+      .filter(clear).sort((a,b)=>Number(preferred.has(b))-Number(preferred.has(a))||a.localeCompare(b))
+    return {clear,preferred,options}
+  }
+
   function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void,addBackups?:(starts:string[])=>void,protectReply?:string) {
     clearTimeout(expiry)
     const checkPanel=dialog.querySelector<HTMLElement>('[data-poll-calendar],[data-practice-check-panel],[data-hit-compare]')
@@ -450,5 +463,5 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       return true
     }
   }
-  return Object.assign(bind,{suggestedStart})
+  return Object.assign(bind,{suggestedStart,partnerWindow})
 }

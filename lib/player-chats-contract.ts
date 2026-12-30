@@ -1,4 +1,5 @@
 import { lineupRecord } from './native-captain-lineup-contract'
+import {partnerStatus,readPartnerRequest,type PartnerRequest,type PartnerStatus} from './partner-times'
 import {isScoreCheckState,type ScoreCheckState} from './captain-score-check'
 import { isChatReportReason } from './chat-report-reasons'
 import { readTeamChatCursor, teamChatMessageId } from './team-chat-cursor'
@@ -54,6 +55,7 @@ const text = (value: unknown, max: number, multiline = false) => {
 }
 
 export type PlayerChatAction =
+  | PartnerRequest
   | PartnerUpdate
   | PracticeReply
   | {action:'score_check_reply';room:string;id:string;decision:'confirmed'|'questioned';text?:string}
@@ -78,6 +80,7 @@ export type PlayerChatAction =
 
 export function playerChatAction(value: unknown): PlayerChatAction {
   const row = lineupRecord(value), action = row.action
+  if(action==='time_check'||action==='time_pick'||action==='time_stop')return readPartnerRequest(row)
   if(action==='partner_reply')return readPracticeReply(row)
   if(action==='partner_reminder'||action==='partner_arrival'||action==='partner_recap'||action==='partner_again')return readPartnerUpdate(row)
   const exhibition = parseExhibitionAction(row)
@@ -187,7 +190,7 @@ export type PlayerChatRoom = Omit<PlayerChatSummary,'unread'> & {
   partnerSessions?:PartnerSession[]
 }
 export type PersonalInvite = {id:string;expiresAt:string}
-export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number}
+export type ConnectionCard = {id:string;favorite:boolean;played:number;lastPlayed?:string;shared?:number;tiq?:number;matching?:PartnerStatus}
 export type ConnectionHistory = PersonalInvite & {player?:string;seen:boolean}
 export type PlayerChatInbox = { contacts: PlayerContact[]; rooms: PlayerChatSummary[]; personalInvites?:PersonalInvite[]
   connections?:{cards:ConnectionCard[];history:ConnectionHistory[]} }
@@ -219,6 +222,7 @@ export function readPlayerChatInbox(value: unknown): PlayerChatInbox {
     cards:list(extra.cards,100,(r):ConnectionCard=>{
       if(typeof r.played!=='number'||!Number.isSafeInteger(r.played)||r.played<0)throw Error('Match count changed.')
       return {id:id(r.id),favorite:flag(r.favorite),played:r.played,
+        matching:partnerStatus(r.matching),
         lastPlayed:updateTimestamp(r.lastPlayed)?r.lastPlayed:undefined,
         shared:r.shared===undefined?undefined:readRating(r.shared),tiq:r.tiq===undefined?undefined:readRating(r.tiq)}
     }).filter(card=>visible.has(card.id)),

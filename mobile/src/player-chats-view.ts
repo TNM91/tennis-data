@@ -24,7 +24,9 @@ import { chatHitChangesHeader, chatHitsHeader, hitOption } from '../../lib/chat-
 import { hittingPlanStart } from '../../lib/hitting-plan'
 import { bindHitTimes, hitDraftIssue, type HitPick } from './chat-hit-times'
 import { hitCalendarForChat } from './chat-hit-calendar'
-import {quickClub,quickPartner,quickPlayMarkup} from './quick-play'
+import {matchButton,quickClub,quickPartner,quickPlayMarkup} from './quick-play'
+import {openPartnerTimes} from './partner-times-view'
+import {partnerTimesHeader} from '../../lib/partner-times'
 import { openCourtDirections } from './explore-court-directions'
 import { readSavedCourts } from './explore-saved-courts'
 import { chatIconHeaders, firstPartyBuild } from './build-scope'
@@ -71,7 +73,7 @@ export function playerChatsForAccount(client: SupabaseClient,owner: string,activ
     const path = playerChatApiUrl(query), method = action ? 'POST' : 'GET'
     const headers = {Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store',
       ...(browser?{}:chatIconHeaders),
-      ...(firstPartyBuild&&!browser&&!query&&!action?{'X-TiQ-Connections':'1'}:{}),
+      ...(firstPartyBuild&&!browser&&!query&&!action?{'X-TiQ-Connections':'1',[partnerTimesHeader]:'1'}:{}),
       ...(firstPartyBuild&&!browser&&query?.has('room')?{[chatHitsHeader]:'1',[chatHitChangesHeader]:'1',[exhibitionHeader]:'1',[weeklyPracticeHeader]:'1',[partnerPracticeHeader]:'1',[partnerFormatsHeader]:'1'}:{}),
       ...(action?{'Content-Type':'application/json'}:{})}
     const response = browser
@@ -120,7 +122,8 @@ export function openPlayerChats(
   let token = initial.token ?? '',shared: { token: string; room?: string; expiresAt: string; personalId?:string } | null = null
   const playerCard=(id:string)=>inbox?.connections?.cards.find(card=>card.id===id)
   let pending: PlayerChatAction | null = null
-  type PlanMode=boolean|'quick'
+  type PlanMode=boolean|'quick'|{matched:string}
+  let matching:ReturnType<typeof openPartnerTimes>|undefined
   let planOnOpen:PlanMode=false
   type DirectVisit={roomId:string;target:string;plan:PlanMode;invite?:string}
   let retryVisit:DirectVisit|null=null
@@ -186,6 +189,7 @@ export function openPlayerChats(
     practiceCopies.clear()
     iconEditor?.dispose()
     personalInvite?.dispose()
+    matching?.dispose()
     management?.dispose();visibilityMenu?.dispose()
     directions?.dispose()
     scoreReview?.dispose()
@@ -203,6 +207,7 @@ export function openPlayerChats(
     onClose()
   }
   function back() {
+    if(matching?.isOpen()){matching.close();return true}
     if(partnerDrill?.isOpen()){partnerDrill.back();return true}
     if(scoreReview?.isOpen()){scoreReview.close();return true}
     if(personalInvite?.isOpen()){personalInvite.close();return true}
@@ -528,7 +533,7 @@ export function openPlayerChats(
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
     const handoff = directDraft?.target === target ? directDraft : undefined
-    await loadRoom(roomId,invite || handoff || plan==='quick' ? target : undefined)
+    await loadRoom(roomId,invite || handoff || plan==='quick'||typeof plan==='object' ? target : undefined)
     if(!active()||!room)return
     if(handoff && !draft){
       draft=handoff.text
@@ -543,11 +548,23 @@ export function openPlayerChats(
         return
       }
       if(room.hit?.status!=='accepted'&&room.hit?.status!=='proposed'&&!room.confirmedHit){
-        const selection=plan==='quick'?await bindHitCalendar?.suggestedStart():undefined
+        const matched=typeof plan==='object'?plan.matched:undefined
+        const selection=matched?hitOption(matched):plan==='quick'?await bindHitCalendar?.suggestedStart():undefined
+        if(matched){
+          const [latest,check]=await Promise.all([transport.times({action:'time_check',id:target}),bindHitCalendar?.partnerWindow()])
+          if(!latest.shared.includes(matched)||!check?.clear(matched)){
+            notice='This time needs another check. Compare again in Contacts.'
+            retryVisit=null
+            return
+          }
+        }
         if(!active()||room?.id!==roomId)return
         const saved=readSavedCourts(owner)
-        const club=plan==='quick'?quickClub(saved):listedHittingClub(saved.home)
-        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??'',calendarPicks:selection?.calendarPicks}
+        const club=plan==='quick'||matched?quickClub(saved):listedHittingClub(saved.home)
+        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??'',
+          calendarPicks:matched&&selection?[{date:selection.date,time:selection.time,start:new Date(matched)}]:
+            selection&&'calendarPicks' in selection?selection.calendarPicks:undefined}
+        if(matched)notice='You both picked this time. Review the club and send a proposal to confirm.'
         if(plan==='quick')notice=selection?.date?'Based on your calendar. Your partner still needs to confirm.':'Choose a time to check against your calendar.'
       }
       focusHit=true
@@ -843,7 +860,7 @@ export function openPlayerChats(
               ${firstPartyBuild?simpleButton('Plan a hit<span class="sr-only"> with '+html(contact.name)+'</span>','data-plan-player',contact.id):''}
               <button class="secondary" type="button" data-hub-options aria-label="More options for ${html(contact.name)}" aria-expanded="false" aria-controls="player-tools-${html(contact.id)}">${nativeActionIcon('more')}</button>
             </div>
-            <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${playerTools(playerCard(contact.id))}${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
+            <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${matchButton(contact.id,contact.name,playerCard(contact.id)?.matching)}${playerTools(playerCard(contact.id))}${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
           inbox?.personalInvites?.length?'':`<p class="player-chat-hub-empty"${inbox?' data-first-look':''}>${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
       </section>
       <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
@@ -1738,6 +1755,22 @@ export function openPlayerChats(
       if (court && !directions?.isOpen()) directions=openCourtDirections(court,button,active)
     })
     click('[data-player-direct]',button=>{if(button.dataset.playerDirect)void act({action:'direct',target:button.dataset.playerDirect})})
+    click('[data-match-times]',button=>{
+      const target=button.dataset.matchTimes
+      const person=inbox?.contacts.find(c=>c.id===target)
+      if(busy||pending||page!=='inbox'||!target||!person||!playerCard(target)?.matching||!bindHitCalendar||matching?.isOpen())return
+      matching=openPartnerTimes(person,button,transport.times,bindHitCalendar.partnerWindow,active,(status,matched)=>{
+        const card=playerCard(target)
+        if(card)card.matching=status
+        if(matched)void act({action:'direct',target},{matched})
+        else {
+          render()
+          const backTo=Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-match-times],[data-player-direct]'))
+            .find(b=>(b.dataset.matchTimes===target||b.dataset.playerDirect===target)&&b.offsetWidth)
+          backTo?.focus({preventScroll:true})
+        }
+      })
+    })
     click('[data-quick-player]',button=>{
       const target=button.dataset.quickPlayer
       if(page==='inbox'&&target&&quickPartner(inbox,owner)?.contact.id===target)void act({action:'direct',target},'quick')

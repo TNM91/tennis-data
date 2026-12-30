@@ -3,6 +3,7 @@ import {
   playerChatAction,playerChatReadParams,readPlayerChatInbox,readPlayerChatInvitation,readPlayerChatRematch,readPlayerChatRoom,type PlayerChatAction,
 } from '@/lib/player-chats-contract'
 import { teamChatMessageId } from '@/lib/team-chat-cursor'
+import {partnerTimesHeader,readPartnerTimes} from '@/lib/partner-times'
 import {isScoreCheckState,scoreCheckPrefix} from '@/lib/captain-score-check'
 import { updateTimestamp } from '@/lib/native-updates-contract'
 import { loadTeamLogoUrls } from '@/lib/team-branding-storage'
@@ -72,12 +73,16 @@ export async function GET(request: Request) {
       p_owner:owner,p_room:room,p_before_at:before?.createdAt??null,p_before_id:before?.id??null,
     }
     const extended=!room&&request.headers.get('X-TiQ-Connections')==='1'
+    const matching=extended&&request.headers.get(partnerTimesHeader)==='1'
     let response=extended
-      ? await db.rpc('native_player_connections',{p_owner:owner,p_action:'inbox'}).retry(false)
+      ? await db.rpc(matching?'native_partner_times':'native_player_connections',{p_owner:owner,p_action:'inbox'}).retry(false)
       : withMatches&&request.headers.get(weeklyPracticeHeader)==='1'
       ? await db.rpc('native_chat_with_practice_dates',{p_owner:owner,p_room:room}).retry(false)
       : await db.rpc(lookup,args).retry(false)
     // Keep conversations available if the schema cache is behind the client.
+    if(matching&&response.error?.code==='PGRST202'){
+      response=await db.rpc('native_player_connections',{p_owner:owner,p_action:'inbox'}).retry(false)
+    }
     if(withMatches&&request.headers.get(weeklyPracticeHeader)==='1'&&response.error?.code==='PGRST202'){
       response=await db.rpc(lookup,args).retry(false)
     }
@@ -154,6 +159,20 @@ export async function POST(request: Request) {
   } catch { return failure('Check the chat details.',400) }
   try {
     const owner = account.user.id
+    if(input.action==='time_pick'||input.action==='time_check'||input.action==='time_stop'){
+      if(input.id===owner)return failure('Choose another player.',400)
+      const {data,error}=await service().rpc('native_partner_times',{
+        p_owner:owner,p_action:input.action,p_player:input.id,p_revision:'revision' in input?input.revision:null,
+        p_picks:input.action==='time_pick'?input.picks:null,
+      }).retry(false)
+      if(error)throw Error()
+      if(data?.code==='forbidden')return failure('Matching is unavailable for this connection.',403)
+      if(data?.code==='stale')return failure('Your choices changed. Refresh before trying again.',409)
+      if(data?.code==='invalid')return failure('Choose up to three future starts in the next seven days.',400)
+      if(data?.code==='cooldown')return failure('You can choose new times once a day for this player.',429)
+      if(data?.code!=='ok')throw Error()
+      return json({ok:true,owner,times:readPartnerTimes(data.times,input.id)})
+    }
     if(input.action==='partner_arrival'||input.action==='partner_reminder'||input.action==='partner_recap'||input.action==='partner_again'){
       const {room,id,...payload}=input
       const club=payload.action==='partner_again'?listedHittingClub(payload.clubId):undefined

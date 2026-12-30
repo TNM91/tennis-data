@@ -347,23 +347,37 @@ body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-i
 .player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v1.webp")}
 
 /* Saved partners, match cards and the week ahead. */
-.player-chats-dialog .quick-play:not([hidden]) {
+:is(.player-chats-dialog,.pair-times) .quick-play:not([hidden]) {
  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-wrap:anywhere;
  padding:16px;margin:12px 0;border-radius:20px;border:1px solid #385b88;
  background:linear-gradient(90deg,#091e3b 0%,#092044ec 36%,#051a3580),url("./brand/tennis/bench-v1.webp") right center/cover
 }
-.player-chats-dialog .quick-play small,.player-chats-dialog .exhibition-find strong {
+:is(.player-chats-dialog,.pair-times) .quick-play small,.player-chats-dialog .exhibition-find strong {
  color:var(--premium-lime);font-weight:750
 }
-.player-chats-dialog .quick-play small {letter-spacing:.13em;font-size:.72rem}
-.player-chats-dialog .quick-play :is(h3,p) {margin:0;text-align:start;color:white}
-.player-chats-dialog .quick-play h3 {font-size:1.3rem;line-height:1.2}
-.player-chats-dialog .quick-play p {color:#deedff;font-size:.875rem;line-height:1.4}
+:is(.player-chats-dialog,.pair-times) .quick-play small {letter-spacing:.13em;font-size:.72rem}
+:is(.player-chats-dialog,.pair-times) .quick-play :is(h3,p) {margin:0;text-align:start;color:white}
+:is(.player-chats-dialog,.pair-times) .quick-play h3 {font-size:1.3rem;line-height:1.2}
+:is(.player-chats-dialog,.pair-times) .quick-play p {color:#deedff;font-size:.875rem;line-height:1.4}
 .player-chats-dialog .quick-play button.secondary {
  display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;
  border:1px solid #4b6e9a;border-radius:13px;padding:9px 12px;margin-top:9px;background:#06172eeb;color:#fff
 }
 .quick-play button span {color:var(--premium-lime);font-size:1.38rem}
+.pair-times .chat-sheet-heading h2 {overflow-wrap:anywhere}
+.pair-times.native-chat-sheet button.invite-field {
+ width:100%;text-align:left;background:transparent;box-shadow:none;border:0;border-radius:14px;
+ min-height:54px;color:#acd9ff
+}
+.pair-times.native-chat-sheet button.invite-field[aria-pressed=true],.pair-times.native-chat-sheet button[data-pair-draft] {
+ color:var(--premium-lime);background:#193666;box-shadow:inset 0 0 0 1px var(--premium-lime)
+}
+.pair-times summary {padding-block:12px;font-weight:700}
+.pair-times [data-pair-custom] {display:block;box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:44px;margin:8px 0}
+.pair-times [data-pair-add] {width:100%}
+.pair-times.native-chat-sheet button[data-pair-refresh],.pair-times.native-chat-sheet button[data-pair-stop] {
+ margin-top:10px;width:100%
+}
 .player-chats-dialog .exhibition-card .exhibition-find {
  border:1px solid #426993;border-radius:16px;
  background:linear-gradient(101deg,#122f5d,#0a2143 70%,#152f54);padding:12px;display:grid;gap:8px;min-width:0

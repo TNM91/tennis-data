@@ -10,6 +10,70 @@ const [owner, contact, guest, stranger, unverified, group, post, groupPost] = Ar
 const contactToken = 'a'.repeat(64)
 const groupToken = 'b'.repeat(64)
 
+async function checkPartnerTimes(db:PGlite){
+  await db.exec('begin')
+  const pick=(hours:number)=>{
+    const start=new Date(Math.floor(Date.now()/3600000)*3600000+hours*3600000).toISOString()
+    return {start,local:start.slice(0,16)}
+  }
+  const one=pick(24),both=pick(48),two=pick(72)
+  type Data={code:string;times:{mine:string[];shared:string[];revision:string|null};connections:{cards:{matching?:string}[]}}
+  const call=async (who:string,action='time_check',picks:unknown=null,rev:string|null=null,partner=who===owner?contact:owner)=>
+    (await db.query<{r:Data}>('select public.native_partner_times($1,$2,$3,$4,$5) r',
+      [who,action,partner,picks===null?null:JSON.stringify(picks),rev])).rows[0].r
+  const optIn=async (who:string,starts:unknown[])=>call(who,'time_pick',starts,(await call(who)).times.revision)
+  expect((await db.query("select has_function_privilege('authenticated','native_partner_times(uuid,text,uuid,jsonb,uuid)','execute') allowed")).rows).toEqual([{allowed:false}])
+  expect((await db.query("select has_function_privilege('service_role','native_partner_times(uuid,text,uuid,jsonb,uuid)','execute') allowed")).rows).toEqual([{allowed:true}])
+  await db.query("delete from private.native_age_decisions where member=$1",[contact])
+  expect(await call(owner)).toEqual({code:'forbidden'})
+  await db.query("insert into private.native_age_decisions(member,band) values($1,'adult'),($2,'adult') on conflict(member) do update set band='adult'",[owner,contact])
+  expect(await call(stranger)).toEqual({code:'forbidden'})
+  expect((await call(owner,'inbox')).connections.cards[0].matching).toBe('ready')
+  for(const bad of [[],[one,one],[pick(-1)],[pick(170)],[one,both,two,pick(80)],[{...one,note:'private'}]]){
+    expect(await optIn(owner,bad)).toEqual({code:'invalid'})
+  }
+  const saved=await optIn(owner,[one,both])
+  expect(saved.times).toMatchObject({mine:[one.start,both.start],shared:[],partnerIn:false})
+  const incoming=await call(contact)
+  expect(incoming.times).toMatchObject({mine:[],shared:[],partnerIn:true})
+  expect(JSON.stringify(incoming)).not.toContain(one.start)
+  expect((await call(contact,'inbox')).connections.cards[0].matching).toBe('invited')
+  const reply=await optIn(contact,[both,two])
+  expect(reply.times.shared).toEqual([both.start])
+  expect(JSON.stringify(reply)).not.toContain(one.start)
+  expect(JSON.stringify(await call(owner))).not.toContain(two.start)
+  expect((await call(owner,'inbox')).connections.cards[0].matching).toBe('matched')
+  expect(await call(owner,'time_stop',null,null)).toEqual({code:'stale'})
+  expect(await optIn(owner,[two])).toEqual({code:'cooldown'})
+  await db.exec('savepoint both_in')
+  await db.query("insert into player_calendar_items(id,player_user_id,scheduled_date,scheduled_time,kind,availability_status) values('skip-test',$1,$2,$3,'availability','unavailable')",[owner,both.local.slice(0,10),both.local.slice(11)])
+  expect((await call(owner)).times.mine).toEqual([one.start])
+  expect((await call(contact)).times.shared).toEqual([])
+  expect((await call(owner,'inbox')).connections.cards[0].matching).toBe('different')
+  await db.exec('rollback to both_in')
+  expect((await call(owner,'time_stop',null,saved.times.revision)).times.mine).toEqual([])
+  expect((await call(owner,'inbox')).connections.cards[0].matching).toBe('paused')
+  expect((await call(contact)).times.shared).toEqual([])
+  expect(await call(owner,'time_pick',[one],saved.times.revision)).toEqual({code:'stale'})
+  await db.query("update private.native_player_contacts set match_after=now()-interval '1 minute' where owner_id=$1",[owner])
+  expect((await call(owner,'inbox')).connections.cards[0].matching).toBe('invited')
+  await db.exec('rollback to both_in')
+  await db.query('insert into public.team_chat_blocks(owner_user_id,blocked_user_id) values($1,$2)',[contact,owner])
+  expect(await call(owner)).toEqual({code:'forbidden'})
+  await db.query('delete from public.team_chat_blocks where owner_user_id=$1',[contact])
+  expect((await call(owner)).times.mine).toEqual([])
+  expect((await call(contact)).times.mine).toEqual([])
+  await db.exec('rollback to both_in')
+  await db.query("update private.native_age_decisions set band='teen' where member=$1",[contact])
+  expect(await call(owner)).toEqual({code:'forbidden'})
+  expect(await call(contact)).toEqual({code:'forbidden'})
+  await db.exec('rollback to both_in')
+  await db.query('delete from private.native_player_contacts where owner_id=$1',[contact])
+  expect(await call(owner)).toEqual({code:'forbidden'})
+  expect((await db.query('select match_picks from private.native_player_contacts where owner_id=$1',[owner])).rows).toEqual([{match_picks:[]}])
+  await db.exec('rollback')
+}
+
 async function checkPartnerChallenge(db:PGlite){
   await db.exec('savepoint weekly_choice')
   const sql='select public.native_partner_challenge($1,$2) result'
@@ -456,6 +520,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     await db.exec(await readFile('supabase/migrations/20261224000600_native_family_access.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261224000700_native_social_permissions.sql','utf8'))
     await db.exec(await readFile('supabase/migrations/20261225000100_player_connection_cards.sql','utf8'))
+    await db.exec(await readFile('supabase/migrations/20261230000100_partner_time_matching.sql','utf8'))
     const connections=async (user:string,op='inbox',ref:unknown=null,token:string|null=null,rating:number|null=null) =>
       (await db.query<{value:{code:string;inviteId?:string;connections?:unknown}}>(
         'select public.native_player_connections($1,$2,$3,$4,$5) as value',[user,op,ref,token,rating])).rows[0].value
@@ -582,6 +647,7 @@ it('keeps contacts consensual and player chats private while delivering one noti
     expect(await action(stranger,'join',{token:secondLink})).toEqual({code:'unavailable'})
     expect(await read(owner)).toEqual({code:'ok',contacts:[],rooms:[],personalInvites:[active[0]]})
     expect(await action(contact,'join',{token:firstLink})).toEqual({code:'ok',contact:owner})
+    await checkPartnerTimes(db)
     await db.exec('begin')
     expect((await connections(owner)).connections).toMatchObject({history:[{player:contact,seen:false}],cards:[{id:contact,played:0,favorite:false}]})
     expect((await connections(owner,'seen_connection',a.inviteId)).code).toBe('ok')

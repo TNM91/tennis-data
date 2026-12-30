@@ -30,6 +30,43 @@ beforeEach(()=>{
 })
 afterEach(()=>{vi.unstubAllEnvs()})
 
+it('only returns chosen starts and their intersection for the authenticated partner',async()=>{
+ const start='2030-01-04T18:00:00.000Z',local='2030-01-04T12:00',revision='10000000-0000-4000-8000-000000000003'
+ const action={action:'time_pick',id:inviteId,revision:null,picks:[{start,local}]}
+ for(const bad of [{...action,owner},{...action,picks:[{start,local,address:'private'}]},
+  {...action,picks:[]},{...action,picks:[...action.picks,...action.picks]},{...action,id:owner}]){
+  expect((await write(bad)).status).toBe(400)
+ }
+ expect(rpc).not.toHaveBeenCalled()
+ const times={id:inviteId,mine:[start],shared:[start],revision,partnerIn:true,retryAt:null}
+ respond({code:'ok',times:{...times,other:['private']}})
+ const result=await write(action)
+ expect(result.status).toBe(200)
+ expect(result.headers.get('cache-control')).toContain('no-store')
+ expect((await result.json()).times).toEqual(times)
+ expect(rpc).toHaveBeenCalledWith('native_partner_times',{p_owner:owner,p_action:'time_pick',p_player:inviteId,p_revision:null,p_picks:action.picks})
+ respond({code:'forbidden'})
+ expect((await write({action:'time_check',id:inviteId})).status).toBe(403)
+ respond({code:'stale'})
+ expect((await write({action:'time_stop',id:inviteId,revision})).status).toBe(409)
+ respond({code:'ok',times:{...times,mine:[]}})
+ expect((await write({action:'time_check',id:inviteId})).status).toBe(503)
+ const transport=playerChatTransport(owner,async()=>({status:200,data:{ok:true,releaseScope:'first-party',owner,times}}))
+ await expect(transport.times({action:'time_check',id:owner})).rejects.toThrow()
+})
+
+it('keeps existing chat clients working when matching is unavailable',async()=>{
+ const inbox={code:'ok',contacts:[],rooms:[],connections:{cards:[],history:[]}}
+ rpc.mockReturnValueOnce({retry:async()=>({error:{code:'PGRST202'}})})
+ respond(inbox)
+ const r=await GET(new Request(path,{headers:{'X-TiQ-Connections':'1','X-TiQ-Partner-Times':'1'}}))
+ expect(r.status).toBe(200)
+ expect(rpc.mock.calls.map(call=>call[0])).toEqual(['native_partner_times','native_player_connections'])
+ respond(inbox)
+ await GET(new Request(path,{headers:{'X-TiQ-Connections':'1'}}))
+ expect(rpc.mock.lastCall?.[0]).toBe('native_player_connections')
+})
+
 it('only offers a score reply on server-backed private requests and rejects forged decisions',async()=>{
  const id='10000000-0000-4000-8000-000000000003'
  const post={id,author:owner,name:'Jamie',body:'Score check requested\nTeam A vs B',createdAt:expiresAt}

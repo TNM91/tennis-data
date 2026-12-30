@@ -72,6 +72,10 @@ export function connectionHistory(inbox:PlayerChatInbox|null|undefined,names:Per
 
 export function playerSummary(card?:ConnectionCard){
   if(!card)return 'Message'
+  if(card.matching==='matched')return 'You picked the same time'
+  if(card.matching==='invited')return 'Wants to compare times'
+  if(card.matching==='waiting')return 'Waiting for a time'
+  if(card.matching==='different')return 'No overlap yet'
   return [card.favorite?'★ Favorite':'',card.tiq?'TiQ '+card.tiq.toFixed(1):'',
     card.played?card.played+(card.played===1?' match':' matches'):''].filter(Boolean).join(' · ')||'Message'
 }

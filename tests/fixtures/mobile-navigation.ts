@@ -87,6 +87,8 @@ const playerChatFixture={
  personalCalls:[] as Record<string,unknown>[],
  personalInvites:[] as {id:string;expiresAt:string}[],
  connectionCards:false,connectionSeen:false,favorite:false,expired:true,
+ matching:false,matchDenied:false,matchMine:[] as string[],matchOther:[] as string[],
+ matchCalls:[] as Record<string,unknown>[],matchRevision:null as string|null,
  directVisits:[] as string[],failDirectRead:false,wrongPartner:false,
  holdRoomRead:false,releaseRoomRead:undefined as undefined|(()=>void),
  sharedRating:undefined as number|undefined,
@@ -679,6 +681,18 @@ window.fetch=async(input,init)=>{
   if(init?.method==='POST'){
    const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string;revision?:string;ticket?:string}
    // Only synthetic invitation tokens are recorded by this browser fixture.
+   if(body.action.startsWith('time_')){
+    state.matchCalls.push(body)
+    if(state.matchDenied||!state.matching||body.id!==state.newContact.id)
+     return Response.json({...base,ok:false,message:'Matching is unavailable for this connection.'},{status:403})
+    if(body.action!=='time_check'){
+     if(body.revision!==state.matchRevision)return Response.json({...base,ok:false},{status:409})
+     state.matchRevision=crypto.randomUUID()
+     state.matchMine=body.action==='time_stop'?[]:Reflect.get(body,'picks').map((p:{start:string})=>p.start)
+    }
+    return Response.json({...base,times:{id:body.id,mine:state.matchMine,shared:state.matchMine.filter(s=>state.matchOther.includes(s)),
+     partnerIn:!!state.matchOther.length,revision:state.matchRevision,retryAt:state.matchRevision?new Date(Date.now()+86400000).toISOString():null}})
+   }
    if((body.action==='preview'||body.action==='join')&&body.token)state.inviteCalls.push({action:body.action,token:body.token})
    if(body.action==='report'||body.action==='report_block'){
     state.safetyCalls.push(body)
@@ -969,6 +983,8 @@ window.fetch=async(input,init)=>{
   }
   const connections=state.connectionCards?{
    cards:contacts.map(c=>({id:c.id,played:c.name==='Morgan'?3:0,favorite:c.name==='Morgan'&&state.favorite,
+    ...(state.matching&&c.id===state.newContact.id&&new Headers(init?.headers).get('X-TiQ-Partner-Times')==='1'?
+      {matching:state.matchMine.length?'waiting':state.matchOther.length?'invited':'ready'}:{}),
     ...(c.name==='Morgan'?{tiq:6.4,shared:state.sharedRating,lastPlayed:'2026-11-20T13:30:00.000Z'}:{})})),
    history:[{id:'eebb7890-1234-4321-9abc-000000000111',player:state.newContact.id,seen:state.connectionSeen,expiresAt:new Date().toISOString()},
     ...(state.expired?[{id:'ddee9876-1234-4321-9abc-000000000111',seen:false,expiresAt:new Date(Date.now()-86400000).toISOString()}]:[])]
