@@ -107,7 +107,7 @@ export function shiftCalendarPeriod(day:string,mode:'week'|'month',direction:num
  const d=new Date(day.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+direction);return d.toISOString().slice(0,10)
 }
 export type CalendarPractice=CalendarWeeklyRep|ScorecardPractice
-export type CalendarOccurrence={scorecardFormat?:'singles'|'doubles';key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit;groupPractice?:CalendarGroupPractice}
+export type CalendarOccurrence={availabilityStatus?:PlayerCalendarItem['availabilityStatus'];scorecardFormat?:'singles'|'doubles';key:string;id:string;source:'personal'|'competition'|'coach'|'team'|'chat';endTime?:string;timeZone?:string;teamStatus?:CalendarTeamPractice['status'];title:string;date:string;time:string;location:string;detail:string;kind:string;recurring:boolean;readiness:string;matchNeedsReply?:boolean;hittingPlan?:HittingPlan;practiceFocus?:ScorecardPractice;practiceCompletion?:PracticeCompletionSummary;chatHit?:CalendarChatHit;groupPractice?:CalendarGroupPractice}
 export function calendarCoachAssignmentId(event:Pick<CalendarOccurrence,'id'|'kind'|'source'>){
  if(event.source!=='coach')return
  const prefix=event.kind==='lesson'?'coach-lesson-':event.kind==='reminder'?'coach-assignment-':''
@@ -127,6 +127,7 @@ export function personalCalendarOccurrence(p:PlayerCalendarItem,day=p.date):Cale
  const hittingPlan=hittingPlanCourt(p)?p.hittingPlan:undefined
  return {key:personalOccurrenceKey(p.id,day),id:p.id,source:'personal',title:p.title,date:day,time:p.time,location:p.location,
   detail:p.kind==='availability'?(p.availabilityStatus==='available'?'Personal note · Available':'Personal note · Unavailable'):'Personal '+p.kind,
+  ...(p.kind==='availability'?{availabilityStatus:p.availabilityStatus}:{}),
   kind:p.kind,recurring:!!p.recurrenceRule,readiness:hittingPlan?(hittingPlanConfirmed(p)?'Confirmed':'Proposed'):'',
   ...(hittingPlan?{hittingPlan,timeZone:hittingPlanTimeZone,detail:'Hitting plan'}:{}),
   ...(p.practiceFocus?{practiceFocus:p.practiceFocus}:{}),...(p.practiceCompletion?{practiceCompletion:p.practiceCompletion}:{})}

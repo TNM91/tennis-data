@@ -102,6 +102,7 @@ export function openPlayerChats(
   let targetCheck=initial.scoreCheck
   let olderCheck:PlayerChatRoom['messages'][number]|undefined
   let previewing = false,previewRevision = 0
+  let refreshingFromCalendar=false
   let directDraft = initial.captainDraft
   const practiceInvite=firstPartyBuild&&!initial.browser&&initial.compose?initial.practiceInvite:undefined
   let includeClub=false,invitedPlayer=''
@@ -195,7 +196,7 @@ export function openPlayerChats(
     dialog.remove()
   }
   function close() {
-    if ((busy && !previewing) || !active()) return
+    if ((busy && !previewing && !refreshingFromCalendar) || !active()) return
     if(initial.reschedule&&room&&room.id===initial.room)
       initial.reschedule.onPending(room.confirmedHit?.id===initial.hit&&room.hit?.status==='proposed')
     dispose()
@@ -211,7 +212,7 @@ export function openPlayerChats(
     if(visibilityMenu?.isOpen()){visibilityMenu.dispose();visibilityMenu=null;return true}
     if (iconEditor?.isOpen()) { iconEditor.close(); return true }
     if (directions?.isOpen()) { directions.dispose(); return true }
-    if ((busy && !previewing) || !active()) return true
+    if ((busy && !previewing && !refreshingFromCalendar) || !active()) return true
     if (previewing) {previewRevision++; previewing=false; busy=false}
     if (page === 'people') {
       page='room'; notice=''; pending=null; contactQuery=''; selected.clear()
@@ -242,7 +243,10 @@ export function openPlayerChats(
     const focused=automatic?panel.querySelector<HTMLElement>('.practice-tools button:focus'):null
     busy=true
     panel.disabled=true
-    tools.forEach(tool=>{tool.disabled=true})
+    // A live read can land between touch-down and touch-up on Close. The
+    // calendar can safely resume during a read, but never during a write.
+    refreshingFromCalendar=!!initial.closeToSource&&page==='room'
+    tools.forEach(tool=>{tool.disabled=!refreshingFromCalendar||!tool.hasAttribute('data-player-back')})
     button.removeAttribute('data-player-updates')
     button.setAttribute('aria-busy','true')
     if(!automatic)notice=''
@@ -252,6 +256,7 @@ export function openPlayerChats(
       updated=true
     }catch(error){if(active())notice=message(error)}
     finally{
+      refreshingFromCalendar=false
       busy=false
       if(active()&&panel.isConnected){
         if(updated&&notice===priorNotice&&JSON.stringify(room)===JSON.stringify(prior)){
@@ -362,8 +367,8 @@ export function openPlayerChats(
       if (room.hit?.status!=='accepted' && room.hit?.status!=='proposed' && !room.confirmedHit) {
         const selection=await bindHitCalendar?.suggestedStart()
         if(!active()||room?.id!==destination.room)return
-        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:rematchClub}
-        if(bindHitCalendar)notice=selection?'Same club, new time. Review before sending.':'Choose a time to check against your calendar.'
+        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:rematchClub,calendarPicks:selection?.calendarPicks}
+        if(bindHitCalendar)notice=selection?.date?'Same club, new time. Review before sending.':'Choose a time to check against your calendar.'
       }
       focusHit=true
     })
@@ -542,8 +547,8 @@ export function openPlayerChats(
         if(!active()||room?.id!==roomId)return
         const saved=readSavedCourts(owner)
         const club=plan==='quick'?quickClub(saved):listedHittingClub(saved.home)
-        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??''}
-        if(plan==='quick')notice=selection?'Based on your calendar. Your partner still needs to confirm.':'Choose a time to check against your calendar.'
+        hitDraft={date:selection?.date??'',time:selection?.time??'',clubId:club?.id??'',calendarPicks:selection?.calendarPicks}
+        if(plan==='quick')notice=selection?.date?'Based on your calendar. Your partner still needs to confirm.':'Choose a time to check against your calendar.'
       }
       focusHit=true
     }
@@ -1629,6 +1634,24 @@ export function openPlayerChats(
       const home=listedHittingClub(readSavedCourts(owner).home)
       editHit({date:'',time:'',clubId:rematchClub??home?.id??''})
     })
+    click('[data-hit-use-calendar]',async button=>{
+      const before=hitDraft
+      if(!before||before.replaces||busy||button.disabled||!bindHitCalendar)return
+      button.disabled=true
+      button.textContent='Checking your calendar…'
+      const selection=await bindHitCalendar.suggestedStart()
+      if(!active()||!button.isConnected)return
+      button.disabled=false
+      button.textContent='Check my times'
+      if(busy||hitDraft!==before)return
+      if(!selection?.date){
+        const status=dialog.querySelector<HTMLElement>('[data-hit-pick-status]')
+        if(status)status.textContent=selection?'No open picks found. Try another time.':'Calendar incomplete. Check again or enter a time.'
+        return
+      }
+      editHit({...before,calendarPicks:selection.calendarPicks,
+        ...(!before.time&&!before.date?{date:selection.date,time:selection.time}:{})})
+    })
     click('[data-hit-option]',button=>{
       const start=button.dataset.hitOption
       if(!start||!room?.hit?.offeredStarts?.includes(start))return
@@ -1827,7 +1850,7 @@ export function openPlayerChats(
       if(add){
         if(!room.canOfferTimes||hitDraft.replaces||options.length>=2)return
         const warning=hitForm.querySelector<HTMLElement>('[data-hit-calendar]')?.dataset.state!=='clear'
-        editHit({clubId:next.clubId,date:'',time:'',options:[...options,{startsAt:start,warning}]})
+        editHit({clubId:next.clubId,date:'',time:'',calendarPicks:hitDraft.calendarPicks,options:[...options,{startsAt:start,warning}]})
         return
       }
       const request={room:room.id,id:crypto.randomUUID(),...next}

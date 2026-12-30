@@ -55,7 +55,7 @@ export function hitDraftIssue(next:Selection, original?:ChatHit, confirmed?:Chat
 export function quickHitMarkup(original?:ChatHit,added:readonly string[]=[],calendarPicks?:HitPick[]) {
   const choices=calendarPicks?.filter(p=>p.start.getTime()>Date.now())??quickHitTimes(original)
   if (!choices.length) return original?`<small>Confirmed · ${html(chatHitWhen(original))}</small>`:''
-  const caption=original?(original.status==='accepted'?'Confirmed':'Proposed')+' · '+chatHitWhen(original):'Quick picks · CT'
+  const caption=original?(original.status==='accepted'?'Confirmed':'Proposed')+' · '+chatHitWhen(original):calendarPicks?'From your calendar · CT':'Quick picks · CT'
   return `<div class="hit-time-picks" role="group" aria-label="Quick times in Central time">
     <small>${html(caption)}</small>
     ${choices.map(({date,time,start})=>{

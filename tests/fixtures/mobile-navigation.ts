@@ -88,6 +88,7 @@ const playerChatFixture={
  personalInvites:[] as {id:string;expiresAt:string}[],
  connectionCards:false,connectionSeen:false,favorite:false,expired:true,
  directVisits:[] as string[],failDirectRead:false,wrongPartner:false,
+ holdRoomRead:false,releaseRoomRead:undefined as undefined|(()=>void),
  sharedRating:undefined as number|undefined,
  enabled:new URL(location.href).searchParams.has('player-chat'),
  practices:new URL(location.href).searchParams.has('group-practice'),
@@ -934,6 +935,10 @@ window.fetch=async(input,init)=>{
     return Response.json({...base,ok:false,message:'This hitting partner is no longer available in Chats.'},{status:404})
    }
    return Response.json({...base,rematch:{room:hit.room,clubId:hit.clubId}})
+  }
+  if(state.holdRoomRead&&url.searchParams.get('room')===state.room){
+   state.holdRoomRead=false
+   await new Promise<void>(resolve=>{state.releaseRoomRead=resolve})
   }
   const currentHit=state.hit&&Date.parse(state.hit.startsAt)>Date.now()?state.hit:null
   const confirmedHit=state.confirmedHit&&Date.parse(state.confirmedHit.startsAt)>Date.now()?state.confirmedHit:undefined

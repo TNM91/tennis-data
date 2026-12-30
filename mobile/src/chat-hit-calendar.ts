@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ChatHit } from '../../lib/chat-hit-contract'
+import {hitOption,type ChatHit} from '../../lib/chat-hit-contract'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 import { hittingPlanStart, hittingPlanTimeZone } from '../../lib/hitting-plan'
 import { todayDateKey } from '../../lib/team-room-match-flow'
@@ -11,7 +11,7 @@ import {chatHitWhen,quickHitTimes,type HitPick} from './chat-hit-times'
 
 type Slot = { start:number; finish:number|null; label:string; hitId?:string; lesson:boolean; bufferUntil?:number }
 const halfHour=30*60_000
-type Check = { slots:Slot[]; partial:boolean }
+type Check = { slots:Slot[]; preferred:HitPick[]; partial:boolean }
 type CheckedDays = {from:string;to:string}
 type Selection = Pick<ChatHit,'date'|'time'>
 const clock = new Intl.DateTimeFormat('en-US',{
@@ -45,16 +45,47 @@ function reviewClub(form:HTMLFormElement){
   return listedHittingClub(club?.value)?.name??'Choose a club'
 }
 
+// Personal notes follow the phone clock. Chat always uses Central time.
+// Skip a missing local clock time on a DST transition, rather than moving it.
+function localStart(event:CalendarOccurrence){
+  const time=event.time.slice(0,5)||'00:00'
+  const date=new Date(event.date+'T'+time)
+  return date.toTimeString().slice(0,5)===time?date:undefined
+}
+
+export function preferredHitTimes(events:CalendarOccurrence[]):HitPick[]{
+  const times=new Map<number,HitPick>()
+  for(const e of events){
+    if(e.source!=='personal'||e.kind!=='availability'||e.availabilityStatus!=='available'||!e.time)continue
+    const start=localStart(e)
+    if(!start||times.has(start.getTime()))continue
+    try{
+      const {date,time}=hitOption(start.toISOString())
+      times.set(start.getTime(),{date,time,start})
+    }catch{/* An ambiguous club time cannot be offered. */}
+  }
+  return [...times.values()].sort((a,b)=>a.start.getTime()-b.start.getTime())
+}
+
 // Keep only timing and generic categories in this dialog. No titles, names or locations.
 export function hitCalendarSlots(events:CalendarOccurrence[],protectReply?:string):Slot[] {
   const active=events.filter(e=>playing(e)&&e.practiceCompletion?.state!=='completed'&&
     (!needsCalendarReply(e)||e.key===protectReply))
-  return scheduleSlots(active,!!protectReply).map(({start,finish,event:e})=>({
+  const slots:Slot[]=scheduleSlots(active,!!protectReply).map(({start,finish,event:e})=>({
     start,finish,hitId:e.chatHit?.id,lesson:e.kind==='lesson',
     bufferUntil:protectReply&&finish!==null?finish+halfHour:undefined,
     label:e.chatHit||e.hittingPlan?'Hitting plan':e.kind==='lesson'?'Lesson':e.kind==='practice'?'Practice':
       e.kind==='league'?'League match':e.kind==='tournament'?'Tournament':'Match',
   }))
+  for(const e of events){
+    if(e.source!=='personal'||e.kind!=='availability'||e.availabilityStatus!=='unavailable')continue
+    const start=localStart(e)
+    if(!start)continue
+    const end=new Date(start)
+    end.setDate(end.getDate()+1)
+    slots.push({start:start.getTime(),finish:e.time?null:end.getTime(),lesson:false,label:'Unavailable'})
+  }
+  return slots
 }
 
 // Offer one start per day within the dates actually loaded. Leave a half hour
@@ -63,11 +94,19 @@ export function hitRescheduleOptions(events:CalendarOccurrence[],range:CheckedDa
   const picks:HitPick[]=[]
   if(hit.status!=='accepted'||!(Date.parse(hit.startsAt)>now)||!listedHittingClub(hit.clubId))return picks
   const slots=hitCalendarSlots(events,protectReply).filter(s=>s.hitId!==hit.id)
+  const through=addDaysToDateString(hit.date,7)
+  for(const pick of preferredHitTimes(events)){
+    const stamp=pick.start.getTime()
+    if(pick.date<range.from||pick.date<hit.date||pick.date>range.to||pick.date>through||
+      stamp===Date.parse(hit.startsAt)||stamp-now<halfHour||stamp-now>365*86400000)continue
+    if(!hitCalendarWarning(slots,stamp)&&!picks.some(p=>p.date===pick.date))picks.push(pick)
+    if(picks.length===2)return picks
+  }
   const [hour,minute]=hit.time.split(':').map(Number)
   for(let day=0;day<=3&&picks.length<2;day++){
     const date=addDaysToDateString(hit.date,day)
     if(date>range.to)break
-    if(date<range.from)continue
+    if(date<range.from||picks.some(p=>p.date===date))continue
     // Prefer a later time today, then the same club time on nearby dates.
     const shifts=day?[0,30,-30,60,-60]:[30,60,90,120,150,180,-30,-60,-90,-120,-150,-180]
     for(const shift of shifts){
@@ -87,12 +126,12 @@ export function hitRescheduleOptions(events:CalendarOccurrence[],range:CheckedDa
 export function hitCalendarWarning(slots:Slot[], start:number, replacing?:string) {
   const relevant=slots.filter(slot=>!replacing||slot.hitId!==replacing)
   const overlap=relevant.find(slot=>slot.start===start || (slot.start<start && slot.finish!==null && slot.finish>start))
-  if(overlap)return {label:overlap.start===start?'Same start time':'Schedule overlap',event:overlap}
+  if(overlap)return {label:overlap.label==='Unavailable'?'Marked unavailable':overlap.start===start?'Same start time':'Schedule overlap',event:overlap}
   const tight=relevant.find(s=>s.bufferUntil!==undefined&&s.finish!==null&&s.finish<=start&&start<s.bufferUntil)
   if(tight)return {label:'Less than 30 min between plans',event:tight}
   // Without a confirmed end, nearby starts are a heads-up, not a known overlap.
   const nearby=relevant.filter(slot=>{
-    if(slot.start<start && slot.finish!==null)return false
+    if(slot.label==='Unavailable'||slot.start<start && slot.finish!==null)return false
     const minutes=slot.start<start&&slot.lesson?60:90
     return Math.abs(slot.start-start)<minutes*60000
   }).sort((a,b)=>Math.abs(a.start-start)-Math.abs(b.start-start))[0]
@@ -128,10 +167,11 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     const from=addDaysToDateString(date,-1),to=addDaysToDateString(date,7)
     // Include adjacent days for venue zones that cross midnight.
     const range={from:addDaysToDateString(from,-1),to:addDaysToDateString(to,1)}
-    const result=loadCalendarSources(client,owner,active,range).then(calendar=>({
-      slots:hitCalendarSlots(calendarOccurrences(calendar),protectReply),
-      partial:calendar.warnings.length>0||!!calendar.practicesUnavailable,
-    })).catch(()=>null)
+    const result=loadCalendarSources(client,owner,active,range).then(calendar=>{
+      const events=calendarOccurrences(calendar)
+      return {slots:hitCalendarSlots(events,protectReply),preferred:preferredHitTimes(events),
+        partial:calendar.warnings.length>0||!!calendar.practicesUnavailable}
+    }).catch(()=>null)
     cache={from,to,until:Date.now()+ttl,result,protectReply}
     return cache
   }
@@ -150,8 +190,8 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
       const check=await window.result
       if(!check)return missing
       const conflict=hitCalendarWarning(check.slots,Date.parse(start))
-      if(conflict)return {state:'warning',text:conflict.label+' · '+conflict.event.label}
-      return check.partial?missing:{state:'clear',text:'No conflicts found'}
+      if(conflict)return {state:'warning',text:conflict.event.label==='Unavailable'?conflict.label:conflict.label+' · '+conflict.event.label}
+      return check.partial?missing:{state:'clear',text:check.preferred.some(p=>p.start.getTime()===Date.parse(start))?'Fits your availability':'No conflicts found'}
     })
     return new Promise<Hint[]>(resolve=>{
       const timeout=setTimeout(()=>resolve(starts.map(()=>missing)),6500)
@@ -193,7 +233,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         const hint=hints[0]
         status.dataset.state=hint.state
         status.textContent=hint.state==='missing'?'Calendar incomplete. You can still reply.':
-          hint.state==='clear'?'No conflicts found on your TenAceIQ calendar.':hint.text+'. Only you see this.'
+          hint.text==='No conflicts found'?'No conflicts found on your TenAceIQ calendar.':hint.text+'. Only you see this.'
       }else{
         display(hints)
         const warnings=hints.filter(h=>h.state==='warning').length
@@ -213,17 +253,26 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
     if(preview?.key===key&&preview.until>Date.now())void show(preview)
   }
 
-  async function suggestedStart():Promise<Selection|undefined>{
-    const picks=quickHitTimes()
-    if(!picks.length)return
+  function rankedStarts(check:Check,range:CheckedDays){
+    const options:HitPick[]=[]
+    const now=Date.now()
+    for(const pick of [...check.preferred,...quickHitTimes()]){
+      if(pick.date<range.from||pick.date>range.to||pick.start.getTime()-now<halfHour||
+        options.some(p=>p.date===pick.date)||hitCalendarWarning(check.slots,pick.start.getTime()))continue
+      options.push(pick)
+    }
+    return options
+  }
+  async function suggestedStart(){
     // A slow calendar must not keep the player waiting to edit a draft.
-    const request=read(picks[0].date,false)
+    const request=read(todayDateKey(new Date(),hittingPlanTimeZone),false)
     let timer:ReturnType<typeof setTimeout>|undefined
     const limit=new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),2000)})
     const check=await Promise.race([request.result,limit]).finally(()=>clearTimeout(timer))
     if(!active()||!check||check.partial)return
-    const pick=picks.find(p=>p.start.getTime()>Date.now()&&!hitCalendarWarning(check.slots,p.start.getTime()))
-    return pick&&{date:pick.date,time:pick.time}
+    const calendarPicks=rankedStarts(check,request).slice(0,3)
+    const pick=calendarPicks[0]
+    return {date:pick?.date??'',time:pick?.time??'',calendarPicks:calendarPicks.sort((a,b)=>a.start.getTime()-b.start.getTime())}
   }
 
   function bind(dialog:HTMLDialogElement,incoming?:ChatHit|null,replacing?:string,suggest?:(time:string)=>void,addBackups?:(starts:string[])=>void,protectReply?:string) {
@@ -310,7 +359,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         const warning=previous.some(slot=>slot.label)
         if(conflict){
           const event=conflict.event
-          show('Your calendar · '+conflict.label,event.label+' · '+clock.format(event.start),incomplete)
+          show('Your calendar · '+conflict.label,event.label==='Unavailable'?'Check your availability before you reply.':event.label+' · '+clock.format(event.start),incomplete)
           if(incomplete)status.append('Some dates couldn’t load.')
           else if(check&&(form||suggest)){
             const other=laterHitTime(check.slots,slot,replacing)
@@ -329,6 +378,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         }else if(incomplete)show(check?'Some dates couldn’t load.':'Your calendar couldn’t load.','',true)
         else if(warning)show(clock.format(start)+' · No conflicts found for this time.')
         else if(saved.length)show((saved.length+1)+' times · No conflicts found on your TenAceIQ calendar.')
+        else if(check.preferred.some(p=>p.start.getTime()===start.getTime()))show(clock.format(start)+' · Fits your availability.')
         else show(clock.format(start)+' · No conflicts found on your TenAceIQ calendar.')
         if(warning){
           panel.setAttribute('data-saved-warning','')
@@ -336,8 +386,7 @@ export function hitCalendarForChat(client:SupabaseClient,owner:string,active:()=
         }
         if(form&&previous.length)status.append(offerReview(form,[...previous,{startsAt:key,label:conflict?.label??(incomplete?'Check your calendar':'')}]))
         if(backups&&addBackups&&check&&!incomplete&&!conflict&&range&&until>Date.now()){
-          const picks=quickHitTimes().filter(p=>p.date>slot.date&&p.date>=range.from&&p.date<=range.to
-            &&!hitCalendarWarning(check.slots,p.start.getTime())).slice(0,2)
+          const picks=rankedStarts(check,range).filter(p=>p.date>slot.date).slice(0,2).sort((a,b)=>a.start.getTime()-b.start.getTime())
           if(picks.length){
             backups.textContent=picks.length===1?'+ Add a backup time':'+ Add 2 backup times'
             const times=document.createElement('small')

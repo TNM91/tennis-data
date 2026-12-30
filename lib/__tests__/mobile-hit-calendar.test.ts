@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest'
-import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions,laterHitTime} from '../../mobile/src/chat-hit-calendar'
+import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions,laterHitTime,preferredHitTimes} from '../../mobile/src/chat-hit-calendar'
+import {nextWeeklyDate,weeklyTimeLabel} from '../../mobile/src/calendar-availability'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
 
 const start=Date.parse('2026-11-19T00:00:00Z')
@@ -9,8 +10,43 @@ const event=(extra:Partial<CalendarOccurrence>={}):CalendarOccurrence=>({
 })
 
 describe('private hitting plan calendar check',()=>{
+  const available=(extra:Partial<CalendarOccurrence>={})=>event({source:'personal',kind:'availability',availabilityStatus:'available',recurring:true,...extra})
+  it('starts on the chosen weekday and advances a passed local start without changing the weekday',()=>{
+    const friday=new Date(2026,11,18,12)
+    expect(nextWeeklyDate(5,'12:01',friday)).toBe('2026-12-18')
+    expect(nextWeeklyDate(5,'12:00',friday)).toBe('2026-12-25')
+    expect(nextWeeklyDate(0,'09:00',friday)).toBe('2026-12-20')
+    expect(nextWeeklyDate(1,'09:00',new Date(2026,11,31,23))).toBe('2027-01-04')
+    expect(weeklyTimeLabel({date:'2026-12-19',time:'09:30'})).toMatch(/Saturdays · 9:30\s*AM/)
+  })
+  it('deduplicates preferred starts, keeps all-day notes untimed and never includes private metadata',()=>{
+    const events=[available(),available({id:'another'}),available({time:''}),available({availabilityStatus:'unavailable',time:'15:00'}),event()]
+    const picks=preferredHitTimes(events)
+    expect(picks).toHaveLength(1)
+    expect(picks[0].start).toEqual(new Date(2026,10,18,18))
+    expect(JSON.stringify(picks)).not.toMatch(/Secret|private|another/)
+  })
+  it('respects a single unavailable start and an all-day exception through local midnight',()=>{
+    const date=new Date(2026,10,18,18)
+    const blocked=available({availabilityStatus:'unavailable'})
+    const time=hitCalendarSlots([blocked])
+    expect(hitCalendarWarning(time,date.getTime())?.label).toEqual('Marked unavailable')
+    expect(hitCalendarWarning(time,date.getTime()+1800000)).toBeUndefined()
+    const day=hitCalendarSlots([{...blocked,time:''}])
+    expect(hitCalendarWarning(day,new Date(2026,10,18,23,59).getTime())?.label).toBe('Marked unavailable')
+    expect(hitCalendarWarning(day,new Date(2026,10,19,0).getTime())).toBeUndefined()
+    expect(JSON.stringify(day)).not.toMatch(/Secret|private/)
+  })
   const hit={id:'original',room:'r',status:'accepted' as const,proposedBy:'me',date:'2026-11-18',time:'18:00',clubId:'vetta-west',startsAt:new Date(start).toISOString()}
   const dates={from:hit.date,to:'2026-11-21'}
+  it('puts a preferred start ahead of generic replacements unless it clashes',()=>{
+    const choice=available({date:'2026-11-20',time:'14:30'})
+    const target=new Date(2026,10,20,14,30)
+    const picks=hitRescheduleOptions([choice],dates,hit,undefined,start-60000)
+    expect(picks[0].start).toEqual(target)
+    const busy=event({date:choice.date,time:choice.time,timeZone:undefined})
+    expect(hitRescheduleOptions([choice,busy],dates,hit,undefined,start-60000).map(p=>p.start)).not.toContainEqual(target)
+  })
   it('protects only the invitation being considered and leaves room after practice',()=>{
     const practice=event({key:'rsvp',readiness:'No reply yet',kind:'practice',endTime:'19:45'})
     const other=event({key:'separate',readiness:'No reply yet',matchNeedsReply:true,time:'20:30'})

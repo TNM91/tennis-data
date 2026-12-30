@@ -36,7 +36,8 @@ import {calendarScorecardSeed,hittingPlanScorecardSeed,type CalendarScorecardSee
 import {clubBookingPhone,hittingPlanCourt,hittingPlanLocation,hittingPlanTitle,stLouisHittingClubs} from './explore-court-catalog'
 import {openCourtDirections} from './explore-court-directions'
 import {openPlayerChats} from './player-chats-view'
-import {hitRescheduleOptions} from './chat-hit-calendar'
+import {hitCalendarSlots,hitCalendarWarning,hitRescheduleOptions} from './chat-hit-calendar'
+import {bindWeeklyTime,nextWeeklyDate,weeklyTimeEditor,weeklyTimeLabel} from './calendar-availability'
 import {chatHitWhen} from './chat-hit-times'
 import type {CalendarChatHit} from '../../lib/chat-hit-contract'
 import {practiceClub} from './group-practice-calendar'
@@ -80,7 +81,7 @@ const groupByDate=(events:CalendarOccurrence[])=>{
 }
 const dateDots=(events:CalendarOccurrence[])=>calendarSources.filter(source=>events.some(event=>scheduleType(event)===source)).map(source=>`<i class="${source}" data-sport="${source}"></i>`).join('')
 type Panel='agenda'|'linked-practice'|'editor'|'review'|'delete'|'respond'|'export'|'match-export'|'hit-share'|'recovery'|'leave'
-type AgendaOpener={kind:'row'|'featured';key:string}|{kind:'new'|'export'}
+type AgendaOpener={kind:'row'|'featured';key:string}|{kind:'new'|'export'|'weekly'}
 type RefreshContext={message?:string;focusKey?:string;focusControl?:string;preferFeatured?:boolean;reviewReply?:CalendarOccurrence}
 type MatchAvailability=NativeCalendar['competitions'][number]
 type AvailabilityChoice=NonNullable<MatchAvailability['responseStatus']>
@@ -122,6 +123,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let manualHitCopy=false
  let earlierSchedule=''
  let reply:AvailabilityChoice=''
+ let weeklyId=''
  let draftStart:CalendarDraft|null=null
  let discardDestination:'agenda'|'close'='close'
  let schedulingRep=false
@@ -211,10 +213,10 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const canConfirmReply=(match:MatchAvailability)=>!busy&&!pending&&match.status!=='Completed'&&replyChanged(match)
  const focus=()=>{
-  const step=schedulingRep||linkedPractice||draft?.hittingPlan?dialog.querySelector<HTMLElement>('.cal-body h2[tabindex]'):null
+  const step=schedulingRep||linkedPractice||draft?.hittingPlan||draft?.id===weeklyId?dialog.querySelector<HTMLElement>('.cal-body h2[tabindex]'):null
   const heading=step??dialog.querySelector<HTMLElement>('h2, h1')
   const body=step?.closest('.cal-body')
-  if(body&&panel==='review'&&draft?.practiceFocus)body.scrollTop=0
+  if(body&&(panel==='review'&&draft?.practiceFocus||draft?.id===weeklyId))body.scrollTop=0
   heading?.focus({preventScroll:true})
  }
  const dispose=()=>{
@@ -478,6 +480,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(unlinkedId)unlinkPractice(unlinkedId)
   if(linkedPractice){if(pending?.action==='delete')linkedPracticeRemoved=true;else if(saved)linkedPractice.onPracticeItem?.(saved);notice=context.message??'';dispose();return}
   pending=null
+  weeklyId=''
   draft=null
   draftStart=null
   baseline=''
@@ -520,7 +523,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     const saved=readCalendarItem(result.item)
     if(intent.action==='delete'?saved!==null:!saved||!sameCalendarDraft(personalDraft(saved),intent.item))throw Error()
     if(intent.action==='delete'&&selected?.hittingPlan){await confirmed(hitRemoved);return}
-    const message=intent.action==='delete'?'Personal event deleted.':saved?.hittingPlan
+    const message=intent.action==='delete'?'Personal event deleted.':saved?.id===weeklyId?'Weekly time saved. Quick Play will check your calendar before suggesting it.':saved?.hittingPlan
      ?hittingPlanConfirmed(saved)?'Hitting plan confirmed.':'Hitting plan saved.':'Personal event saved.'
     await confirmed({message},{saved})
    }
@@ -596,7 +599,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    ...(practice?.practiceFocus?{practiceFocus:practice.practiceFocus}:{})}
   draftStart=draft
   baseline=stamp;schedulingRep=Boolean(practiceTitle);panel='editor';notice='';render()
-  if(schedulingRep)focus()
+  if(schedulingRep||draft.id===weeklyId)focus()
   else dialog.querySelector<HTMLInputElement>('[name="title"]')?.focus()
  }
  const field=(name:string,title:string,value:string,type='text',max=160)=>`<label>${title}<input name="${name}" type="${type}" value="${html(value)}" ${type==='date'?'min="1900-01-01" max="2199-12-31"':''} ${type==='text'?'maxlength="'+max+'"':''}></label>`
@@ -749,17 +752,27 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  }
  const planningTools=(dates:string[],today:string)=>{
   if(!calendar)return ''
-  const full=groupByDate(findEvents(''))
+  const events=findEvents('')
+  const full=groupByDate(events)
   const suggestions=calendar.warnings.length?[]:dates.filter(d=>d>today&&!(full.get(d)||[]).length).slice(0,3)
-  const available=new Set(calendar.personal.filter(p=>p.kind==='availability'&&p.availabilityStatus==='available').map(p=>p.id))
+  const available=calendar.personal.filter(p=>p.kind==='availability'&&p.availabilityStatus==='available')
+  const weekly=available.filter(p=>p.time&&p.recurrenceRule==='FREQ=WEEKLY')
+  const timing=available.length?hitCalendarSlots(events):[]
   const currentTime=new Date().toTimeString().slice(0,5)
-  const notes=findEvents('').filter(e=>e.source==='personal'&&available.has(e.id)&&
-   (e.date>today||e.date===today&&(!e.time||e.time.slice(0,5)>=currentTime)))
-  return `<details class="cal-planner"><summary>Plan a session</summary>
+  const notes=events.filter(e=>e.source==='personal'&&e.availabilityStatus==='available'&&
+   (e.date>today||e.date===today&&(!e.time||e.time.slice(0,5)>=currentTime))&&
+   (!e.time||!hitCalendarWarning(timing,Date.parse(e.date+'T'+e.time))))
+  return `<details class="cal-planner"><summary>Plan a session${firstPartyBuild?'<small>Weekly availability</small>':''}</summary>
+   ${firstPartyBuild?`<div class="cal-regular">
+    <h3>Your weekly times</h3>
+    <p>Quick Play and rematches start with times you prefer. Your schedule stays private.</p>
+    ${weekly.map(item=>`<button type="button" class="secondary" data-weekly-edit="${html(item.id)}">${html(weeklyTimeLabel(item))} <span>Edit</span></button>`).join('')}
+    <button type="button" class="secondary" data-cal-weekly>＋ Set weekly time</button>
+   </div>`:''}
    ${suggestions.length?`<h3>Light days</h3><p>No dates on your loaded schedule. Check with teammates before booking.</p>
     <div class="cal-options">${suggestions.map(d=>`<button type="button" class="secondary" data-cal-suggest="${d}">${html(new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))}</button>`).join('')}</div>`:''}
    <h3>Share when you can play</h3>
-   <p>Only the dates and times you check will be shared. Confirm your availability before sending.</p>
+   <p>Share just the dates and times you check. Review your schedule first.</p>
    ${notes.map(e=>`<label><input type="checkbox" data-cal-slot value="${html([label(e.date),e.time].filter(Boolean).join(' · '))}">${html([label(e.date),e.time].filter(Boolean).join(' · '))}</label>`).join('')}
    <div class="cal-options"><button type="button" class="secondary" data-cal-available>Add availability</button>
    ${notes.length?'<button type="button" data-cal-send-slots disabled>Share selected</button>':''}</div>
@@ -832,6 +845,17 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   if(panel==='leave')return `<section class="cal-panel"><h2 tabindex="-1">Leave this calendar change?</h2><p>${pending?'The saved result is still unconfirmed. Your calendar will need a fresh check when you return.':'Your unsaved changes will be discarded.'}</p><button data-cal-stay>Keep reviewing</button><button class="secondary" data-cal-discard>Discard and close</button></section>`
   if(panel==='recovery')return '<section class="cal-panel"><h2 tabindex="-1">Check the saved result</h2><p>The connection ended before we could confirm your change. Check your saved calendar before trying again.</p><button data-cal-recover '+(busy?'disabled':'')+'>Check saved entry</button></section>'
   if(panel==='linked-practice')return `<section class="cal-panel"><h2 tabindex="-1">Saved practice</h2>${practiceLookupFailed?'<button type="button" data-cal-practice-retry>Retry practice lookup</button>':''}</section>`
+  if(draft?.id===weeklyId){
+   if(panel==='editor')return weeklyTimeEditor(draft)
+   if(panel==='review')return `<section class="cal-panel cal-event-panel">
+    <h2 tabindex="-1">Review weekly time</h2>
+    <div class="cal-event-summary"><h3>${html(weeklyTimeLabel(draft))}</h3>
+    <p>From ${html(label(draft.date))} · Local time</p></div>
+    <p>Only you can see this. Nothing is booked or sent to a partner.</p>
+    <button data-cal-save ${busy?'disabled':''}>Save weekly time</button>
+    <button class="secondary" data-cal-edit ${busy?'disabled':''}>Keep editing</button>
+   </section>`
+  }
   if(panel==='editor'&&draft)return `<form class="cal-form"${draft.hittingPlan?' data-cal-hitting-plan':draft.practiceFocus?' data-cal-practice-focus':''}>
    <h2 tabindex="-1">${draft.hittingPlan?'Edit hitting plan':schedulingRep?'Schedule practice':linkedPractice||draft.practiceFocus?'Edit practice date':baseline?'Edit personal event':'Add personal event'}</h2>
    ${practice?.practiceChoices?practiceChoiceHtml(practice.practiceChoices):''}
@@ -1130,9 +1154,14 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   }
  }
  const returnAgenda=()=>{
+  weeklyId=''
   draft=null;draftStart=null;baseline='';selected=null;panel='agenda';notice='';render()
   const body=dialog.querySelector('.cal-body');if(body)body.scrollTop=agendaScroll
   const origin=agendaOpener
+  if(origin?.kind==='weekly'){
+   const planner=dialog.querySelector<HTMLDetailsElement>('.cal-planner')
+   if(planner){planner.open=true;planner.querySelector<HTMLElement>('[data-cal-weekly]')?.focus();return}
+  }
   if((origin?.kind==='featured'||origin?.kind==='row')&&focusAgendaEvent(origin.key,origin.kind==='featured'))return
   const footerOpener=origin?.kind==='new'?'[data-cal-new]':origin?.kind==='export'?'[data-cal-export-review]':null
   const opener=footerOpener?dialog.querySelector<HTMLButtonElement>(footerOpener):null
@@ -1224,6 +1253,22 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   on('[data-cal-team-chat]',()=>{
    const team=selectedSeason()??selectedTeamMatch()
    if(team&&openTeamChat){dispose();openTeamChat(team.scope)}
+  })
+  on('[data-cal-weekly]',()=>{
+   rememberAgenda({kind:'weekly'})
+   const now=new Date()
+   const weekday=day&&day>=localCalendarDate(now)?new Date(day+'T12:00:00').getDay():now.getDay()
+   const time=weekday===0||weekday===6?'09:00':'17:30'
+   weeklyId='player-calendar-'+crypto.randomUUID()
+   setDraft({id:weeklyId,title:'Available to play',date:nextWeeklyDate(weekday,time,now),time,location:'',kind:'availability',
+    recurrenceRule:'FREQ=WEEKLY',availabilityStatus:'available',venueDirectoryId:'',venuePreferenceId:''})
+  })
+  on('[data-weekly-edit]',button=>{
+   const item=calendar?.personal.find(p=>p.id===button.dataset.weeklyEdit&&p.kind==='availability')
+   if(!item)return
+   rememberAgenda({kind:'weekly'})
+   weeklyId=''
+   openEvent(personalCalendarOccurrence(item))
   })
   on('[data-cal-suggest],[data-cal-available]',b=>{
    rememberAgenda({kind:'new'})
@@ -1434,6 +1479,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     if(availability)availability.hidden=kind!=='availability'
    }
    if(practice?.practiceChoices)bindPracticeChoices(form,practice.practiceChoices,editable,sync)
+   if(draft.id===weeklyId)bindWeeklyTime(form,editable)
    form.oninput=e=>{
     if(!(e.target instanceof HTMLSelectElement&&e.target.name==='practiceClub'))sync()
     if(practice?.editPracticeTarget&&draft?.practiceFocus&&notice===practiceTargetError&&(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)&&e.target.name==='practiceTarget'){
@@ -1449,6 +1495,17 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    }
    form.onsubmit=e=>{
     e.preventDefault();if(!editable())return;sync()
+    if(draft?.id===weeklyId){
+     const target=draft
+     const slot=new Date(target.date+'T'+target.time)
+     if(!target.time||slot.toTimeString().slice(0,5)!==target.time){
+      notice='Choose a valid local start time.';status();return
+     }
+     if(calendar?.personal.some(p=>p.kind==='availability'&&p.availabilityStatus==='available'&&
+       p.recurrenceRule==='FREQ=WEEKLY'&&p.time.slice(0,5)===target.time&&new Date(p.date+'T12:00:00').getDay()===slot.getDay())){
+      notice='You already saved this weekly time.';status();return
+     }
+    }
     if(practice?.editPracticeTarget&&draft?.practiceFocus){
      try{readScorecardPractice(draft.practiceFocus)}
      catch{notice=practiceTargetError;status();const target=form.querySelector<HTMLInputElement|HTMLTextAreaElement>('[name="practiceTarget"]');target?.closest('label')?.scrollIntoView({block:'nearest'});target?.focus({preventScroll:true});return}
@@ -1457,7 +1514,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     catch(error){notice=error instanceof Error?error.message:'Review this event.';status()}
    }
   }
-  on('[data-cal-edit]',()=>{panel='editor';render();if(schedulingRep||linkedPractice||draft?.hittingPlan)focus()});on('[data-cal-delete-review]',()=>{panel='delete';render();focus()})
+  on('[data-cal-edit]',()=>{panel='editor';render();if(schedulingRep||linkedPractice||draft?.hittingPlan||draft?.id===weeklyId)focus()});on('[data-cal-delete-review]',()=>{panel='delete';render();focus()})
   on('[data-cal-save]',()=>{if(draft)void perform({action:baseline?'update':'create',item:draft,expectedUpdatedAt:baseline})})
   on('[data-cal-delete]',()=>{if(selected)void perform({action:'delete',id:selected.id,expectedUpdatedAt:baseline})})
   const replySelect=dialog.querySelector<HTMLSelectElement>('[data-cal-reply]')

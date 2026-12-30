@@ -220,6 +220,7 @@ export function chatHitCard(hit: ChatHit|null, owner: string, draft: ChatHitDraf
         </div>`).join('')}
       </div>`:''}
       ${native?quickHitMarkup(draft.replaces && hit?.id===draft.replaces ? hit : undefined,options.map(slot=>slot.startsAt),draft.calendarPicks):''}
+      ${native&&!draft.replaces&&!draft.calendarPicks&&!options.length?'<button type="button" class="secondary" data-hit-use-calendar>Check my times</button><small role="status" data-hit-pick-status></small>':''}
       ${practiceDateTime(draft,true)}
       <label>Club<select name="clubId" required>
         <option value="">Choose a club</option>${hittingClubOptions(saved,draft.clubId)}
