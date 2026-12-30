@@ -15,6 +15,25 @@ function device(){
 }
 
 describe('first week on this device',()=>{
+ it('remembers first goals per account without writing contacts, scores or names',async()=>{
+  const {store,saved}=device()
+  await store.load('one')
+  store.choose('one','player','connect')
+  expect(nextWeekStep(store.current('one')!,basic)?.action).toBe('contacts')
+  expect(store.reach('two','player','contact')).toBe(false)
+  store.reach('one','player','contact')
+  store.forget()
+  await store.load('two')
+  expect(store.current('two')).toBeNull()
+  await store.load('one')
+  expect(JSON.parse([...saved.values()][0])).toEqual({role:'player',goal:'connect',done:['contact'],started:start})
+  expect(nextWeekStep(store.current('one')!,basic)?.action).toBe('log')
+  store.choose('one','player','match')
+  expect(nextWeekStep(store.current('one')!,{...basic,matched:true})?.action).toBe('assess')
+  expect(nextWeekStep(store.current('one')!,{...basic,rated:true,matched:true})?.action).toBe('card')
+  store.choose('one','coach')
+  expect(store.current('one')?.goal).toBeUndefined()
+ })
  it('starts only on a role selection and expires after seven days even if roles change',async()=>{
   const {store,advance,saved}=device()
   await store.load('player')

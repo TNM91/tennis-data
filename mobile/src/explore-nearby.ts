@@ -149,6 +149,7 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
   browse.classList.toggle('explore-other-events',openPlay)
   eventStatus.className=status&&(!loading||!visible.length)?'explore-nearby-message':'sr-only'
   eventStatus.textContent=status||`${visible.length} upcoming ${visible.length===1?'event':'events'}`
+  eventStatus.toggleAttribute('data-first-look',!loading&&!failed&&!visible.length)
   followups.innerHTML=(!loading&&local&&!visible.length?'<button class="secondary explore-nearby-followup" type="button" data-nearby-widen>Browse all areas</button>':'')+
    (!loading&&failed?'<button class="secondary explore-nearby-followup" type="button" data-nearby-retry>Try again</button>':'')
  }

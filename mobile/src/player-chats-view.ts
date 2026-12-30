@@ -1,6 +1,7 @@
 import { App } from '@capacitor/app'
 import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { Clipboard } from '@capacitor/clipboard'
+import {firstWeek} from './first-week'
 import {shareInvitation} from './team-contacts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -157,6 +158,7 @@ export function openPlayerChats(
     const revision=contactRequest
     const latest=await transport.inbox()
     if(!initial.browser&&active()&&revision===contactRequest){
+      if(latest.contacts.length&&firstWeek.current(owner)?.goal)firstWeek.reach(owner,'player','contact')
       await inviteNames.reconcile(latest.personalInvites,latest.connections?.history.filter(item=>!item.player))
       if(shared?.personalId&&!latest.personalInvites?.some(link=>link.id===shared?.personalId))shared=null
     }
@@ -821,7 +823,7 @@ export function openPlayerChats(
               <button class="secondary" type="button" data-hub-options aria-label="More options for ${html(contact.name)}" aria-expanded="false" aria-controls="player-tools-${html(contact.id)}">${nativeActionIcon('more')}</button>
             </div>
             <div id="player-tools-${html(contact.id)}" class="player-hub-tools" hidden>${playerTools(playerCard(contact.id))}${simpleButton('Remove<span class="sr-only"> '+html(contact.name)+'</span>','data-player-forget',contact.id)}</div></li>`).join('')}</ul>`:
-          inbox?.personalInvites?.length?'':`<p class="player-chat-hub-empty">${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
+          inbox?.personalInvites?.length?'':`<p class="player-chat-hub-empty"${inbox?' data-first-look':''}>${inbox?'Share a contact invite to save your first player. They can sign in or create a free account.':'Your saved players will appear here.'}</p>`}
       </section>
       <section class="player-chat-section player-chat-hub-rooms" aria-labelledby="player-hub-rooms"><div class="player-chat-hub-section-heading"><h3 id="player-hub-rooms">Conversations${conversations?` <span class="player-chat-hub-count">${conversations.length}</span>`:''}</h3></div>
         ${conversations?.length?`<ul>${conversations.map(item=>`<li><button class="secondary" type="button" data-player-room="${html(item.id)}">${teamChatAvatarHtml(item.title,item.logo)}<span class="player-chat-hub-room-title">${html(item.title)}</span>${item.unread?'<small>New</small>':''}<span class="player-chat-hub-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`:

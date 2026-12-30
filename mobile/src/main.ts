@@ -15,7 +15,7 @@ import {createUpdatesCounter} from './updates-counter'
 import {createChatUnreadCounter,paintChatsBadge,combinedChatUnread} from './chat-unread'
 import {createChatReceiptRefresh} from './chat-receipt-refresh'
 import {publishCoachMessageCounts} from './coach-message-catchup'
-import {createAppLinkHandoff,appLinkTitle,type AppLink} from './app-links'
+import {createAppLinkHandoff,appLinkTitle,invitePurpose,readAppLink,type AppLink} from './app-links'
 import {openSharedMatch} from './shared-match-view'
 import {openScheduleAcknowledgement} from './schedule-acknowledgement-view'
 import {openTeamInvite} from './team-invite-view'
@@ -276,6 +276,12 @@ const appLinks=createAppLinkHandoff((link,cold)=>{
   return
  }
  incoming.innerHTML='<p role="status"><strong>'+appLinkTitle(link)+'</strong><span>'+(session?'Ready to open in TenAceIQ.':'Sign in to continue to your shared link.')+'</span></p><button type="button" data-link-open>'+(session?'Open link':'Sign in')+'</button><button type="button" class="secondary" data-link-dismiss aria-label="Dismiss shared link">×</button>'
+ const purpose=invitePurpose(link)
+ incoming.toggleAttribute('data-invite',!!purpose)
+ if(purpose){
+  incoming.querySelector('p span')!.textContent=(session?'Continue to ':'Sign in or join free to ')+purpose+'.'
+  if(link.kind==='player-chat'&&link.practice)incoming.querySelector('strong')!.textContent='Practice invitation'
+ }
  incoming.querySelector('[data-link-dismiss]')!.addEventListener('click',()=>appLinks.clear())
  incoming.querySelector('[data-link-open]')!.addEventListener('click',()=>{
   if(session){resumeAppLink();return}
@@ -336,7 +342,7 @@ function resumeAppLink(){
   else if(link.kind==='team-invite')launchTeamInvite(link.href)
   else if(link.kind==='player-invite'||link.kind==='player-chat'){
    playerChats=openPlayerChats(client,owner,current,()=>{playerChats=null;if(current())openTeamRoom()},
-    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,practice:link.practice,closeToSource:!!(link.hit||link.practice)})
+    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,practice:link.practice,exhibition:link.exhibition,closeToSource:!!(link.hit||link.practice||link.exhibition)})
   }
   else if(link.kind==='league')competitions=openCompetitions(client,owner,current,'discover',()=>openTeamRoom(),undefined,undefined,link.id)
   else if(link.kind==='tournament')tournaments=openTournaments(client,owner,current,()=>{tournaments=null},undefined,undefined,'Close',link.id)
@@ -423,6 +429,24 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
   details = null
   app.dataset.state=entry==='account'?'sign-in':'signed-out'
   app.innerHTML=entry==='account'?signInHtml(storageUnavailable,message,email):welcomeHtml(storageUnavailable)
+  const invite=app.querySelector<HTMLFormElement>('.welcome-invite form')
+  if(invite){
+    const field=invite.querySelector('input')!,error=invite.querySelector<HTMLElement>('[role=alert]')!
+    const disclosure=invite.closest('details')!
+    disclosure.ontoggle=()=>{if(!disclosure.open){field.value='';error.textContent=''}}
+    invite.onsubmit=e=>{
+      e.preventDefault()
+      if(session||privacyOwner||!invite.isConnected)return
+      const value=field.value.trim(),link=readAppLink(value)
+      field.value=''
+      if(!link||!invitePurpose(link)||!appLinks.receive(value)){
+        error.textContent='Paste the full TenAceIQ invitation link from your message.'
+        field.focus()
+        return
+      }
+      login('account')
+    }
+  }
   if(typeof TIQ_SCHOOLS_BETA!=='undefined'&&TIQ_SCHOOLS_BETA){
     const schools=app.querySelector<HTMLButtonElement>('#welcome-schools')
     if(schools)schools.onclick=()=>{
@@ -458,6 +482,7 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
     ageScreen(app,age=>{
       if(!current())return
       if(age==='under13'){
+        appLinks.clear()
         try{localStorage.setItem('tiq-signup-paused','1')}catch{/* still stop */}
         stopped();return
       }
@@ -469,7 +494,7 @@ function login(entry:'welcome'|'account'='welcome',message='',email='') {
     biometricLogin?.dispose()
     recovery = showPasswordRecovery(app, client, () => login('account'))
   }
-  const signInForm=app.querySelector<HTMLFormElement>('form')
+  const signInForm=app.querySelector<HTMLFormElement>('.welcome-account form')
   if(signInForm)signInForm.onsubmit = async event => {
     event.preventDefault()
     const form = event.currentTarget as HTMLFormElement
@@ -1432,9 +1457,12 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})
       tiqAssessment=starterAssessment
+      let hasLoggedMatch=false
       personalMatchLog=mountPersonalMatchLog(matchLog,client,current.user.id,active,personalMatchForm,{
         seed:scorecard,backToTeamResults:scorecardEntry?.backToTeamResults,requestNavigation:guardNavigation,scoreReviewShortcut,
         onRecentScorecards:cards=>{
+          hasLoggedMatch=cards.length>0
+          if(active())firstWeek.refresh()
           starterAssessment.showRecentMatches(cards)
           if (active() && coachWorkspace && 'matchesUpdated' in coachWorkspace) coachWorkspace.matchesUpdated()
           syncMilestones()
@@ -1471,7 +1499,18 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       },starterAssessment.matchHistory,(button,skill)=>openPlan(button,undefined,null,undefined,{skill}))
       closeFirstWeek=mountFirstWeek(starterTiq,current.user.id,active,()=>!connection?.isSaving(),starterAssessment.recommendedTitle,(action,button)=>{
         const owner=current.user.id
-        if(action==='assess'){
+        if(action==='contacts'){
+          playerChats=openPlayerChats(client,owner,active,()=>{
+            playerChats=null
+            if(active()&&button.isConnected)button.focus({preventScroll:true})
+          },{closeToSource:true})
+        }else if(action==='log'){
+          const add=matchLog.querySelector<HTMLButtonElement>('[data-log-match]')
+          if(!hasLoggedMatch&&add&&!add.disabled)add.click()
+          else matchLog.querySelector<HTMLElement>('#personal-matches-title')?.focus({preventScroll:true})
+          matchLog.scrollIntoView({block:'start'})
+        }else if(action==='card')syncMilestones.previewCard()
+        else if(action==='assess'){
           starterTiq.querySelector<HTMLButtonElement>('[data-starter-edit]')?.click()
           starterTiq.querySelector('section')?.scrollIntoView({block:'start'})
         }else if(action==='drill'){
@@ -1489,7 +1528,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(action==='links'||pending)enterSpace(owner,button)
           else enterSpace(owner,button,links.length===1?links[0].id:{schedule:true})
         }else openDestination(action==='students'?'coach-workspace':action,button)
-      })
+      },()=>hasLoggedMatch,labAgenda)
       const labHeader=app.querySelector('.lab-scoreboard')
       labHeader?.insertAdjacentHTML('beforeend',labQuickActions())
       labHeader?.querySelectorAll<HTMLButtonElement>('[data-lab-fast]').forEach(button=>button.onclick=()=>{
@@ -1751,9 +1790,15 @@ function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTa
           const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await (opening??resolveOpeningScreen(owner,current).catch(()=>null))
           if(!current()||!destination)return
           openingOwner=owner
-          if(appLinks.peek()||destination==='lab')await lab()
+          // After the account and privacy checks, a direct invite needs no Lab requests.
+          const pending=appLinks.peek()
+          if(pending&&invitePurpose(pending)&&!document.querySelector('dialog[open]')){
+            app.dataset.state='ready'
+            resumeAppLink()
+            if(appLinks.peek())await lab()
+          }else if(pending||destination==='lab')await lab()
           else{app.dataset.state='ready';if(destination==='teams')openTeamRoom();else if(destination==='explore')openExplore();else showHub(destination)}
-          if(session?.user.id===owner&&!resume)openPreferredSpace(owner)
+          if(session?.user.id===owner&&!resume&&!pending)openPreferredSpace(owner)
         }else await lab()
       }else login()
       if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume();resumeSunday()}
@@ -1773,13 +1818,26 @@ function canRefreshLab(){
   !goals?.isOpen()&&!training?.isOpen()&&!competitions?.isOpen()&&!tournaments?.isOpen()&&!coachWorkspace?.isOpen()&&
   !hub&&!leagueOffice?.isOpen()&&!dataImports?.isOpen()
 }
+// Coming back online and returning to the foreground can coincide. Recheck
+// the owner and current screen at paint time so a new edit always wins.
+let pendingLabFrame:number|undefined
+function refreshVisibleLab(){
+ if(pendingLabFrame!==undefined)return
+ const visit=revision,owner=session?.user.id
+ pendingLabFrame=requestAnimationFrame(()=>{
+  pendingLabFrame=undefined
+  if(visit!==revision||owner!==session?.user.id||document.hidden)return
+  if(canRefreshLab())void lab().finally(()=>activityHandoff.resume())
+  else activityHandoff.resume()
+ })
+}
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     if(session)void nativePurchases.recover(session.user.id).catch(()=>{})
     client.auth.startAutoRefresh()
-    if(canRefreshLab())void lab().finally(()=>activityHandoff.resume())
+    if(canRefreshLab())refreshVisibleLab()
     else activityHandoff.resume()
   }
   else {if(!updates?.hasChild()){updates?.dispose();updates=null}labRatingTrends?.dispose();labRatingTrends=null;client.auth.stopAutoRefresh()}
 })
-window.addEventListener('online', () => {if(!document.hidden&&canRefreshLab())void lab()})
+window.addEventListener('online', () => {if(!document.hidden&&canRefreshLab())refreshVisibleLab()})

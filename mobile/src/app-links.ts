@@ -27,6 +27,10 @@ export function readAppLink(value:unknown):AppLink|null {
   }
   const room=u.searchParams.get('room'),hit=u.searchParams.get('hit')
   const practice=u.searchParams.get('practice')
+  const exhibition=u.searchParams.get('exhibition')
+  if(u.pathname===playerChatPath&&only(['room','exhibition'])&&teamChatMessageId(room)&&teamChatMessageId(exhibition)){
+   return {kind:'player-chat',id:room.toLowerCase(),exhibition:exhibition.toLowerCase()}
+  }
   if(u.pathname===playerChatPath&&only(['room','practice'])&&teamChatMessageId(room)&&teamChatMessageId(practice)){
    return {kind:'player-chat',id:room.toLowerCase(),practice:practice.toLowerCase()}
   }
@@ -45,6 +49,14 @@ export function readAppLink(value:unknown):AppLink|null {
 }
 export const appLinkTitle=(link:AppLink)=>({'coach-invite':'Coach invitation','team-invite':'Team invitation','player-invite':'Chat invitation','player-chat':'Player conversation',chat:'Team conversation',league:'TiQ league',tournament:'Tournament',match:'Match scorecard','schedule-confirmation':'Schedule confirmation'})[link.kind]
 
+export function invitePurpose(link:AppLink){
+ if(link.kind==='player-invite')return 'review the chat invitation'
+ if(link.kind==='team-invite')return 'review the team and choose whether to join'
+ if(link.kind==='coach-invite')return 'review your coaching connection'
+ if(link.kind==='chat')return 'open your team conversation'
+ if(link.kind==='player-chat')return link.practice?'view practice and reply':link.hit?'review the proposed times':link.exhibition?'open your exhibition match':'open your conversation'
+ return null
+}
 // One short-lived, memory-only handoff. Invitation tokens never reach device
 // storage, history, telemetry, or logs. A sign-out/account switch clears it.
 export function createAppLinkHandoff(changed:(link:AppLink|null,cold:boolean)=>void,source:Pick<typeof App,'addListener'|'getLaunchUrl'>=App,now=()=>Date.now()){

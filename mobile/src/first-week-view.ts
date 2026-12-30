@@ -1,10 +1,11 @@
-import {firstWeek,isWeekRole,nextWeekStep,weekDuration,type WeekRole,type WeekStep} from './first-week'
+import {firstWeek,goals,isPlayerGoal,isWeekRole,nextWeekStep,weekDuration,type WeekRole,type WeekStep} from './first-week'
+import {firstPartyBuild} from './build-scope'
 import {nativeActionIcon} from './native-action-icons'
 import websiteUi from '../generated/website-ui.json'
 import {workspaceState} from './workspaces'
 
 export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boolean,canOpen:()=>boolean,drillTitle:()=>string|undefined,
- open:(action:WeekStep['action']|'studio',button:HTMLButtonElement)=>void){
+ open:(action:WeekStep['action']|'studio',button:HTMLButtonElement)=>void,hasMatch:()=>boolean=()=>false,agenda?:HTMLElement){
  const guide=document.createElement('section')
  guide.className='lab-first-week'
  guide.hidden=true
@@ -27,12 +28,18 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   ${row('coach','Coach','Open Coach studio',websiteUi.icons.coach)}
   ${row('guardian','Guardian','Review family links and permissions',nativeActionIcon('members'))}
   ${row('compete','Organizer','Set up a league or tournament',websiteUi.icons.tournaments)}`
+ const path=document.createElement('details')
+ path.className='lab-player-path'
+ path.hidden=true
+ const labels=['My TiQ','Connect','Matches']
+ path.innerHTML=`<summary><span><small>MY FIRST WEEK</small><strong></strong></span><span aria-hidden="true">${nativeActionIcon('down')}</span></summary>
+  <div class="path-options">${goals.map((goal,i)=>`<button type="button" class="secondary" data-goal="${goal}"><span aria-hidden="true">${[websiteUi.icons.progress,websiteUi.icons.teams,websiteUi.icons.matchup][i]}</span>${['Rate my game','Invite a friend','Log a score'][i]}</button>`).join('')}</div>`
  starter.before(guide,choices)
  const guardian=choices.querySelector<HTMLButtonElement>('[data-role=guardian]')!
  const player=choices.querySelector<HTMLElement>('[data-role=player] [data-role-detail]')!
  const summary=choices.querySelector('summary')!
  const label=summary.querySelector<HTMLElement>('[data-week-label]')!
- let previous='',expiry:ReturnType<typeof setTimeout>|undefined
+ let previous='',expiry:ReturnType<typeof setTimeout>|undefined,loaded=false,selected=false
  const current=()=>active()&&choices.isConnected
  function resolve(){
   const {visible,pending,band}=workspaceState(owner)
@@ -42,11 +49,27 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   const rated=!!starter.querySelector('.starter-tiq-level')
   player.textContent=rated?'Continue my training':'Find my TiQ in 6 questions'
   if(!week||starter.querySelector('form')||week.role==='player'&&!starter.querySelector('[data-starter-edit]'))return null
-  return nextWeekStep(week,{rated,drill:drillTitle(),guardian:access})
+  return nextWeekStep(week,{rated,drill:drillTitle(),guardian:access,matched:hasMatch()})
  }
  function paint(){
   if(!current())return
   const step=resolve()
+  const selection=firstWeek.current(owner)
+  const rated=!!starter.querySelector('.starter-tiq-level')
+  const personalized=!!selection?.goal&&!!step
+  path.hidden=!firstPartyBuild||!loaded||!starter.querySelector('[data-starter-edit]')||!!starter.querySelector('form')||
+   !!selection&&!personalized||!selection&&(rated||hasMatch())
+  if(!path.hidden){
+   // Keep the initial choice in reach. Once chosen, keep changes next to progress.
+   if(!path.isConnected||selected!==personalized){
+    const anchor=personalized?guide:agenda??guide
+    anchor.before(path)
+    path.open=!selection&&!selected
+    selected=personalized
+   }
+   path.querySelector('strong')!.textContent=personalized?'Change my goal':'Pick your first goal'
+   path.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(selection?.goal===goals[i])))
+  }
   const signature=JSON.stringify(step)
   if(previous===signature)return
   previous=signature
@@ -74,10 +97,32 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
    line.max=step.steps.length
    line.value=count
    progress.append(line,complete?'Complete':count+' of '+step.steps.length)
+   if(personalized){
+    const track=document.createElement('div')
+    track.className='path-trail'
+    step.steps.forEach((done,i)=>{
+     const mark=document.createElement('span')
+     mark.textContent=(done?'✓ ':'')+labels[i]
+     mark.toggleAttribute('data-done',done)
+     track.append(mark)
+    })
+    progress.append(track)
+   }
   }
   next.querySelector('span')!.textContent=step.label
  }
  const ready=()=>current()&&canOpen()&&!document.querySelector('dialog[open]')
+ path.querySelectorAll('button').forEach(button=>button.onclick=()=>{
+  const goal=button.dataset.goal
+  if(!ready()||!isPlayerGoal(goal)||path.hidden)return
+  firstWeek.choose(owner,'player',goal)
+  path.open=false
+  choices.open=false
+  const step=resolve()
+  if(!step)return
+  next.focus({preventScroll:true})
+  open(goal==='connect'?'contacts':goal==='match'?'log':starter.querySelector('.starter-tiq-level')?'drill':'assess',next)
+ })
  next.onclick=()=>{
   if(!ready())return
   const step=resolve()
@@ -86,6 +131,7 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
  }
  hide.onclick=()=>{
   if(!ready())return
+  path.open=false
   void firstWeek.clear(owner)
   if(summary.getClientRects().length)summary.focus()
   else starter.querySelector<HTMLElement>('#starter-tiq-title')?.focus()
@@ -107,7 +153,7 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   }else open(({teams:'captain',coach:'studio',compete:'events'} as const)[role],button)
  })
  firstWeek.watch(paint)
- void firstWeek.load(owner).then(paint)
+ void firstWeek.load(owner).then(()=>{loaded=true;paint()})
  paint()
  return ()=>{clearTimeout(expiry);firstWeek.watch()}
 }

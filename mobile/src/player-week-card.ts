@@ -1,12 +1,19 @@
 export type WeekStat={label:string;value:string}
 
+// Only the packaged, public art is reusable. Never share a player's canvas or data.
+const images=new Map<string,Promise<HTMLImageElement>>()
+function load(src:string){
+ const cached=images.get(src)
+ if(cached){images.delete(src);images.set(src,cached);return cached}
+ const image=new Image()
+ image.src=src
+ const ready=image.decode().then(()=>image)
+ images.set(src,ready)
+ if(images.size>3)images.delete(images.keys().next().value!)
+ void ready.catch(()=>{if(images.get(src)===ready)images.delete(src)})
+ return ready
+}
 export async function shareArtwork(scene:string){
- const load=async(src:string)=>{
-  const image=new Image()
-  image.src=src
-  await image.decode()
-  return image
- }
  return Promise.all([load('brand/tennis/'+scene+'.webp'),load('brand/web/header-logo-transparent.png')])
 }
 export const weekArtwork=()=>shareArtwork('bench-v1')

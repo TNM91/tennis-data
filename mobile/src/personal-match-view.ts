@@ -379,6 +379,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const olderButton = history.querySelector<HTMLButtonElement>('[data-older-scorecards]')
     if (olderButton) olderButton.disabled = true
     status.textContent = older ? 'Loading older matches…' : 'Loading match history…'
+    status.removeAttribute('data-first-look')
     try {
       const page = await loadPersonalMatches(client, owner, active, older ? matches.at(-1) : undefined)
       if (!active()) return
@@ -389,6 +390,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       history.querySelector('[data-refresh-matches]')?.remove()
       paintHistory()
       status.textContent = receipt || (matches.length || posted.length || teamCards.length ? '' : 'Your first scorecard will appear here.')
+      status.toggleAttribute('data-first-look',!receipt&&!matches.length&&!posted.length&&!teamCards.length)
       if (previous) {
         const appended = [...history.querySelectorAll<HTMLButtonElement>('[data-open-scorecard]')]
           .find(button => page.matches.some(row => row.id === button.dataset.scorecardId && !previous.has(row.id)))
@@ -958,7 +960,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       captainStatus.textContent = 'Team court scores couldn’t load. Refresh My Lab to try again.'
       captainStatus.hidden = false
     }
-    if ((posted.length || teamCards?.length) && status.textContent === 'Your first scorecard will appear here.') status.textContent = ''
+    if ((posted.length || teamCards?.length) && status.hasAttribute('data-first-look')) {status.textContent='';status.removeAttribute('data-first-look')}
     if (!posted.length) return
     paintHistory()
   }).catch(() => {

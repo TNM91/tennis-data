@@ -7,6 +7,14 @@ import {androidAppLinks} from '../android-app-links'
 const root='https://www.tenaceiq.com',id='12345678-1234-4234-8234-123456789012'
 const playerInvite='a'.repeat(64)
 describe('native content links',()=>{
+ it('opens an exact exhibition, never a mixed destination',()=>{
+  const game='55555555-5555-4555-8555-555555555555'
+  const target=root+'/chats?room='+id+'&exhibition='+game
+  expect(readAppLink(target)).toEqual({kind:'player-chat',id,exhibition:game})
+  for(const suffix of ['&hit='+game,'&practice='+game,'&exhibition='+game,'&next=/account','#other']){
+   expect(readAppLink(target+suffix)).toBeNull()
+  }
+ })
  it('takes a practice reminder to one specific group and rejects mixed destinations',()=>{
   const practice='55555555-5555-4555-8555-555555555555'
   const href=root+'/chats?room='+id+'&practice='+practice

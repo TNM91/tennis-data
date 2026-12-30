@@ -304,6 +304,22 @@ export function mountSetupTrophyCase(
     }
   }
 
+  let waitingForCard=false
+  function previewCard(){
+    if(!active())return
+    const button=host.querySelector<HTMLButtonElement>('[data-player-profile-card]>button')
+    if(disclosure.open&&button){
+      waitingForCard=false
+      if(button.getAttribute('aria-expanded')!=='true')button.click()
+      button.focus({preventScroll:true})
+      button.scrollIntoView({block:'start'})
+      return
+    }
+    waitingForCard=true
+    if(!disclosure.open)disclosure.open=true
+    else if(!refresh.disabled)void load()
+    disclosure.querySelector('summary')?.focus()
+  }
   async function load() {
     if (!active() || refresh.disabled) return
     refresh.disabled = true
@@ -324,6 +340,7 @@ export function mountSetupTrophyCase(
       if (!stale) medals.innerHTML = coachMedalsHtml(data.coachMedals,Boolean(openFeedback))
       const trophies = readHonors(data.competitionTrophies)
       if(disclosure.open)bindPlayerCard(playerCard,client,owner,active,trophies??[],async()=>readCompetitionTrophies((await readTrophyCase()).competitionTrophies))
+      if(waitingForCard&&disclosure.open)previewCard()
       bindSeasonRecap(recap,client,owner,active,practice,{trophies,medals:data.coachMedals},cards??(()=>[]),
         (button,pick)=>openAction('training',button,{...pick,onSaved:()=>{if(active())void load()}}),openSeasonPlan)
       if (trophies !== null || !hasLoadedHonors) {
@@ -383,6 +400,7 @@ export function mountSetupTrophyCase(
   }
   refresh.onclick = () => { void load() }
   disclosure.ontoggle = () => {
+    if(!disclosure.open)waitingForCard=false
     const partner=host.querySelector<HTMLDetailsElement>('[data-partner-week]')
     if(partner&&!disclosure.open)partner.open=false
     if(!disclosure.open)host.querySelector('[data-season-recap]')?.replaceChildren()
@@ -395,5 +413,5 @@ export function mountSetupTrophyCase(
     disclosure.querySelector<HTMLElement>('summary')?.focus()
     void load()
   }
-  return syncMilestones
+  return Object.assign(syncMilestones,{previewCard})
 }

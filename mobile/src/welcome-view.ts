@@ -30,7 +30,13 @@ export function welcomeHtml(storageUnavailable:boolean){
     <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.account}</span>
     <span class="app-tool-copy"><strong id="welcome-account-title">Sign in or join free</strong><span id="welcome-account-detail">${html(APP_STORY.player)}</span></span>
     <span aria-hidden="true">›</span>
-   </button>${biometricEntry}`}
+   </button>${biometricEntry}
+   ${firstPartyBuild?`<details class="welcome-invite"><summary>Have an invite link?</summary>
+    <form autocomplete="off" novalidate>
+     <label>Paste your TenAceIQ link<input type="url" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="invite-help"></label>
+     <p id="invite-help">Sign in or create a free account to open your invitation.</p>
+     <p role="alert"></p><button type="submit" class="secondary">Continue with invite</button>
+    </form></details>`:''}`}
   </div>
   ${accountLinksHtml}
  </div>`

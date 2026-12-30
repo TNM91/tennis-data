@@ -2,13 +2,16 @@ import type {SupportedStorage} from '@supabase/auth-js'
 import {getNativeAuthStorage} from '../../lib/native-auth-storage'
 
 const roles = ['player','teams','coach','compete','guardian'] as const
-const facts = ['practice','team','invite','student','assignment','league','tournament'] as const
+const facts = ['practice','team','invite','student','assignment','league','tournament','contact'] as const
+export const goals = ['rate','connect','match'] as const
+export type PlayerGoal = typeof goals[number]
+export const isPlayerGoal=(value:unknown):value is PlayerGoal=>goals.some(goal=>goal===value)
 export type WeekRole = typeof roles[number]
 export type WeekFact = typeof facts[number]
-export type FirstWeek = {role:WeekRole;started:number;done:WeekFact[]}
-type WeekAction = 'assess'|'drill'|'report'|'captain'|'chats'|'students'|'events'|'links'|'dashboard'|'league-draft'|'tournament-desk'
+export type FirstWeek = {role:WeekRole;started:number;done:WeekFact[];goal?:PlayerGoal}
+type WeekAction = 'assess'|'drill'|'report'|'captain'|'chats'|'students'|'events'|'links'|'dashboard'|'league-draft'|'tournament-desk'|'contacts'|'log'|'card'
 export type WeekStep = {role:string;steps:readonly boolean[];title:string;hint:string;action:WeekAction;label:string}
-export type WeekContext = {rated:boolean;guardian:'pending'|'linked'|'none';drill?:string}
+export type WeekContext = {rated:boolean;guardian:'pending'|'linked'|'none';drill?:string;matched?:boolean}
 
 export const isWeekRole = (value:unknown):value is WeekRole => roles.some(role=>role===value)
 export const weekDuration = 7*24*60*60*1000
@@ -20,7 +23,8 @@ export function readFirstWeek(raw:string|null,now:number):FirstWeek|null{
  try{
   const value=JSON.parse(raw)
   if(!isWeekRole(value.role)||!inWeek(value.started,now)||!Array.isArray(value.done))return null
-  return {role:value.role,started:value.started,done:facts.filter(fact=>value.done.includes(fact))}
+  return {role:value.role,started:value.started,done:facts.filter(fact=>value.done.includes(fact)),
+   ...(value.role==='player'&&isPlayerGoal(value.goal)?{goal:value.goal}:{})}
  }catch{return null}
 }
 
@@ -32,6 +36,15 @@ export function nextWeekStep(week:FirstWeek,context:WeekContext):WeekStep|null{
  }
  switch(week.role){
   case 'player':{
+   if(week.goal){
+    const progress=[context.rated,has('contact'),!!context.matched]
+    const order=week.goal==='match'?[2,0,1]:week.goal==='connect'?[1,2,0]:[0,1,2]
+    const next=order.find(i=>!progress[i])
+    if(next===0)return step('Player',progress,'Find your TiQ','Rate six skills and get a drill picked for your game.','assess','Start assessment')
+    if(next===1)return step('Player',progress,'Line up a hitting partner','Open Contacts to invite someone you know or pick a player you’ve already added.','contacts','Open contacts')
+    if(next===2)return step('Player',progress,'Save your first match','Log a score to start tracking your form. Your match log is private.','log','Open match log')
+    return step('Player',progress,'Your player card is ready','Choose what to show and preview your card before sharing.','card','Preview my card')
+   }
    const progress=[context.rated,has('practice')]
    if(!context.rated)return step('Player',progress,'Find your TiQ','Rate six skills to get a drill picked for your game.','assess','Start assessment')
    if(!has('practice'))return step('Player',progress,'Put your TiQ to work',context.drill?'Try '+context.drill+' and save your session.':'Choose a drill and save your session.','drill',context.drill?'Start my drill':'Choose a drill')
@@ -98,10 +111,11 @@ export function firstWeekStore(storage:()=>SupportedStorage,now:()=>number=Date.
     if(raw&&!week)void persist(id,null)
    }catch{ /* Optional guidance must never prevent the app from opening. */ }
   },
-  choose(id:string,role:WeekRole){
+  choose(id:string,role:WeekRole,goal?:PlayerGoal){
    if(!id||owner!==id)return
    const prior=current(id)
-   if(prior?.role!==role)update(id,{role,started:prior?.started??now(),done:prior?.done??[]})
+   const selected=role==='player'&&isPlayerGoal(goal)?goal:undefined
+   if(prior?.role!==role||prior.goal!==selected)update(id,{role,started:prior?.started??now(),done:prior?.done??[],...(selected?{goal:selected}:{})})
   },
   reach(id:string,role:WeekRole,...progress:WeekFact[]){
    const prior=current(id)

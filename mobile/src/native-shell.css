@@ -282,3 +282,66 @@ body[data-screen] :is(button,summary,a[href]) {touch-action:manipulation}
 @media(prefers-reduced-transparency:reduce) {
  body[data-screen] :is(.lab-up-next,.compete-next-match,.app-hub-tools) button.app-tool {background-color:#102747}
 }
+
+/* First-week choices, invite entry and card studio. */
+body[data-screen=lab] #app .lab-player-path:not([hidden]) {
+ background:linear-gradient(90deg,#091d39,rgba(8,28,56,.88) 45%,rgba(9,26,49,.2)),url("./brand/tennis/daybreak-v1.webp") right center/cover;
+ border:1px solid #385884;border-radius:20px;min-width:0;margin:0 0 12px;overflow-wrap:anywhere;box-shadow:inset 0 1px 0 #aed3ff18
+}
+#app .lab-player-path summary,#app .welcome-invite summary {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;min-height:48px;list-style:none;text-align:left;color:white
+}
+.lab-player-path summary::-webkit-details-marker,.welcome-invite summary::-webkit-details-marker {display:none}
+.lab-player-path summary small {display:block;color:var(--premium-lime);letter-spacing:.14em;font-size:.7rem;font-weight:760;margin-bottom:6px}
+.lab-player-path strong {display:block;font-size:1.22rem;line-height:1.2;letter-spacing:-.025em;text-shadow:0 1px 5px #05162c}
+.lab-player-path summary span[aria-hidden] {display:grid;place-items:center;border-radius:50%;background:#071e3beb;width:30px;height:30px;flex:none}
+.lab-player-path summary svg {width:18px;height:18px}
+.lab-player-path[open] summary svg {transform:rotate(180deg)}
+.lab-player-path .path-options,[data-player-profile-card] .player-designs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.lab-player-path .path-options {padding:0 10px 10px}
+#app .lab-player-path button.secondary,#app .player-designs button.secondary {
+ margin:0;display:grid;place-items:center;align-content:center;gap:6px;min-width:0;min-height:48px;padding:10px 3px;
+ border:1px solid #51739e;border-radius:14px;background:rgba(7,26,51,.94);color:#edf5ff;
+ font-size:.84rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere;text-wrap:balance
+}
+#app :is(.path-options,.player-designs) button.secondary[aria-pressed=true] {
+ border-color:var(--premium-lime);background:linear-gradient(135deg,#19386a,#0c2844);color:var(--premium-lime)
+}
+@media(max-width:22rem) {
+ .lab-player-path .path-options,[data-player-profile-card] .player-designs {grid-template-columns:minmax(0,1fr)}
+ #app .lab-player-path button.secondary {grid-template-columns:30px auto;justify-content:start;padding:8px 14px}
+}
+.path-options button span {display:grid;place-items:center}
+.path-options svg {width:25px;height:25px}
+.lab-first-week .week-steps:has(.path-trail) {flex-wrap:wrap;gap:8px}
+.path-trail {display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;width:100%;color:#bad1f3}
+.path-trail [data-done] {color:var(--premium-lime)}
+#app :is(.lab-player-path,.welcome-invite,.player-designs) :is(button,summary):focus-visible {outline:2px solid #a3dcff;outline-offset:-4px}
+.player-designs {margin:10px 0 14px}
+#app [data-player-profile-card] .player-card-choice[hidden] {display:none}
+#app [data-player-profile-card] canvas {border-radius:17px;box-shadow:0 0 0 1px #446695,0 9px 23px #01091455}
+#app [data-player-profile-card]>button {scroll-margin-top:calc(env(safe-area-inset-top,0px) + 18px)}
+#app .welcome-invite {min-width:0;overflow-wrap:anywhere;text-align:start;background:#0a1c34;border:1px solid #38577c;border-radius:18px}
+#app .welcome-invite summary {color:#cce5ff;font-weight:650}
+.welcome-invite summary:after {content:'+';color:var(--premium-lime);font-size:1.22rem}
+.welcome-invite[open] summary:after {content:'−'}
+body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-invite] {
+ grid-template-columns:minmax(0,1fr) 44px;background:linear-gradient(117deg,#112e56,#091b33);padding:12px 10px 12px 16px;margin-bottom:0
+}
+body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-invite] p {grid-column:1}
+body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-invite] [data-link-open] {display:none}
+body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-invite] button {padding:0;min-height:44px}
+.app-link-handoff[data-invite] strong {color:var(--premium-lime);letter-spacing:.015em}
+#app .welcome-invite form {padding:0 14px 14px;display:grid;gap:9px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#app .welcome-invite input {width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+#app .welcome-invite p {font-size:.875rem;margin:0}
+#app .welcome-invite p:empty {display:none}
+#app [data-personal-status][data-first-look]:not(:empty,[hidden]),#app .explore-nearby-message[data-first-look]:not([hidden]),.player-chats-dialog .player-chat-hub-empty[data-first-look]:not([hidden]) {
+ border-radius:16px;overflow-wrap:anywhere;text-align:start;line-height:1.45;font-size:.94rem;
+ background:linear-gradient(90deg,#091c35 0%,rgba(9,28,53,.92) 50%,rgba(9,28,53,.35)),var(--first-scene) center right/cover;
+ border:1px solid #36577c;color:#e0edff;min-height:85px;display:flex;align-items:center;
+ padding:15px clamp(45px,24%,115px) 15px 15px;box-sizing:border-box
+}
+[data-personal-status][data-first-look] {--first-scene:url("./brand/tennis/results-v1.webp")}
+.explore-nearby-message[data-first-look] {--first-scene:url("./brand/tennis/daybreak-v1.webp")}
+.player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v1.webp")}
