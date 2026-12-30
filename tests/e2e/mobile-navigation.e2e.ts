@@ -3851,7 +3851,7 @@ test('a group link survives sign-in and opens the exact group for the guest',asy
  await useFirstPartyNavigation(page)
  const link='https://www.tenaceiq.com/chats/join?invite='+'b'.repeat(64)
  await page.goto(origin+'/?signedOut=1&player-chat=1&group-invite=1&link='+encodeURIComponent(link))
- await expect(page.getByLabel('Shared link',{exact:true})).toContainText('Sign in to continue')
+ await expect(page.getByLabel('Shared link',{exact:true})).toContainText('Sign in or join free to review the chat invitation.')
  await page.locator('[data-link-open]').click()
  await page.locator('.welcome-account form input[name=email]').fill('preview@example.test')
  await page.locator('.welcome-account form input[name=password]').fill('synthetic-password')
@@ -23004,7 +23004,15 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
    return image.naturalWidth===3*image.naturalHeight&&el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1
   },file)).toBe(true)
   if(tab==='My Lab'){
-   await expect(page.locator('.lab-up-next').first()).toBeInViewport()
+   const daily=page.locator('.lab-today')
+   await expect(daily.locator('[data-today-state]')).not.toContainText('Checking your calendar')
+   await expect(daily.getByRole('heading',{name:'Your tennis today'})).toBeInViewport()
+   // Empty calendars leave a zero-height slot. Check the action a player actually sees.
+   if(await daily.locator('[data-calendar-state=event]').isVisible()){
+    await expect(daily.locator('[data-calendar-state=event]')).toBeInViewport()
+   }else{
+    await expect(page.locator('.lab-player-path [data-goal=match]')).toBeInViewport()
+   }
    expect(await header.locator('h1').evaluate(el=>el.clientHeight<=parseFloat(getComputedStyle(el).lineHeight)+1)).toBe(true)
   }
   if(tab==='Explore')await expect(header.locator('#explore-area')).toBeEnabled()
@@ -27283,6 +27291,10 @@ test('My Lab daily agenda opens the pending reply and weekly recap directly',asy
  await expect(reply).toContainText('Return + first ball')
  const event=daily.locator('[data-calendar-state=event]')
  await expect(event.locator('.match-day-stamp b')).toHaveText('18')
+ await expect(page.locator('.lab-today + .lab-player-path')).toBeVisible()
+ await page.setViewportSize({width:320,height:740})
+ await expect(event).toBeInViewport()
+ await page.setViewportSize({width:390,height:844})
  await expect(event).toBeInViewport({ratio:1})
  await expect(daily.locator('.daily-focus')).toBeVisible()
  expect((await event.boundingBox())!.y).toBeLessThan((await daily.locator('.daily-focus').boundingBox())!.y)

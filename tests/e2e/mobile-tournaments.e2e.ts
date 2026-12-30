@@ -1746,6 +1746,7 @@ test('tournament schedule draft: detached forms and old discard controls cannot 
 })
 
 test('tournament schedule draft: declined saves keep fields and the unchanged same-write retry still recovers a lost reply',async({page})=>{
+ multiStepJourney(page)
  const {editor,plan,prompt}=await openTournamentSlotDraft(page),court=editor.getByLabel('Court',{exact:true})
  await court.fill('Court 9');await editor.getByLabel('Start time').fill('11:00');await editor.getByRole('button',{name:'Save time and court',exact:true}).click();await expect(editor.getByRole('alert')).toContainText('already booked')
  await editor.getByRole('button',{name:'Back to draw',exact:true}).click();await prompt.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(court).toHaveValue('Court 9');await expect(editor.getByLabel('Start time')).toBeFocused();await expect(editor.getByLabel('Start time')).toHaveValue('11:00')

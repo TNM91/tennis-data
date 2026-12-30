@@ -239,6 +239,10 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
      open(b,item,afterClose)
     })
     const pending=remaining.filter(item=>item.matchNeedsReply||item.source==='team'&&item.kind==='practice'&&item.readiness.startsWith('No reply yet'))
+    if(today.hasAttribute('data-upcoming')!==!!remaining.length){
+     today.toggleAttribute('data-upcoming',!!remaining.length)
+     today.dispatchEvent(new Event('agendachange'))
+    }
     const next=pending[0]
     const state=today.querySelector<HTMLElement>('[data-today-state]')!
     const replies=today.querySelector<HTMLButtonElement>('[data-today-replies]')!
