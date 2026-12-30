@@ -535,8 +535,9 @@ export function openPlayerChats(
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
     const handoff = directDraft?.target === target ? directDraft : undefined
-    await loadRoom(roomId,invite || handoff || plan==='quick'||typeof plan==='object' ? target : undefined)
+    await loadRoom(roomId,invite || initial.connection?.id===target || handoff || plan==='quick'||typeof plan==='object' ? target : undefined)
     if(!active()||!room)return
+    if(!plan&&initial.connection?.id===target)focusConnectionMessage=true
     if(handoff && !draft){
       draft=handoff.text
       if(practiceInvite)invitedPlayer=target

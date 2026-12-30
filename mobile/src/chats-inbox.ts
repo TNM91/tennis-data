@@ -55,9 +55,11 @@ export function chatsStartActionHtml(kind:keyof typeof chatStartActions){
 }
 
 function chatsHeading(loading=false){
- return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading':''}"><h1 tabindex="-1">Chats</h1>
- ${loading?'<span class="inbox-progress" role="status">Loading chats…</span>':firstPartyBuild?`<div class="chats-compose-actions">
- <button type="button" class="secondary" data-player-chats>Contacts</button>
+ return `<header class="chats-intro${firstPartyBuild?' chats-organized-heading':''}">${firstPartyBuild?'<div class="chats-heading-copy">':''}<h1 tabindex="-1">Chats</h1>
+ ${firstPartyBuild?'<p class="chats-tagline">Plan your next hit.</p></div>':''}
+ ${loading?'<span class="inbox-progress" role="status">Loading chats…</span>':firstPartyBuild?`<div class="chats-compose-actions" role="group" aria-label="Chat shortcuts">
+ <button type="button" class="secondary" data-player-chats aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('profile')}</span>Contacts</button>
+ <button type="button" class="secondary" data-inbox-teams aria-pressed="false" aria-controls="inbox-matches"><span aria-hidden="true">${nativeActionIcon('members')}</span>Teams</button>
  <button type="button" class="secondary" data-chat-start aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>New</button>
  </div>`:''}</header>`
 }
@@ -69,7 +71,8 @@ export function chatsInboxHtml(data:NativeTeamData){
  ${firstPartyBuild?`<section class="connection-update" aria-label="New connections" data-connection-updates hidden></section>
  <div class="chats-inbox-find" role="search" aria-label="Chat inbox">
  <label class="chats-inbox-search" for="chat-inbox-search">${nativeActionIcon('search')}<span class="sr-only">Search chats</span>
- <input type="search" id="chat-inbox-search" placeholder="Search chats" maxlength="160" autocomplete="off" enterkeyhint="search"></label>
+ <input type="search" id="chat-inbox-search" placeholder="Chats or players" maxlength="160" autocomplete="off" enterkeyhint="search" aria-describedby="chat-search-scope"></label>
+ <span class="sr-only" id="chat-search-scope">Search conversations, teams and saved players.</span>
  <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>
  </div>
  <div class="chats-inbox-toolbar">
@@ -77,12 +80,18 @@ export function chatsInboxHtml(data:NativeTeamData){
  <button type="button" class="secondary" data-chat-inbox-hidden aria-pressed="false">Hidden chats</button><div class="chat-inbox-order"><label class="sr-only" for="chat-inbox-sort">View</label><select id="chat-inbox-sort" data-chat-inbox-order><option value="sections">By section</option><option value="recent">Recent</option></select>${nativeActionIcon('down')}</div>
  </div>
  <p id="chat-preview-info" role="status" hidden>Shows the last message from player chats you open during this visit. Previews clear when you leave Chats.</p>
- <section class="native-section-group chat-inbox-organized" data-chats-find aria-labelledby="chat-inbox-results" hidden>
+ <section class="native-section-group chat-inbox-organized" id="inbox-matches" data-chats-find aria-labelledby="chat-inbox-results" hidden>
  <div class="chats-section-heading"><h2 id="chat-inbox-results">Search results</h2>
  <button type="button" class="secondary" data-inbox-clear>Clear filters</button></div>
+ <div class="team-chat-shortcuts" data-team-shortcuts hidden>
+ <button type="button" class="secondary" data-team-create aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plus')}</span>Create a team</button>
+ <button type="button" class="secondary" data-team-join aria-haspopup="dialog"><span aria-hidden="true">${nativeActionIcon('plane')}</span>Join team</button>
+ </div>
  <p class="chats-inbox-find-status" role="status"></p>
  <button type="button" class="secondary" data-inbox-retry hidden>Refresh chats</button>
- <ul role="list"></ul>
+ <ul role="list" data-chat-matches></ul>
+ <section class="native-section-group chat-player-matches" aria-label="Saved players" hidden></section>
+ <button type="button" class="secondary" data-inbox-contacts aria-haspopup="dialog" hidden>Invite from Contacts <span aria-hidden="true">›</span></button>
  </section>
  <section class="native-section-group chat-inbox-organized" data-chats-pinned aria-label="Pinned" hidden><h2>Pinned</h2><ul role="list"></ul></section>
  <section class="native-section-group chat-inbox-organized" data-chats-recent aria-label="Recent" hidden>

@@ -4,8 +4,8 @@ import {nativeActionIcon} from './native-action-icons'
 type ChatStart='chat'|'create'|'join'
 const choices=[
  {action:'chat',title:'New chat',detail:'Message a player or start a group.',icon:websiteUi.icons.teams},
- {action:'create',title:'Create a team',detail:'Bring your team’s chats and practices together.',icon:nativeActionIcon('members')},
- {action:'join',title:'Join team',detail:'Use an invite from your captain.',icon:nativeActionIcon('plane')},
+ {action:'create',title:'Create a team',detail:'Invite teammates and plan practices.',icon:nativeActionIcon('members')},
+ {action:'join',title:'Join team',detail:'Use your captain’s invite.',icon:nativeActionIcon('plane')},
 ] as const
 
 export function openChatStart(current:()=>boolean,choose:(action:ChatStart)=>void,closed:()=>void){

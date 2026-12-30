@@ -7576,23 +7576,10 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
  body[data-screen="teams"] .chats-organized-heading {
   --header-scene:url("./brand/tennis/bench-v1.webp");
   background:linear-gradient(90deg,#031427 4%,#031427d9 34%,transparent 73%),
-   #031427 var(--header-scene) right center / contain no-repeat;
- }
- /* Keep both actions clear of the racket heads at larger text sizes. */
- body[data-screen="teams"] .chats-organized-heading .chats-compose-actions {
-  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
-  inline-size:min(66%,12rem);align-items:stretch;
- }
- body[data-screen="teams"] .chats-organized-heading .chats-compose-actions button {
-  min-inline-size:0;padding-inline:4px;justify-content:center;gap:4px;
+   #031427 var(--header-scene) right top / contain no-repeat;
  }
  body[data-screen="teams"] .chats-organized-heading h1,
  body[data-screen="more"] .app-hub-heading-compact h1 { font-size:clamp(1.5rem,8.5vw,2.4rem); }
- @media (max-width:374px) {
-  body[data-screen="teams"] .chats-organized-heading {
-   padding-inline:12px;background-position:center,right top;background-size:auto,94% auto;
-  }
- }
 }
 
 /* Match Day section photography stays separate from ranking and award data. */

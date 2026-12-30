@@ -10,7 +10,7 @@ export function newConnections(inbox?:PlayerChatInbox|null){
   })??[]
 }
 
-export type ConnectionIntent={id:string;invite:string;plan:boolean}
+export type ConnectionIntent={id:string;invite?:string;plan:boolean}
 
 // Keep the name and the action attached to the same verified inbox snapshot.
 export function showConnectionUpdate(host:HTMLElement,inbox:PlayerChatInbox|null,

@@ -741,10 +741,21 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    matchBrief.reset()
    app.innerHTML=chatsInboxHtml(snapshot)
    coachInbox.mount(app.querySelector<HTMLElement>('[data-coach-chats]')!)
-   const openTeam=(choice:TeamScope)=>{
+   const openTeam=(choice:TeamScope,tools=false)=>{
     if(!valid()||!inbox)return
     freshDraft();inbox=false;selected={teamName:choice.teamName,leagueName:choice.leagueName,flight:choice.flight,
-     ...(choice.chatRoomId?{chatRoomId:choice.chatRoomId}:{})};tab='Conversation';void load()
+     ...(choice.chatRoomId?{chatRoomId:choice.chatRoomId}:{})};tab='Conversation'
+    const requested=load()
+    if(tools){
+     const request=revision
+     void requested.then(()=>{
+      if(!valid()||inbox||revision!==request||!snapshot?.room)return
+      const menu=app.querySelector<HTMLDetailsElement>('.chat-room-options')
+      if(!menu)return
+      menu.open=true
+      menu.querySelector<HTMLElement>('[data-close-team-tools]')?.focus({preventScroll:true})
+     })
+    }
    }
    inboxView=bindChatsInbox(app,snapshot.teams,inboxFilter,alerts?.unread()??null,openTeam,()=>valid()&&inbox,()=>loadCaptainChatSetup(client,userId,()=>valid()&&inbox),(scope,trigger)=>{
     if(!valid()||!inbox||teamDialog?.isOpen())return
@@ -766,6 +777,8 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    const players=app.querySelector<HTMLButtonElement>('[data-player-chats]')
    if(players)players.onclick=()=>openPlayer(undefined,players)
+   const addContact=app.querySelector<HTMLButtonElement>('[data-inbox-contacts]')
+   if(addContact)addContact.onclick=()=>openPlayer(undefined,addContact)
    if(inboxOrder){
     const ownerChats=playerChatsForAccount(client,userId,()=>valid()&&inbox)
     const updates=app.querySelector<HTMLElement>('[data-connection-updates]')
@@ -782,10 +795,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      if(updates?.isConnected&&players&&valid()&&inbox&&current===request){
       showConnectionUpdate(updates,latest,trigger=>openPlayer(undefined,trigger),action=>openPlayer(undefined,players,false,action))
      }
-     return latest.rooms
+     return latest
     },openPlayer,openTeam,
      chatFilters,{snapshot:coachInbox.searchSnapshot,open:coachInbox.openConnection,setPins:coachInbox.setPins,setHidden:coachInbox.setHidden},
-     ()=>Promise.all([alerts?.refresh(),coachInbox.refresh()]))
+     ()=>Promise.all([alerts?.refresh(),coachInbox.refresh()]),
+     (intent,trigger)=>openPlayer(undefined,trigger,false,intent))
     organizedInbox.updateUnread(alerts?.unread()??null)
    }
    const createTeam=(trigger:HTMLButtonElement)=>{
@@ -805,6 +819,10 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    const create=app.querySelector<HTMLButtonElement>('#create-private-team')
    if(create)create.onclick=()=>createTeam(create)
+   const addTeam=app.querySelector<HTMLButtonElement>('[data-team-create]')
+   if(addTeam)addTeam.onclick=()=>createTeam(addTeam)
+   const joinTeam=app.querySelector<HTMLButtonElement>('[data-team-join]')
+   if(joinTeam)joinTeam.onclick=openInvite
    const start=app.querySelector<HTMLButtonElement>('[data-chat-start]')
    if(start)start.onclick=()=>{
     if(!valid()||!inbox||teamDialog?.isOpen())return
@@ -828,7 +846,12 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
      return
     }
    }
-   app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true});return
+   const restore=chatFilters.returnToTools
+   delete chatFilters.returnToTools
+   const tool=restore&&Array.from(app.querySelectorAll<HTMLButtonElement>('[data-organized-tools]')).find(button=>button.dataset.focusKey===restore)
+   if(tool)tool.focus()
+   else app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
+   return
   }
   const priorFind=app.querySelector<HTMLFormElement>('#chat-quick-find-panel'),findInput=priorFind?.querySelector<HTMLInputElement>('#chat-search'),findCaret=findInput&&document.activeElement===findInput?{start:findInput.selectionStart,end:findInput.selectionEnd}:null
   const previousScroll=historyScroll,oldInput=app.querySelector<HTMLTextAreaElement>('#chat-draft')

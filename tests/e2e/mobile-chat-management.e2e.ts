@@ -51,7 +51,7 @@ test.beforeAll(async()=>{
  else{
   host.innerHTML=chatsInboxHtml({teams:[scope],room:null} as any);
   coachInbox=createCoachChatsInbox(client,owner,current,()=>null,()=>{},()=>organizer?.refreshCoach());coachInbox.mount(host.querySelector('[data-coach-chats]')!);
-  organizer=mountChatInboxOrder(host,[scope],preferences,async()=>[{id:group,title:'Friday hits',group:true,unread:false}],()=>result('player'),()=>result('team'),{query:'',unreadOnly:false},{snapshot:()=>coachInbox.searchSnapshot(),open:()=>result('coach'),setPins:(keys,toggle)=>coachInbox.setPins(keys,toggle),setHidden:(keys,hide)=>coachInbox.setHidden(keys,hide)},async()=>{});
+  organizer=mountChatInboxOrder(host,[scope],preferences,async()=>({contacts:[],rooms:[{id:group,title:'Friday hits',group:true,unread:false}]}),()=>result('player'),()=>result('team'),{query:'',unreadOnly:false},{snapshot:()=>coachInbox.searchSnapshot(),open:()=>result('coach'),setPins:(keys,toggle)=>coachInbox.setPins(keys,toggle),setHidden:(keys,hide)=>coachInbox.setHidden(keys,hide)},async()=>{},()=>result('contact'));
   organizer.updateUnread({owner,teams:[],coach:{available:true,connections:[]}} as any);
  }
  Object.assign((window as any).fixture,{invalidate:()=>{active=false;view?.dispose();organizer?.dispose();coachInbox?.dispose()},switchAccount:()=>{account=${JSON.stringify(member)}},back:()=>view?.back?.()});
