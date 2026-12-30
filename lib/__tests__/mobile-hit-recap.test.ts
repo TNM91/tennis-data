@@ -1,6 +1,8 @@
-import {describe,it,expect,vi} from 'vitest'
+import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest'
 import {hitBreakdown,hitComparison,hitPractice} from '../../mobile/src/hit-recap'
-import {reviewKey} from '../../mobile/src/tiq-progress-keys'
+import {reviewKey,hitPlansKey} from '../../mobile/src/tiq-progress-keys'
+import {answerHitPlan,forgetHitPlan,openingFeedback,rememberHitPlan,seenHitPlan} from '../../mobile/src/hit-plan-feedback'
+import {clearMonthlyGoal} from '../../mobile/src/monthly-goal'
 import {reviewFingerprint} from '../../mobile/src/tiq-match-review'
 import {confirmedRematch,previousHitIds,recentHitIds,type PersonalMatch} from '../../mobile/src/personal-match-data'
 import {drillGamePlan} from '../../mobile/src/tiq-game-plan'
@@ -18,6 +20,75 @@ function hit(day:number):CalendarChatHit{
   return {date,id:'hit-'+day,time:'14:00',startsAt:date+'T20:00:00Z',clubId:'vetta-west',status:'accepted',
     proposedBy:'player',partner:'Jamie',room:'same-chat'}
 }
+
+describe('game plan follow-up',()=>{
+  const store=new Map<string,string>()
+  const owner='player',id='return-depth-lane'
+  beforeEach(()=>{
+    store.clear()
+    vi.spyOn(Date,'now').mockReturnValue(Date.parse(hit(15).startsAt))
+    vi.stubGlobal('localStorage',{
+      getItem:(k:string)=>store.get(k)??null,
+      setItem:(k:string,v:string)=>store.set(k,v),
+      removeItem:(k:string)=>store.delete(k)
+    })
+  })
+  afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()})
+
+  it('only offers the confirmed opening actually displayed on this account, date, hit and format',()=>{
+    rememberHitPlan(owner,hit(15),'singles',id,false)
+    rememberHitPlan(owner,{...hit(16),status:'proposed'},'singles',id,false)
+    rememberHitPlan(owner,hit(16),'singles','doubles-return-first-move',false)
+    expect(store.size).toBe(0)
+    rememberHitPlan(owner,hit(16),'singles',id,false)
+    expect(seenHitPlan(owner,match)?.drill).toBe(id)
+    expect(seenHitPlan('other',match)).toBeUndefined()
+    expect(seenHitPlan(owner,{...match,match_date:'2026-11-17'})).toBeUndefined()
+    expect(seenHitPlan(owner,{...match,chat_hit_id:'another-hit'})).toBeUndefined()
+    expect(seenHitPlan(owner,{...match,format:'doubles'})).toBeUndefined()
+    expect(openingFeedback(owner,match)).toBeUndefined()
+    expect(store.get(hitPlansKey(owner))).not.toMatch(/Jamie|vetta|6-4|same-chat|Return through/)
+  })
+  it('uses the answer rather than the result, preserves a successful variation and allows clearing',()=>{
+    rememberHitPlan(owner,hit(16),'singles',id,true)
+    const seen=seenHitPlan(owner,match)!
+    const worked=answerHitPlan(owner,match,seen,'worked')!
+    expect(openingFeedback(owner,{...match,outcome:'Lost'})).toMatchObject({id,alternate:true})
+    expect(answerHitPlan(owner,match,seen,'adjust')).toBeUndefined()
+    const adjust=answerHitPlan(owner,match,worked,'adjust')!
+    expect(hitPractice(owner,[match],null)).toMatchObject({id,alternate:false,label:'New opening'})
+    expect(openingFeedback(owner,{...match,id:'replacement'})).toBeUndefined()
+    const skipped=answerHitPlan(owner,match,adjust,'skipped')!
+    expect(openingFeedback(owner,match)).toBeUndefined()
+    expect(answerHitPlan(owner,match,skipped,'skipped')?.answer).toBeUndefined()
+    expect(seenHitPlan(owner,match)?.answer).toBeUndefined()
+  })
+  it('keeps an explicit post-match drill or skill ahead of an earlier tactic',()=>{
+    rememberHitPlan(owner,hit(16),'singles',id,false)
+    answerHitPlan(owner,match,seenHitPlan(owner,match)!,'adjust')
+    expect(hitPractice(owner,[match],null)?.alternate).toBe(true)
+    store.set(reviewKey(owner,match.id),JSON.stringify({match:reviewFingerprint(match),work:'serve'}))
+    expect(hitPractice(owner,[match],null)).toMatchObject({id:'serve-target-call',alternate:false})
+    expect(hitPractice(owner,[match],'crosscourt-consistency')).toMatchObject({id:'crosscourt-consistency',alternate:false})
+    expect(hitPractice(owner,[match],id)).toMatchObject({id,alternate:true})
+  })
+  it('bounds storage, ignores invalid data and clears only the intended account or hit',()=>{
+    store.set(hitPlansKey(owner),'unreadable')
+    expect(seenHitPlan(owner,match)).toBeUndefined()
+    store.delete(hitPlansKey(owner))
+    for(let i=0;i<52;i++)rememberHitPlan(owner,{...hit(16),id:'key-'+i},'singles',id,false)
+    expect(JSON.parse(store.get(hitPlansKey(owner))!)).toHaveLength(48)
+    rememberHitPlan(owner,hit(16),'singles',id,false)
+    rememberHitPlan(owner,hit(16),'doubles',id,true)
+    rememberHitPlan('other',hit(16),'singles',id,false)
+    forgetHitPlan(owner,match)
+    expect(seenHitPlan(owner,match)).toBeUndefined()
+    expect(seenHitPlan(owner,{...match,format:'doubles'})).toBeUndefined()
+    clearMonthlyGoal(owner)
+    expect(store.has(hitPlansKey(owner))).toBe(false)
+    expect(seenHitPlan('other',match)?.drill).toBe(id)
+  })
+})
 
 describe('personal hitting recap',()=>{
   it('checks the accepted slot and room again before showing a private plan',()=>{
@@ -39,6 +110,10 @@ describe('personal hitting recap',()=>{
   it('has a tactical plan for every TiQ drill and eligible warm-up',()=>{
     for(const id of [...tiqSkills.map(s=>s.drill.id),...scorecardFocusOptions.map(c=>c.cardId)]){
       expect(drillGamePlan(id,'doubles')).toMatchObject({first:expect.any(String),warm:expect.any(String),reset:expect.any(String)})
+      for(const mode of ['singles','doubles'] as const){
+        const base=drillGamePlan(id,mode)
+        if(base)expect(drillGamePlan(id,mode,true)?.first).not.toBe(base.first)
+      }
       if(id==='doubles-return-first-move')expect(drillGamePlan(id,'singles')).toBeUndefined()
       else expect(drillGamePlan(id,'singles')?.first).not.toBe(drillGamePlan(id,'doubles')?.first)
     }

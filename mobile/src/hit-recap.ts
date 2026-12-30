@@ -6,7 +6,9 @@ import {html} from './html'
 import {loadHitHistory,MatchChanged,type PersonalMatch} from './personal-match-data'
 import {matchDate} from './recent-results'
 import type {DrillLookup} from './scorecard-drills'
-import {scorecardRecommendation,type ReviewDrill} from './tiq-match-review'
+import {readReview,scorecardRecommendation,type ReviewDrill} from './tiq-match-review'
+import {bindHitFeedback,openingFeedback} from './hit-plan-feedback'
+import {drillGamePlan} from './tiq-game-plan'
 
 // A deciding match tiebreak counts points, not games. Keep it separate.
 export function hitBreakdown(match:Pick<PersonalMatch,'score'|'outcome'>){
@@ -49,15 +51,27 @@ export function hitPractice(owner:string,cards:readonly PersonalMatch[],warmup:s
   const match=cards[0]
   if(!match)return
   const choice=scorecardFocusOptions.find(c=>c.cardId===warmup&&(!('doublesOnly' in c)||match.format==='doubles'))
+  const scored=hitBreakdown(match)
+  if(!choice&&!scored)return
+  const feedback=scored&&openingFeedback(owner,match)
+  const review=readReview(owner,match)
+  const {next,reason,fromReview,fromPattern}=scorecardRecommendation(owner,match,cards,review)
+  // A specific focus chosen after the match wins. A change of drill within
+  // the same skill can still use the player's preferred opening.
+  const direct=review?.work||review?.best||review?.pressure==='Rushed'
+  const focus=choice?.cardId??(direct?next?.drill.id:undefined)
+  if(feedback&&(!focus||drillGamePlan(focus,match.format)?.skill===drillGamePlan(feedback.id,match.format)?.skill)){
+    const drill=LEVEL_UP_CARDS.find(c=>c.id===(focus??feedback.id))
+    if(drill)return {id:drill.id,title:drill.title,label:feedback.label,alternate:feedback.alternate,fromPlan:true,
+      cue:drillGamePlan(drill.id,match.format,feedback.alternate)!.first}
+  }
   if(choice){
     const drill=LEVEL_UP_CARDS.find(c=>c.id===choice.cardId)
-    if(drill)return {id:drill.id,title:drill.title,label:'Your warm-up',cue:choice.target}
+    if(drill)return {id:drill.id,title:drill.title,label:'Your warm-up',cue:choice.target,alternate:false}
   }
-  if(!hitBreakdown(match))return
-  const {next,reason,fromReview,fromPattern}=scorecardRecommendation(owner,match,cards)
   if(!next)return
   const cue=fromReview||fromPattern?reason:next.target
-  return {...next.drill,label:fromReview?'Your review':'TiQ practice',cue}
+  return {...next.drill,label:fromReview?'Your review':'TiQ practice',cue,alternate:false}
 }
 
 function comparisonHtml(cards:PersonalMatch[]){
@@ -151,5 +165,6 @@ export function bindHitHistory(host:HTMLElement,client:SupabaseClient,owner:stri
   }
   details.ontoggle=()=>{void read()}
   retry.onclick=()=>{details.querySelector('summary')?.focus({preventScroll:true});void read()}
+  if(hitBreakdown(match))bindHitFeedback(details,owner,match,active,refresh)
   return refresh
 }

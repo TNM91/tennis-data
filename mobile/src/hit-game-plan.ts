@@ -4,6 +4,7 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {chatHitWhen} from './chat-hit-times'
 import {readTakeaway} from './daily-focus'
 import {hitPractice} from './hit-recap'
+import {rememberHitPlan} from './hit-plan-feedback'
 import {html} from './html'
 import {loadTrainingHistory} from './level-up-data'
 import {openLevelUp} from './level-up-view'
@@ -19,8 +20,10 @@ export function hitGamePlan(owner:string,cards:readonly PersonalMatch[],format:G
   const pick=last&&hitPractice(owner,scores,readTakeaway(owner,last.id))
   const id=pick?.id??(format==='singles'?'return-depth-lane':'doubles-return-first-move')
   const card=LEVEL_UP_CARDS.find(c=>c.id===id)!
-  const cues=drillGamePlan(id,format)!
-  return {id,title:card.title,last,cues,reason:pick?.label??'Start with the return'}
+  const alternate=pick?.alternate??false
+  const cues=drillGamePlan(id,format,alternate)!
+  return {id,title:card.title,last,cues,alternate,opening:pick?.fromPlan?pick.label:undefined,
+    reason:pick?.fromPlan?'Practice this play':pick?.label??'Start with the return'}
 }
 
 function playHtml(plan:ReturnType<typeof hitGamePlan>,format:GameFormat){
@@ -32,7 +35,7 @@ function playHtml(plan:ReturnType<typeof hitGamePlan>,format:GameFormat){
   return `${result}
     <div class="hit-game-plays">
       <div><b>Warm-up</b>${html(cues.warm)}</div>
-      <div><b>First game</b>${html(cues.first)}</div>
+      <div><b>First game${plan.opening?' · '+html(plan.opening):''}</b>${html(cues.first)}</div>
       <div><b>${format==='singles'?'Under pressure':'With your partner'}</b>${html(cues.reset)}</div>
     </div>
     <div class="hit-game-practice">
@@ -120,6 +123,7 @@ export function openHitGamePlan(client:SupabaseClient,owner:string,hit:ChatHit,t
     }
     const plan=plans[format]
     plays.innerHTML=playHtml(plan,format)
+    rememberHitPlan(owner,hit,format,plan.id,plan.alternate)
     const practice=plays.querySelector<HTMLButtonElement>('[data-plan-practice]')!
     practice.onclick=()=>{
       if(!active()||training?.isOpen()||!practice.isConnected)return

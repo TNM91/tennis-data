@@ -2,6 +2,7 @@ import {bindReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from '.
 import type {DrillLookup} from './scorecard-drills'
 import {courtRecapHtml,runThrough} from './court-recap'
 import {bindHitHistory,hitRecap} from './hit-recap'
+import {forgetHitPlan} from './hit-plan-feedback'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
 import {scorecardPractices} from './tiq-practice-impact'
 import {bindTakeaway,forgetTakeaway,readTakeaway,resultInsight} from './daily-focus'
@@ -918,6 +919,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       }
       if (!active() || !removed) return
       forgetTakeaway(owner,match.id)
+      forgetHitPlan(owner,match)
       rememberTeamScore(match.calendar_match_id, null)
       matches = matches.filter(row => row.id !== match.id)
       paintHistory()

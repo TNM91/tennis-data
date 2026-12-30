@@ -50,11 +50,33 @@ const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:st
 const takeawaySkills:Record<string,TiqSkillId>={
  'serve-target-ladder':'serve','return-depth-lane':'return','crosscourt-consistency':'rally','doubles-return-first-move':'return'
 }
-export function drillGamePlan(id:string,format:GameFormat){
+// A player who wants a different opening can work on the same skill with
+// a second, concrete pattern. Keep doubles calls distinct from singles.
+const alternatives:Record<TiqSkillId,Record<GameFormat,string>>={
+ serve:{
+  singles:'Serve wide, then play behind your opponent as they recover.',
+  doubles:'Serve down the T. Have your partner look for the first volley in the middle.'},
+ return:{
+  singles:'Send the first two returns deep crosscourt. Aim well inside the sideline.',
+  doubles:'If the net player crowds the net, lob the return over their backhand.'},
+ rally:{
+  singles:'Play deep through the middle to take away angles. Step in on the short ball.',
+  doubles:'Dip the ball at the closer player’s feet. Move in together on a high reply.'},
+ movement:{
+  singles:'Recover with one crossover step after a wide ball, then split at contact.',
+  doubles:'Move up with your partner on a deep ball. Stop and split before the reply.'},
+ net:{
+  singles:'Approach deep through the middle. Cover the easier pass down the line.',
+  doubles:'Start one step off the net and look to cut off a floating crosscourt return.'},
+ points:{
+  singles:'Give yourself two crosscourt shots before looking for a change of direction.',
+  doubles:'Pick one target between the opponents. Agree who takes the middle ball.'},
+}
+export function drillGamePlan(id:string,format:GameFormat,alternate=false){
  const key=tiqSkills.find(s=>s.drill.id===id)?.id??(Object.hasOwn(takeawaySkills,id)?takeawaySkills[id]:undefined)
  if(!key||id==='doubles-return-first-move'&&format!=='doubles')return
  const play=plays[key]
- return {warm:play.warm,first:play[format],reset:format==='doubles'?play.pair:play.reset}
+ return {skill:key,warm:play.warm,first:alternate?alternatives[key][format]:play[format],reset:format==='doubles'?play.pair:play.reset}
 }
 type PlanSource={owner:string;cards:readonly ReviewCard[];today:string;practices?:readonly CountedPractice[];
  takeaway:(id:string)=>string|null}
