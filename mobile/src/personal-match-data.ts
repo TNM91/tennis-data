@@ -5,7 +5,7 @@ import type { NativeCalendarCompetition } from '../../lib/native-calendar-contra
 import { isTeamResultScorecardKey, readTeamCourtScore } from '../../lib/team-results-contract'
 import { todayDateKey } from '../../lib/team-room-match-flow'
 import { calendarRequest, localCalendarDate, readCalendar, shiftCalendarDay, type CalendarOccurrence } from './calendar-data'
-import type { CalendarChatHit } from '../../lib/chat-hit-contract'
+import type { CalendarChatHit, ChatHit } from '../../lib/chat-hit-contract'
 import { hittingPlanCourt, listedExploreCourt } from './explore-court-catalog'
 import { listedHittingClub } from '../../lib/hitting-clubs'
 
@@ -199,6 +199,13 @@ export async function loadHitHistory(client:SupabaseClient,owner:string,match:Pe
   if(!calendar.chatHits)throw Error('Hitting plans unavailable.')
   const ids=recentHitIds(calendar.chatHits,match)
   if(!ids.length)return null
+  const cards=await readHitScores(client,owner,current,calendar.chatHits,ids)
+  if(cards[0]?.chat_hit_id!==match.chat_hit_id||cards[0]?.revision!==match.revision)throw new MatchChanged()
+  return cards.filter(card=>card.format===match.format)
+}
+
+async function readHitScores(client:SupabaseClient,owner:string,current:()=>boolean,hits:CalendarChatHit[],ids:string[]){
+  if(!ids.length)return []
   await requireOwner(client,owner,current)
   const {data,error}=await client.from(table).select(columns).eq('owner_user_id',owner)
     .in('chat_hit_id',ids).limit(ids.length+1).abortSignal(timeout()).retry(false)
@@ -210,12 +217,41 @@ export async function loadHitHistory(client:SupabaseClient,owner:string,match:Pe
     if(!card.chat_hit_id||!ids.includes(card.chat_hit_id)||byHit.has(card.chat_hit_id))throw Error('Check your scorecards.')
     byHit.set(card.chat_hit_id,card)
   }
-  if(!match.chat_hit_id||byHit.get(match.chat_hit_id)?.revision!==match.revision)throw new MatchChanged()
   return ids.flatMap(id=>{
     const card=byHit.get(id)
-    return card&&card.format===match.format&&card.match_date>=range.from&&card.match_date<=range.to&&
-      card.match_date===calendar.chatHits?.find(hit=>hit.id===id)?.date?[card]:[]
+    return card&&card.match_date===hits.find(hit=>hit.id===id)?.date?[card]:[]
   })
+}
+
+// A proposed change never replaces the accepted slot until both players agree.
+export function confirmedRematch(hit:ChatHit,hits:readonly CalendarChatHit[],now:number){
+  return hits.find(row=>row.id===hit.id&&row.room===hit.room&&row.status==='accepted'&&hit.status==='accepted'&&
+    row.clubId===hit.clubId&&row.date===hit.date&&Date.parse(row.startsAt)===Date.parse(hit.startsAt)&&Date.parse(row.startsAt)>now)
+}
+
+export function previousHitIds(source:CalendarChatHit,hits:readonly CalendarChatHit[],now:number){
+  return hits.filter(row=>row.room===source.room&&row.id!==source.id&&row.status==='accepted'&&Date.parse(row.startsAt)<now)
+    .sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)).slice(0,10).map(row=>row.id)
+}
+
+export async function loadRematchHistory(client:SupabaseClient,owner:string,hit:ChatHit,current:()=>boolean){
+  if(hit.status!=='accepted'||!(Date.parse(hit.startsAt)>Date.now()))return null
+  const today=todayDateKey(new Date(),hittingPlanTimeZone)
+  const from=shiftCalendarDay(today,-59)
+  const read=async(range:{from:string;to:string})=>{
+    const {chatHits}=readCalendar(await calendarRequest(client,owner,current,range),owner,range)
+    if(!chatHits)throw Error('Hitting plans unavailable.')
+    return chatHits
+  }
+  // The calendar accepts up to 62 days. Usually one read covers both the
+  // confirmed slot and the full lookback. Check distant dates separately.
+  const combined=hit.date<=shiftCalendarDay(today,2)
+  const dates=await read({from:combined?from:hit.date,to:hit.date})
+  const source=confirmedRematch(hit,dates,Date.now())
+  if(!source)return null
+  const hits=combined?dates:await read({from,to:today})
+  const cards=await readHitScores(client,owner,current,hits,previousHitIds(source,hits,Date.now()))
+  return Date.parse(source.startsAt)>Date.now()?{source,cards}:null
 }
 
 async function lookup(client: SupabaseClient, owner: string, field: 'id' | keyof MatchCalendarLink, key: string, current: () => boolean) {

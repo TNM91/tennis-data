@@ -1,4 +1,5 @@
 import {openLevelUp} from './level-up-view'
+import {openHitGamePlan} from './hit-game-plan'
 import {workspaceCalendar} from './workspace-calendar'
 import {captainReadinessPanel,bindCaptainReadiness} from './calendar-practice-readiness'
 import {openCaptainPractices} from './captain-practices-view'
@@ -868,6 +869,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
     ${upcoming?'<p class="cal-practice-booking">Reserve the court separately.</p>':''}
     <div class="cal-hitting-actions"><button type="button"${scorecard?' class="secondary"':''} data-cal-court-directions aria-haspopup="dialog">Directions</button>
     ${upcoming&&club?callClub(clubBookingPhone(club)):''}</div>
+    ${upcoming?'<button type="button" class="secondary" data-cal-game-plan aria-haspopup="dialog">My game plan</button>':''}
     <button type="button" class="secondary" data-cal-hit-chat>Open chat</button>
     <button type="button" class="secondary" data-cal-agenda>Back to calendar</button></section>`
   }
@@ -1268,6 +1270,12 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
    const court=item?.practiceFocus&&practiceCourtFromLocation(item.location)?.club
    if(court&&!courtDirections?.isOpen())courtDirections=openCourtDirections(court,button,active)
   })
+  on('[data-cal-game-plan]',button=>{
+   const hit=selected?.chatHit
+   if(!busy&&hit?.status==='accepted'&&!practiceDrillView?.isOpen()){
+    practiceDrillView=openHitGamePlan(client,owner,hit,button,()=>active()&&selected?.chatHit?.id===hit.id)
+   }
+  })
   on('[data-cal-hit-chat],[data-cal-group-practice]',()=>{
    const chat=selected?.groupPractice??selected?.chatHit
    if(!selected||!chat||hitConversation?.isOpen())return
@@ -1497,7 +1505,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   const stale=hiddenAt!==undefined&&Date.now()-hiddenAt>=60000
   hiddenAt=undefined
   if(!stale||!active()||busy||!calendar?.groupPractices?.length||dirty()||hitConversation?.isOpen()||
-    courtDirections?.isOpen()||dialog.querySelector('.cal-planner[open],input:focus,select:focus')||
+    courtDirections?.isOpen()||practiceDrillView?.isOpen()||dialog.querySelector('.cal-planner[open],input:focus,select:focus')||
     Array.from(document.querySelectorAll('dialog[open]')).at(-1)!==dialog){tickAgenda();return}
   if(panel==='respond'&&selected?.groupPractice){
    // Keep only the lookup target until we have confirmed the court is current.

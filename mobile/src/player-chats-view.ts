@@ -2,6 +2,7 @@ import { App } from '@capacitor/app'
 import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { Clipboard } from '@capacitor/clipboard'
 import {firstWeek} from './first-week'
+import {openHitGamePlan} from './hit-game-plan'
 import {shareInvitation} from './team-contacts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -1696,6 +1697,13 @@ export function openPlayerChats(
           notice=result.message
         }catch{notice='Couldn’t open the calendar. Try again or choose another option.'}
       })
+    })
+    click('[data-chat-game-plan]',button=>{
+      if(!firstPartyBuild||initial.browser||busy||pending||checkingPractice||partnerDrill?.isOpen()||!room||room.group)return
+      const hit=button.dataset.chatGamePlan==='confirmed'?room.confirmedHit:room.hit
+      if(hit?.status==='accepted'&&hit.room===room.id){
+        partnerDrill=openHitGamePlan(client,owner,hit,button,()=>active()&&page==='room'&&room?.id===hit.room)
+      }
     })
     click('[data-chat-hit-directions]',button=>{
       const hit=button.dataset.chatHitDirections==='confirmed'?room?.confirmedHit:room?.hit

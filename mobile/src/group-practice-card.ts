@@ -192,6 +192,7 @@ function hitTools(hit:ChatHit,pendingChange:boolean,copy?:PracticeCalendarCopy) 
       <button type="button" class="secondary" aria-haspopup="dialog" data-chat-hit-directions="${pendingChange?'confirmed':''}"${pendingChange?' aria-label="Directions to confirmed club"':''}>Directions</button>
       ${phone?`<a href="${html(phone.href)}" aria-label="Call club at ${html(phone.label)}">Call club</a>`:''}
     </div>
+    <button type="button" class="secondary" data-chat-game-plan="${pendingChange?'confirmed':''}" aria-haspopup="dialog">My game plan</button>
     ${changed?'<span class="practice-calendar-change" role="status">Plan changed. Update your calendar copy if you saved one.</span>':''}
     <button type="button" class="secondary" data-group-calendar aria-expanded="false" aria-controls="hit-calendar-options">Calendar options${websiteUi.actionIcons.down}</button>
     <div id="hit-calendar-options" class="practice-calendar-options" role="group" aria-label="Confirmed hit calendar options" hidden>

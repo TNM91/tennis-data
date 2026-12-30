@@ -2,7 +2,10 @@ import {describe,it,expect,vi} from 'vitest'
 import {hitBreakdown,hitComparison,hitPractice} from '../../mobile/src/hit-recap'
 import {reviewKey} from '../../mobile/src/tiq-progress-keys'
 import {reviewFingerprint} from '../../mobile/src/tiq-match-review'
-import {recentHitIds,type PersonalMatch} from '../../mobile/src/personal-match-data'
+import {confirmedRematch,previousHitIds,recentHitIds,type PersonalMatch} from '../../mobile/src/personal-match-data'
+import {drillGamePlan} from '../../mobile/src/tiq-game-plan'
+import {tiqSkills} from '../tiq-assessment-skills'
+import {scorecardFocusOptions} from '../level-up/scorecard-practice'
 import type {CalendarChatHit} from '../chat-hit-contract'
 
 const match:PersonalMatch={
@@ -17,6 +20,30 @@ function hit(day:number):CalendarChatHit{
 }
 
 describe('personal hitting recap',()=>{
+  it('checks the accepted slot and room again before showing a private plan',()=>{
+    const source=hit(16),now=Date.parse(hit(15).startsAt)
+    expect(confirmedRematch(source,[{...source,partner:'New name'}],now)?.partner).toBe('New name')
+    for(const update of [{status:'cancelled' as const},{startsAt:hit(17).startsAt},{date:hit(17).date},
+      {id:'other'},{room:'other'},{clubId:'vetta-concord'}]){
+      expect(confirmedRematch(source,[{...source,...update}],now)).toBeUndefined()
+    }
+    expect(confirmedRematch({...source,status:'proposed'},[source],now)).toBeUndefined()
+    expect(confirmedRematch(source,[source],Date.parse(source.startsAt))).toBeUndefined()
+  })
+  it('uses up to ten prior hits in this chat and skips future, cancelled and unrelated hits',()=>{
+    const source=hit(20),now=Date.parse(hit(16).startsAt)
+    const rows=[source,hit(19),hit(16),{...hit(15),room:'other'},{...hit(14),status:'cancelled' as const},
+      ...Array.from({length:13},(_,i)=>hit(i+1))]
+    expect(previousHitIds(source,rows,now)).toEqual(Array.from({length:10},(_,i)=>'hit-'+(13-i)))
+  })
+  it('has a tactical plan for every TiQ drill and eligible warm-up',()=>{
+    for(const id of [...tiqSkills.map(s=>s.drill.id),...scorecardFocusOptions.map(c=>c.cardId)]){
+      expect(drillGamePlan(id,'doubles')).toMatchObject({first:expect.any(String),warm:expect.any(String),reset:expect.any(String)})
+      if(id==='doubles-return-first-move')expect(drillGamePlan(id,'singles')).toBeUndefined()
+      else expect(drillGamePlan(id,'singles')?.first).not.toBe(drillGamePlan(id,'doubles')?.first)
+    }
+    expect(drillGamePlan('unknown','singles')).toBeUndefined()
+  })
   it('orients games toward the owner and keeps the deciding tiebreak out of the count',()=>{
     expect(hitBreakdown(match)).toMatchObject({games:12,total:19})
     expect(hitBreakdown({score:'6-4 6-3',outcome:'Lost'})).toMatchObject({games:7,total:19})

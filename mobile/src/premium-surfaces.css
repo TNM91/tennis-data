@@ -7111,6 +7111,64 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
   color:var(--premium-ice);background:#102c49;font-weight:650;text-decoration:none;line-height:1.4;
 }
 .player-chat-room-sheet .hit-tools [data-group-calendar] { color:var(--premium-white); }
+.hit-game-dialog {
+ box-sizing:border-box;inline-size:min(28rem,calc(100% - 24px));max-inline-size:none;
+ max-block-size:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 32px);
+ margin:auto;padding:0 16px 16px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
+ border:1px solid var(--premium-line);border-radius:24px;background:var(--premium-page);color:var(--premium-white);
+ line-height:1.45;font-variant-numeric:tabular-nums;box-shadow:0 18px 56px #0009;
+}
+.hit-game-dialog::backdrop { background:#000918d9; }
+.hit-game-dialog button { min-block-size:46px;margin:0;min-inline-size:0;white-space:normal;line-height:1.35;overflow-wrap:anywhere; }
+.hit-game-dialog button:focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
+.hit-game-dialog [hidden],.hit-game-dialog [data-plan-status]:empty { display:none; }
+.hit-game-dialog [data-plan-status] { color:var(--premium-copy);padding:6px 0 12px; }
+.hit-game-top {
+ position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;gap:8px;align-items:center;
+ margin-inline:-16px;padding:12px 16px;background:var(--premium-surface);
+}
+.hit-game-top h2 { font-size:1.25rem;line-height:1.15;letter-spacing:-.03em;margin:0; }
+.hit-game-dialog .hit-game-top button { width:auto;padding:8px 14px;flex-shrink:0;font-size:.9rem; }
+.hit-game-dialog [data-plan-body]:not([hidden]),.hit-game-dialog [data-plan-plays] { display:grid;grid-template-columns:minmax(0,1fr);gap:12px; }
+.hit-game-banner {
+ display:grid;align-content:center;gap:3px;border:1px solid var(--premium-line);border-radius:16px;
+ min-block-size:92px;padding:12px 24% 12px 14px;
+ background:linear-gradient(90deg,#06192e 5%,#06192ee8 44%,#06192e77 73%,#06192e14),#06192e url("./brand/tennis/bench-v1.webp") right center / contain no-repeat;
+}
+.hit-game-banner small,.hit-game-practice small {
+ font-weight:750;color:var(--premium-lime);text-transform:uppercase;letter-spacing:.1em;font-size:.72rem;
+}
+.hit-game-banner strong { font-size:1.23rem;line-height:1.25;letter-spacing:-.025em; }
+.hit-game-banner span { font-size:.84rem;text-wrap:balance; }
+.hit-game-dialog { container:hit-plan / inline-size; }
+@container hit-plan (width < 15rem) {
+ .hit-game-banner { padding-inline-end:16px;background-image:linear-gradient(90deg,#06192e 5%,#06192edb 50%,#06192e88),url("./brand/tennis/bench-v1.webp"); }
+ .hit-game-banner span { max-inline-size:11rem; }
+}
+.hit-game-dialog [role="group"] {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px;gap:4px;
+ border:1px solid var(--premium-line);border-radius:16px;background:var(--premium-inset);
+}
+.hit-game-dialog button[data-mode] {
+ background:transparent;color:var(--premium-copy);border:1px solid transparent;box-shadow:none;
+ padding:8px 5px;font-size:.9rem;border-radius:12px;
+}
+.hit-game-dialog button[data-mode][aria-pressed="true"] {
+ background:var(--premium-card);color:var(--premium-white);border-color:var(--premium-lime);font-weight:750;
+}
+.hit-game-result,.hit-game-practice [data-hit-evidence]>div {
+ display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;
+}
+.hit-game-result,.hit-game-dialog [data-plan-plays]>small,.hit-game-practice [data-hit-evidence] {
+ color:var(--premium-copy);font-size:.84rem;
+}
+.hit-game-result strong,.hit-game-practice [data-hit-evidence] b { color:var(--premium-white);font-size:1rem; }
+.hit-game-plays { display:grid;gap:12px;border-block-start:1px solid var(--premium-line);padding:12px 0 2px;color:var(--premium-copy);font-size:.92rem; }
+.hit-game-plays b { display:block;color:var(--premium-ice);margin-bottom:2px;font-size:.84rem; }
+.hit-game-practice { display:grid;gap:5px;padding:14px;border-radius:16px;background:var(--premium-card);border:1px solid var(--premium-line); }
+.hit-game-practice strong { font-size:1.08rem;line-height:1.25; }
+.hit-game-practice button { width:100%;margin-top:6px; }
+.hit-game-dialog button[data-plan-practice] { background:var(--premium-lime);color:var(--premium-page);border:none;font-weight:750; }
 .player-chat-room-sheet .hit-tools .practice-calendar-options:not([hidden]) { padding-block:10px;border-block:1px solid #8eb5e22b; }
 .player-chat-room-sheet .practice-signup .practice-reminder summary {
   display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;color:var(--premium-white);font-weight:600;

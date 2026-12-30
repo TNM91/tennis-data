@@ -50,6 +50,12 @@ const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:st
 const takeawaySkills:Record<string,TiqSkillId>={
  'serve-target-ladder':'serve','return-depth-lane':'return','crosscourt-consistency':'rally','doubles-return-first-move':'return'
 }
+export function drillGamePlan(id:string,format:GameFormat){
+ const key=tiqSkills.find(s=>s.drill.id===id)?.id??(Object.hasOwn(takeawaySkills,id)?takeawaySkills[id]:undefined)
+ if(!key||id==='doubles-return-first-move'&&format!=='doubles')return
+ const play=plays[key]
+ return {warm:play.warm,first:play[format],reset:format==='doubles'?play.pair:play.reset}
+}
 type PlanSource={owner:string;cards:readonly ReviewCard[];today:string;practices?:readonly CountedPractice[];
  takeaway:(id:string)=>string|null}
 

@@ -17,6 +17,17 @@ function session(day:number,results:string[],version:'control'|'pressure'='contr
 const pick=(rows:TrainingSession[])=>scorecardDrills('owner',rows,now).get('singles/'+id)!
 afterEach(()=>{vi.unstubAllGlobals()})
 
+it('limits rematch practice evidence to the requested drills and dates without retaining notes',()=>{
+ const rows=[session(23,['7','8','6']),session(21,['6','6','6']),session(22,['9','9','9'],'pressure',{context:'doubles'})]
+ const goals=scorecardDrills('owner',rows,now,{ids:[id],since:new Date(2026,11,22).getTime()})
+ expect(goals.size).toBe(2)
+ const recent=goals.get('singles/'+id)?.latest
+ expect(recent?.score).toBe('21/30')
+ expect(recent?.prior).toBeUndefined()
+ expect(JSON.stringify([...goals.values()])).not.toContain('Private coach note')
+ expect(pick(rows).latest?.prior).toBe('18/30')
+})
+
 it('uses the next available tier for every assessment drill and never writes or awards a medal on open',()=>{
  const setItem=vi.fn()
  vi.stubGlobal('localStorage',{getItem:(key:string)=>key==='practice-trophies:v1:owner'?'precision:2':null,setItem})

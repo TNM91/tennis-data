@@ -17,7 +17,7 @@ export type DrillLookup=(id:string,format:GameFormat)=>ScorecardDrill|undefined
 
 // Keep counts, difficulty and the next trophy goal in My Lab's short-lived
 // cache. Don't retain practice notes or attach the evidence to a calendar item.
-export function scorecardDrills(owner:string,history:TrainingSession[],now:Date){
+export function scorecardDrills(owner:string,history:TrainingSession[],now:Date,window?:{ids:string[];since:number}){
  const seen=new Set<string>()
  const rows=history.filter(row=>{
   if(row.playerUserId!==owner||!(Date.parse(row.completedAt)<=now.getTime())||seen.has(row.id))return false
@@ -27,11 +27,12 @@ export function scorecardDrills(owner:string,history:TrainingSession[],now:Date)
  const {medals,pressure:days}=readPracticeAwards(owner,rows,now)
  const today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000
  const goals=new Map<string,ScorecardDrill>()
- for(const {drill} of tiqSkills){
-  const card=LEVEL_UP_CARDS.find(c=>c.id===drill.id)
+ for(const id of window?.ids??tiqSkills.map(s=>s.drill.id)){
+  const card=LEVEL_UP_CARDS.find(c=>c.id===id)
   if(!card?.playbook)continue
   const counted=rows.flatMap(row=>{
-   if(drillHistoryKey(row)!==card.id)return []
+   // A shorter score comparison must not reset the player's medal history.
+   if(drillHistoryKey(row)!==card.id||window&&Date.parse(row.completedAt)<window.since)return []
    const result=readDrillEvidence(card,row)
    return result&&result.recorded===result.rounds?[{row,result}]:[]
   })
