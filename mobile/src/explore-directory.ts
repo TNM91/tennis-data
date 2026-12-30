@@ -6,7 +6,7 @@ import { showDirectory } from './directory-view'
 import { showRankings } from './rankings-view'
 import type {RatingView} from '../../lib/player-rating-display'
 import {firstPartyBuild} from './build-scope'
-import {mountNearbyExplore,nearbyAreaHtml,nearbySectionsHtml,type NearbyExploreOptions} from './explore-nearby'
+import {mountNearbyExplore,nearbySectionsHtml,type NearbyExploreOptions} from './explore-nearby'
 
 const searchModes={
  Players:{label:'Player name',placeholder:'Search by tennis name',required:true},
@@ -17,7 +17,7 @@ const searchModes={
 type ExploreCategory=keyof typeof searchModes
 export type ExploreSearchState={category:ExploreCategory;term:string}
 export type ExploreResultPosition={key?:string;view?:RatingView}
-export type ExploreVisit=ExploreSearchState & {results?:ExploreResultPosition;destination?:'tournaments'}
+export type ExploreVisit=ExploreSearchState & {results?:ExploreResultPosition;destination?:'tournaments'|'players'}
 type ExploreOptions={
  access?:PublicBrowseAccess
  onCompetitions?:(trigger:HTMLElement,query?:string,id?:string)=>void
@@ -28,8 +28,7 @@ type ExploreOptions={
 }
 function exploreHomeHtml(competitions:boolean,guest:boolean){
  return `<div class="native-explore-hero${firstPartyBuild?' explore-nearby':''}">
-  <header class="tab-hero tab-hero-court explore-spotlight"><small class="stat-eyebrow">Explore</small><h1 tabindex="-1">${firstPartyBuild?'Play near you':'Find players, teams, leagues.'}</h1>${firstPartyBuild?nearbyAreaHtml():''}</header>
-  ${firstPartyBuild?nearbySectionsHtml(guest):''}
+  ${firstPartyBuild?nearbySectionsHtml(guest):'<header class="tab-hero tab-hero-court explore-spotlight"><small class="stat-eyebrow">Explore</small><h1 tabindex="-1">Find players, teams, leagues.</h1></header>'}
   <div class="explore-search-panel">
    ${firstPartyBuild?'':`<div class="explore-categories" role="group" aria-label="Explore categories">
     ${Object.keys(searchModes).map(category=>`<button type="button" data-category="${category}">${category}</button>`).join('')}
@@ -124,6 +123,8 @@ export function showExplore(app:HTMLElement,client:SupabaseClient,isCurrent:()=>
     nearbyView=mountNearbyExplore(overview,client,overviewActive,nearby,(trigger,id)=>onCompetitions(trigger,undefined,id))
     const tournamentButton=overview.querySelector<HTMLButtonElement>('[data-nearby-tournaments]')
     if(resume?.destination==='tournaments'&&tournamentButton)nearby.onTournaments(tournamentButton)
+    const playersButton=overview.querySelector<HTMLButtonElement>('[data-nearby-players]')
+    if(resume?.destination==='players'&&playersButton&&!access)nearby.onPlayers(playersButton)
   }
   return {visit,dispose:()=>{
     if(valid()&&onLeave){const {category,term}=visit();onLeave({category,term})}

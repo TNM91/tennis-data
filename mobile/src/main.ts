@@ -744,12 +744,23 @@ function openExplore(resume?:ExploreVisit) {
     const userId = session.user.id
     const version = ++revision
     selectNavigation('explore')
-    explore = showExplore(app,client,()=>version === revision && userId === session?.user.id,{
+    const current=()=>version===revision&&userId===session?.user.id
+    explore = showExplore(app,client,current,{
       search:exploreSearch,
       resume,
       onLeave:state=>{exploreSearch=state},
       onCompetitions:(trigger,query,id)=>launchCompetitions('discover',trigger,query,id),
-      nearby:firstPartyBuild?{owner:userId,layout:exploreLayout,onTournaments:launchTournaments,calendar:{
+      nearby:firstPartyBuild?{owner:userId,layout:exploreLayout,onTournaments:launchTournaments,
+       onPlayers:trigger=>{
+        if(!current()||connection?.isSaving()||playerChats?.isOpen()||document.querySelector('dialog[open]'))return
+        playerChats=openPlayerChats(client,userId,current,()=>{
+          playerChats=null
+          if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
+        },{openHitCalendar:event=>{
+          if(current())launchCalendar(trigger,{event,onClose:changed=>{if(changed)calendarHighlights.clear()}})
+        }})
+       },
+       calendar:{
         changed:calendarHighlights.clear,
         open:(trigger,event)=>launchCalendar(trigger,{event,onClose:changed=>{if(changed)calendarHighlights.clear()}}),
       }}:undefined,

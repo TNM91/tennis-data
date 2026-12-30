@@ -169,8 +169,7 @@ body[data-screen=explore] .explore-event-copy>span:first-child {
  color:var(--shell-sky);text-transform:uppercase;letter-spacing:.1em;font-weight:750;font-size:.6875rem;
 }
 body[data-screen=explore] .explore-event-copy strong {font-size:1rem;line-height:1.2;letter-spacing:-.015em}
-body[data-screen=explore] .explore-nearby-section .explore-other-events button.secondary,
-body[data-screen=explore] .explore-nearby-section .explore-find-courts {
+body[data-screen=explore] .explore-nearby-section .explore-other-events button.secondary {
  background:var(--shell-panel);border-color:var(--shell-edge);
 }
 body[data-screen=teams] .inbox-progress {
@@ -336,14 +335,13 @@ body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-i
 #app .welcome-invite input {width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 #app .welcome-invite p {font-size:.875rem;margin:0}
 #app .welcome-invite p:empty {display:none}
-#app [data-personal-status][data-first-look]:not(:empty,[hidden]),#app .explore-nearby-message[data-first-look]:not([hidden]),.player-chats-dialog .player-chat-hub-empty[data-first-look]:not([hidden]) {
+#app [data-personal-status][data-first-look]:not(:empty,[hidden]),.player-chats-dialog .player-chat-hub-empty[data-first-look]:not([hidden]) {
  border-radius:16px;overflow-wrap:anywhere;text-align:start;line-height:1.45;font-size:.94rem;
  background:linear-gradient(90deg,#091c35 0%,rgba(9,28,53,.92) 50%,rgba(9,28,53,.35)),var(--first-scene) center right/cover;
  border:1px solid #36577c;color:#e0edff;min-height:85px;display:flex;align-items:center;
  padding:15px clamp(45px,24%,115px) 15px 15px;box-sizing:border-box
 }
 [data-personal-status][data-first-look] {--first-scene:url("./brand/tennis/results-v1.webp")}
-.explore-nearby-message[data-first-look] {--first-scene:url("./brand/tennis/daybreak-v1.webp")}
 .player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v1.webp")}
 
 /* Saved partners, match cards and the week ahead. */

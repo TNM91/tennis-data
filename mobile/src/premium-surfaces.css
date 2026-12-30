@@ -1619,8 +1619,6 @@ body[data-screen] .explore-nearby .explore-spotlight h1 {font-size:clamp(1.25rem
 }
 [data-explore-event-list]:not(:empty)+.explore-nearby-message,.explore-court-list+.explore-nearby-message { margin-block-start:8px; }
 .explore-nearby-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:7px;margin-block-start:8px; }
-.explore-court-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.explore-public-courts-title { margin:14px 0 7px;color:var(--premium-copy);font-size:.875rem;line-height:1.3; }
 .explore-nearby-actions button.secondary,.explore-nearby button.explore-nearby-followup.secondary {
  display:flex;justify-content:center;align-items:center;gap:6px;min-block-size:44px;margin:0;padding:7px 8px;
  border-color:var(--premium-line);border-radius:var(--premium-control-radius);background:var(--premium-surface);
@@ -1637,15 +1635,7 @@ body[data-screen] .explore-nearby .explore-spotlight h1 {font-size:clamp(1.25rem
 .explore-court-list li+li { border-block-start:1px solid var(--premium-line); }
 .explore-court-list :is(h3,h4) { margin:0;font-size:.9rem;line-height:1.3;overflow-wrap:anywhere; }
 .explore-court-list p { margin:1px 0 0;color:var(--premium-copy);font-size:.75rem;line-height:1.3; }
-.explore-court-links { display:flex;flex-wrap:wrap;align-items:center;gap:0 12px; }
-.explore-court-links a { display:inline-flex;align-items:center;gap:3px;min-block-size:44px;font-size:.75rem;font-weight:700; }
-.explore-court-links a:first-child { color:var(--premium-copy); }
-.explore-nearby button.explore-find-courts.secondary {
- display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;
- min-block-size:48px;margin:0;padding:9px 12px;text-align:start;font-size:.875rem;
- border-color:transparent;border-radius:var(--premium-control-radius);background:var(--premium-court-inlay);
-}
-.explore-find-courts>span:first-child { display:grid;place-items:center; }
+.court-finder-links { display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin-top:6px; }
 #app button.explore-back.secondary { inline-size:auto;min-block-size:44px;margin:0 0 12px;padding:8px 14px; }
 .explore-back[hidden],
 .explore-back:has(+ #explore-content :is(#directory-detail,#explore-player):not([hidden])) { display:none!important; }
@@ -3691,10 +3681,10 @@ dialog.shared-match-dialog[open] {
 .court-invite-calendar [hidden] { display:none; }
 .court-finder-search { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end; }
 .court-finder-filters {
- display:flex;flex-wrap:wrap;gap:6px;margin-block-end:14px;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-block-end:14px;
 }
 .court-finder-filters button.secondary {
- flex:1 0 auto;inline-size:auto;min-inline-size:0;max-inline-size:100%;
+ min-inline-size:0;white-space:normal;text-wrap:balance;
  min-block-size:44px;margin:0;padding:6px 4px;
  font-size:.75rem;line-height:1.25;overflow-wrap:anywhere;
 }
@@ -3707,8 +3697,8 @@ dialog.shared-match-dialog[open] {
 .court-finder-search button,.court-finder-dialog button.court-finder-locate.secondary,.court-finder-dialog button.court-finder-more.secondary {
  inline-size:auto;min-block-size:44px;margin:0;padding:7px 10px;font-size:.8125rem;
 }
-.court-finder-dialog button.court-finder-locate.secondary,.court-finder-dialog button.court-finder-more.secondary { margin-block-start:8px; }
-.court-finder-count { margin:12px 0 5px;color:var(--premium-copy);font-size:.8125rem; }
+.court-finder-dialog button.court-finder-locate.secondary,.court-finder-dialog button.court-finder-more.secondary { margin-block-start:8px;width:100%; }
+.court-finder-dialog p.court-finder-count[role=status] { margin:12px 0 5px;color:var(--premium-copy);font-size:.8125rem;background:none;border:0;padding:0; }
 .court-finder-results:empty { display:none; }
 .court-finder-shortcuts { margin-block-end:14px; }
 .court-finder-shortcuts[hidden] { display:none; }
@@ -3724,12 +3714,15 @@ dialog.shared-match-dialog[open] {
 .court-finder-dialog button.court-finder-save.secondary { inline-size:auto;min-block-size:44px;margin:0;padding:6px 8px;font-size:.75rem; }
 .court-finder-dialog button.court-finder-save.secondary[aria-expanded="true"] { color:var(--premium-lime); }
 .court-finder-preferences { inline-size:100%;margin-block-start:6px; }
-.court-finder-dialog .court-finder-links button.secondary { inline-size:auto;min-block-size:44px;margin:0;padding:4px 8px;font-size:.75rem; }
-.explore-court-links button:is(.explore-court-directions,.explore-court-info).secondary {
- inline-size:auto;min-block-size:44px;margin:0;padding:0;border:0;border-radius:0;
- background:none;color:var(--premium-lime);font-size:.75rem;text-decoration:underline;
+.court-finder-dialog .court-finder-links button.secondary {
+ flex:1 0 auto;inline-size:auto;max-inline-size:100%;min-block-size:44px;margin:0;padding:4px 8px;
+ border-radius:12px;font-size:.8125rem;color:var(--premium-ice);background:var(--premium-inset);
 }
-.explore-court-links button.explore-court-info.secondary { color:var(--premium-copy); }
+.court-finder-dialog .court-finder-links [data-finder-invite].secondary { color:var(--premium-lime);background:var(--premium-court-inlay); }
+.court-finder-dialog .court-finder-venue p { font-size:.8125rem;margin-top:3px; }
+.court-finder-dialog .explore-court-list li { padding:12px; }
+.court-finder-dialog .explore-court-list { background:linear-gradient(140deg,#132e54,#091b34 80%); }
+.court-finder-dialog .court-finder-results { margin-block-start:10px; }
 .court-finder-source { display:block;margin-block-start:10px;color:var(--premium-ice);font-size:.75rem; }
 .court-finder-private-form { margin-block-start:10px;border:1px solid var(--premium-line);border-radius:var(--premium-control-radius);padding:0 10px; }
 .court-finder-private-form summary { display:list-item;min-block-size:44px;padding-block:10px;color:var(--premium-ice);font-weight:650;cursor:pointer; }

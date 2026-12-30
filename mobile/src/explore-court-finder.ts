@@ -14,30 +14,30 @@ const searchRadius=35
 const courtKey=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'')
 const cityKeys=['stl','stlouis','saintlouis','stlouismo','saintlouismo']
 const courtTypes={
- all:{label:'All courts',result:'court'},
- club:{label:'Tennis clubs',result:'tennis club'},
- public:{label:'Public courts',result:'public court'},
+ all:{label:'All courts',short:'All',result:'court'},
+ club:{label:'Tennis clubs',short:'Clubs',result:'tennis club'},
+ public:{label:'Public courts',short:'Public',result:'public court'},
 } as const
 type CourtType=keyof typeof courtTypes
-type CourtFinderOptions={owner?:string;loadFeedback?:LoadCourtFeedback;initialType?:CourtType;calendar?:CourtInviteCalendar}
+type CourtFinderOptions={owner?:string;loadFeedback?:LoadCourtFeedback;initialType?:CourtType;initialQuery?:string;onClose?:()=>void;calendar?:CourtInviteCalendar}
 
 export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:ReturnType<typeof createPrivateCourtStore>,
- {owner,loadFeedback,initialType='all',calendar}:CourtFinderOptions={}){
+ {owner,loadFeedback,initialType='all',initialQuery='',onClose,calendar}:CourtFinderOptions={}){
  const dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog scorecard-share-dialog court-finder-dialog'
  dialog.setAttribute('aria-labelledby','court-finder-title')
  dialog.innerHTML=`<div class="court-invite-heading"><h2 id="court-finder-title" tabindex="-1">Find courts</h2><button class="secondary" type="button" data-finder-close>Close</button></div>
   <div class="court-finder-filters" role="group" aria-label="Filter listed courts">
-   ${Object.entries(courtTypes).map(([type,{label}])=>`<button class="secondary" type="button" data-finder-court-type="${type}" aria-pressed="${type===initialType}">${label}</button>`).join('')}
+   ${Object.entries(courtTypes).map(([type,{label,short}])=>`<button class="secondary" type="button" data-finder-court-type="${type}" aria-label="${label}" aria-pressed="${type===initialType}">${short}</button>`).join('')}
   </div>
   ${owner?'<div class="court-finder-shortcuts" role="region" aria-label="Saved courts" data-finder-shortcuts hidden></div><p class="sr-only" role="status" data-finder-preference-status></p>':''}
   <form class="court-finder-search" data-finder-search role="search" aria-label="Search courts">
-   <label for="court-finder-query">Court, city or ZIP</label><input id="court-finder-query" type="search" maxlength="80" placeholder="St. Louis or 63109" autocomplete="off"><button type="submit">Search</button>
+   <label for="court-finder-query">Court, city or ZIP</label><input id="court-finder-query" type="search" maxlength="80" placeholder="e.g. 63109" autocomplete="off" enterkeyhint="search"><button type="submit">Search</button>
   </form>
   <button class="secondary court-finder-locate" type="button" data-finder-locate>Use my location</button>
   <p role="status" class="court-invite-status" data-finder-location></p>
   <p class="court-invite-help">Hitting invites use listed tennis clubs.</p>
-  ${owner?`<details class="court-finder-private-form"><summary>Add a private court</summary>
+  ${owner?`<div data-finder-personal><details class="court-finder-private-form"><summary>Add a private court</summary>
     <form data-finder-private>
      <fieldset>
       <legend class="sr-only">Private court details</legend>
@@ -56,7 +56,7 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
     </form>
    </details>
    <p role="status" class="court-invite-status" data-finder-private-status></p>
-   <div data-finder-saved></div>`:''}
+   <div data-finder-saved></div></div>`:''}
   <p class="court-finder-count" role="status" data-finder-count tabindex="-1"></p>
   <ul class="explore-court-list court-finder-results" data-finder-results></ul>
   <button class="secondary court-finder-more" type="button" data-finder-more hidden>Show more courts</button>
@@ -77,6 +77,8 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
  const privateCancel=privateForm?.querySelector<HTMLButtonElement>('[data-finder-cancel-edit]')
  const privateStatus=dialog.querySelector<HTMLElement>('[data-finder-private-status]')
  const privateList=dialog.querySelector<HTMLElement>('[data-finder-saved]')
+ const personal=dialog.querySelector<HTMLElement>('[data-finder-personal]')
+ const source=dialog.querySelector<HTMLAnchorElement>('[data-finder-url]')!
  const shortcuts=dialog.querySelector<HTMLElement>('[data-finder-shortcuts]')
  const preferenceStatus=dialog.querySelector<HTMLElement>('[data-finder-preference-status]')
  let privateCourts:ExploreCourt[]=[]
@@ -91,7 +93,7 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
  const dispose=()=>{
   if(!dialog.open)return
   dialog.close();invite?.dispose();directions?.dispose();info?.dispose();dialog.remove()
-  if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
+  if(current()&&trigger.isConnected){trigger.focus({preventScroll:true});onClose?.()}
  }
  const back=()=>{
   if(info?.isOpen())return info.back()
@@ -141,6 +143,11 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
  }
 
  function render(){
+  // Keep the results of an explicit search ahead of personal entries, including in tab order.
+  if(personal){
+   const anchor=query||origin||courtType!=='all'?source:count
+   if(anchor!==personal.nextElementSibling)dialog.insertBefore(personal,anchor)
+  }
   const key=courtKey(query)
   let results=stLouisCourts.filter(court=>courtType==='all'||court.access===courtType)
    .map(court=>({court,distance:origin&&court.point?courtDistanceMiles(origin,court.point):undefined}))
@@ -191,13 +198,13 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   }catch{if(active())privateStatus.textContent='Couldn’t load the saved court. Try again.'}
  }
 
- search.onsubmit=event=>{
-  event.preventDefault()
+ function searchCourts(){
   locationRequest++
   query=field.value.trim();origin=/^\d{5}$/.test(query)?stLouisZipPoint(query):undefined;editing=''
   originLabel=origin?`Approximate distance from ZIP ${query}`:''
   visible=pageSize;locationStatus.textContent='';render()
  }
+ search.onsubmit=event=>{event.preventDefault();searchCourts()}
  typeButtons.forEach(button=>{button.onclick=()=>{
   if(!active())return
   const next=button.dataset.finderCourtType as CourtType
@@ -302,7 +309,11 @@ export function openCourtFinder(trigger:HTMLElement,current:()=>boolean,store:Re
   }
  }
  dialog.oncancel=event=>{event.preventDefault();back()}
- render();document.body.append(dialog);dialog.showModal();dialog.querySelector('h2')!.focus({preventScroll:true})
+ field.value=initialQuery
+ searchCourts()
+ document.body.append(dialog);dialog.showModal()
+ if(query){count.focus({preventScroll:true});count.scrollIntoView({block:'nearest'})}
+ else dialog.querySelector('h2')!.focus({preventScroll:true})
  if(owner)void store.list().then(courts=>{if(active()&&!writing){privateCourts=courts;renderPrivate();renderSaved()}}).catch(()=>{
   if(active()&&privateStatus)privateStatus.textContent='Saved private courts couldn’t load.'
  })

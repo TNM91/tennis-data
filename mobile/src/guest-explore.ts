@@ -22,7 +22,9 @@ export function showGuestExplore(app:HTMLElement,current:()=>boolean,signIn:(vis
  const content=app.querySelector<HTMLElement>('[data-public-explore]')!
  const client=publicClient??=createPublicBrowseClient()
  const directory=showExplore(content,client,valid,{access,...(firstPartyBuild?{
-  nearby:{owner:publicCompetitionOwner,onTournaments:()=>{if(valid())signIn({...directory.visit(),destination:'tournaments'})}},
+  nearby:{owner:publicCompetitionOwner,
+   onTournaments:()=>{if(valid())signIn({...directory.visit(),destination:'tournaments'})},
+   onPlayers:()=>{if(valid())signIn({...directory.visit(),destination:'players'})}},
   onCompetitions:(trigger,query,id)=>{
    if(!competitions?.isOpen())competitions=openCompetitions(client,publicCompetitionOwner,valid,'discover',undefined,undefined,trigger,id,undefined,query)
   },
