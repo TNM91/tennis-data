@@ -74,7 +74,7 @@ export function chatsInboxHtml(data:NativeTeamData){
  <input type="search" id="chat-inbox-search" placeholder="Chats or players" maxlength="160" autocomplete="off" enterkeyhint="done" aria-describedby="chat-search-scope">
  <button type="button" data-clear-query aria-label="Clear chat search" hidden>Clear</button></div>
  <span class="sr-only" id="chat-search-scope">Search conversations, teams and saved players.</span>
- <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread</button>
+ <button type="button" class="secondary" data-inbox-unread aria-pressed="false">Unread<span aria-hidden="true" hidden data-unread-total></span></button>
  </div>
  <div class="chats-inbox-toolbar">
  <button type="button" class="secondary" data-chat-previews aria-pressed="false" aria-describedby="chat-preview-info">Previews</button>

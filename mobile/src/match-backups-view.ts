@@ -67,7 +67,7 @@ function backupHtml(context:BackupContext,picks:Backups,selected:Set<string>,edi
     <span>Draft · ${preview[r.index].map(html).join(' &amp; ')}</span></span></label></li>`
  }
  const header=`<div class="gp-meetings">
-   <div class="gp-art"><img src="./brand/tennis/bench-v1.webp" width="1200" height="400" alt="">
+   <div class="gp-art"><img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="">
     <div><small>Covered</small><strong>${covered.length} / ${rows.length}</strong></div>
    </div><div class="gp-event"><h3>${html(title)}</h3></div>
   </div>
@@ -216,7 +216,7 @@ export function openMatchBackups(options:Options){
     if(options.fromUpdate&&!shared){
      dialog.querySelector('[data-backup-audience]')!.textContent='Captains only'
      body.innerHTML=`<div class="gp-meetings"><div class="gp-art">
-      <img src="./brand/tennis/bench-v1.webp" width="1200" height="400" alt=""></div>
+      <img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt=""></div>
       <div class="gp-event"><h3>${html(title)}</h3></div></div>
       <p>Your private picks and the starting lineup are unchanged.</p>
       ${aligned?reviewButton:''}

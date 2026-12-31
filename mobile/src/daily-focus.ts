@@ -197,8 +197,20 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  let displayed:typeof training
  const goals=progress.querySelector<HTMLDetailsElement>('.daily-target')!
  const picker=goals.querySelector('select')!
+ // Use the same owner-scoped practice history and goal as the weekly recap.
+ const weekButton=host.closest('.lab-today')?.querySelector<HTMLElement>('[data-week-progress]')
+ const weekDescription=host.closest('.lab-today')?.querySelector<HTMLElement>('#lab-week-progress')
+ function weekProgress(stats:typeof training){
+  if(!weekButton||!weekDescription)return
+  const count=stats?.sessions.length??0,choice=weeklyGoalChoice(owner)
+  const target=choice==='auto'?stats?.weekly.suggested:Number(choice)
+  weekButton.hidden=!count||!target
+  weekButton.textContent=weekButton.hidden?'':count+' / '+target
+  weekDescription.textContent=weekButton.hidden?'':count+' of '+target+' practice sessions this week'
+ }
  const paintGoal=(saved?:boolean)=>{
   if(!displayed)return
+  if(saved!==undefined)weekProgress(displayed)
   const {sessions,dates,weekly}=displayed
   const {suggested,reason,gain}=weekly
   const choice=weeklyGoalChoice(owner)
@@ -309,6 +321,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
   }catch{/* Device preferences are optional. */}
   const stats=training?.today===today?training:undefined
+  weekProgress(stats)
   const report=sundayRecap(today,stats?.recap,rows)
   recap.hidden=!report
   recap.innerHTML=report
@@ -393,7 +406,7 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
  return {
   assessment:(focus?:AssessmentFocus)=>{assessment=focus;paint()},
   training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
-  refreshGoal:()=>{if(displayed)paintGoal();else paint()},
+  refreshGoal:()=>{if(displayed){weekProgress(displayed);paintGoal()}else paint()},
   refreshGamePlan:paint,
   scores:(cards:readonly Card[])=>{rows=cards;paint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{

@@ -9,7 +9,7 @@ import {todayDateKey} from '../../lib/team-room-match-flow'
 import websiteUi from '../generated/website-ui.json'
 import {calendarRequest,readCalendarItem,shiftCalendarDay} from './calendar-data'
 import {clubBookingPhone,hittingPlanLocation,hittingPlanTitle,stLouisHittingClubs} from './explore-court-catalog'
-import {hittingClubOptions} from './hitting-club-picker'
+import {hittingClubOptions,preferredHittingClub} from './hitting-club-picker'
 import {courtInviteMessage} from './court-invite-message'
 import {readSavedCourts,toggleSavedCourt,type CourtPreference} from './explore-saved-courts'
 
@@ -232,7 +232,7 @@ export function openCourtInvite(trigger:HTMLElement,current:()=>boolean,owner?:s
  if(homeButton)homeButton.onclick=()=>toggleSaved('home')
  dialog.querySelector<HTMLButtonElement>('[data-invite-close]')!.onclick=dispose
  dialog.oncancel=event=>{event.preventDefault();dispose()}
- const defaultCourt=courtsById.get(saved.home)?.id||stLouisHittingClubs.find(court=>saved.favorites.includes(court.id))?.id||stLouisHittingClubs[0].id
+ const defaultCourt=preferredHittingClub(saved)?.id||stLouisHittingClubs[0].id
  renderCourts(selectedCourt&&courtsById.has(selectedCourt)?selectedCourt:defaultCourt)
  update()
  document.body.append(dialog);dialog.showModal()

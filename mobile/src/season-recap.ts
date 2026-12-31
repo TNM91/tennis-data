@@ -163,7 +163,7 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
   try{
    const [sessions,initial,history,bench,logo,banners]=await Promise.all([practice,
     loadPersonalMatches(client,owner,current).catch(()=>null),loadTiqAccount(client,owner,current).catch(()=>null),
-    artwork('brand/tennis/bench-v1.webp'),artwork('brand/web/header-logo-transparent.png'),artwork('brand/tennis/pennants-v2.webp')])
+    artwork('brand/tennis/bench-v2.webp'),artwork('brand/web/header-logo-transparent.png'),artwork('brand/tennis/pennants-v2.webp')])
    if(!current())return
    let results=initial
    const now=new Date(),periods=recapPeriods(now)

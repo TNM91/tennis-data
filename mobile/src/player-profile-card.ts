@@ -39,7 +39,7 @@ export function bindPlayerCard(host:HTMLElement,client:SupabaseClient,owner:stri
    const change=ratingProgress(account)
    let [scene]=art
    const logo=art[1]
-   const designs=['playerkit-v1','bench-v1','honors-v2']
+   const designs=['playerkit-v1','bench-v2','honors-v2']
    let designIndex=0
    panel.innerHTML=`<canvas width="1080" height="1350" role="img"></canvas>
     <fieldset><legend>Personalize your card</legend>

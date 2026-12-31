@@ -16,7 +16,7 @@ function load(src:string){
 export async function shareArtwork(scene:string){
  return Promise.all([load('brand/tennis/'+scene+'.webp'),load('brand/web/header-logo-transparent.png')])
 }
-export const weekArtwork=()=>shareArtwork('bench-v1')
+export const weekArtwork=()=>shareArtwork('bench-v2')
 
 export function weekCard([scene,logo]:Awaited<ReturnType<typeof weekArtwork>>,range:string,stats:WeekStat[],monthly=false){
  const canvas=document.createElement('canvas')

@@ -2,6 +2,11 @@ import {stLouisHittingClubs,type ExploreCourt} from '../../lib/hitting-clubs'
 import type {SavedCourts} from './explore-saved-courts'
 import {html} from './html'
 
+export function preferredHittingClub(saved:SavedCourts){
+ return stLouisHittingClubs.find(club=>club.id===saved.home)
+  ??stLouisHittingClubs.find(club=>saved.favorites.includes(club.id))
+}
+
 export function hittingClubOptions(saved:SavedCourts,selected:string){
  const option=(club:ExploreCourt)=>`<option value="${html(club.id)}"${club.id===selected?' selected':''}>${html(club.name)}</option>`
  const home=stLouisHittingClubs.filter(club=>club.id===saved.home)

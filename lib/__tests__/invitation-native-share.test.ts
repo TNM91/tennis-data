@@ -56,7 +56,7 @@ describe('app invitations', () => {
   })
 
   it('pairs the two rackets with a separate TiQ mark above the wordmark', () => {
-    expect(cards.connect).toMatchObject({ scene: 'bench-v1', mark: { file: 'home-watermark' } })
+    expect(cards.connect).toMatchObject({ scene: 'bench-v2', mark: { file: 'home-watermark' } })
     const { x, width } = cards.connect.mark
     expect(x + width / 2).toBeLessThan(400)
     const scenes = Object.values(cards).map(card => card.scene)

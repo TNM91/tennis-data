@@ -45,7 +45,7 @@ export function registerInvitationRecoveryCases(firstParty:(page:Page)=>Promise<
   await page.goto(origin+'/?player-chat=1&chat-hit=1&link='+encodeURIComponent(link)+(plan?'&large=1':''))
   const view=dialog(page)
   await expect(view.getByRole('heading',{name:'Player invitation'})).toBeFocused()
-  await expect(view.locator('.chat-invite-art img').first()).toHaveAttribute('src','brand/tennis/bench-v1.webp')
+  await expect(view.locator('.chat-invite-art img').first()).toHaveAttribute('src','brand/tennis/bench-v2.webp')
   await page.screenshot({path:info.outputPath('player-review.png'),scale:'css'})
   if(plan)await page.evaluate(()=>{Reflect.get(window,'playerChatFixture').failJoinedRead=true})
   await view.getByRole('button',{name:'Save player',exact:true}).click()

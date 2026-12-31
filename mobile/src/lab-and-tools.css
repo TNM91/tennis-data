@@ -1,10 +1,12 @@
 /* First-party My Lab. Reserve the right side of the racket scene for the strings. */
 body[data-screen=lab] #app .lab-scoreboard:has(.lab-fast) {
- background:linear-gradient(90deg,#021326 48%,#001731 69%,#002658 80%,#064291 92%,#003e92);container-type:inline-size
+ background:#031428;container-type:inline-size
 }
 body[data-screen=lab] #app .lab-scoreboard:has(.lab-fast) .lab-scoreboard-intro {
  box-sizing:border-box;max-inline-size:none;inline-size:100%;min-block-size:clamp(118px,33.34cqi,196px);
- padding:16px 14px 12px;background:var(--hero-art,none) right bottom/contain no-repeat
+ padding:16px 14px 12px;
+ background:linear-gradient(#031428,transparent 19%) right bottom/100% min(100%,33.34cqi) no-repeat,
+  var(--hero-art,none) right bottom/contain no-repeat
 }
 body[data-screen=lab] #app .lab-scoreboard:has(.lab-fast) .lab-scoreboard-intro>div {
  max-inline-size:56%;overflow-wrap:anywhere
@@ -23,6 +25,10 @@ body[data-screen=lab] #app .lab-scoreboard .lab-rating-jump.secondary {
 body[data-screen=lab] #app .lab-today button[data-my-week] {
  border:1px solid #456a93;border-radius:14px;background:#0b2343;color:#d1e8ff;padding:6px 10px
 }
+body[data-screen=lab] #app .lab-today [data-week-progress]:not([hidden]){
+ display:block;margin-top:2px;font-size:.75rem;line-height:1.25;color:var(--premium-lime);font-variant-numeric:tabular-nums
+}
+body[data-screen=lab] #app .lab-today:has([data-today-replies]:not([hidden])) [data-week-progress]{display:none}
 body[data-screen=lab] #app .lab-today h2#lab-today-title {font-size:1.125rem;line-height:1.25;text-wrap:balance}
 body[data-screen=lab] #app .lab-today .today-heading {margin-bottom:10px}
 body[data-screen=lab] #app .lab-recent-heading {margin-bottom:12px;align-items:center;gap:8px}

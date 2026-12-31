@@ -1,4 +1,5 @@
 import '../fixtures/mobile-coach-unread-cases'
+import {checkTennisHeader} from '../fixtures/tennis-header-review'
 import {checkNativePanel,registerNativeVisualReview} from '../fixtures/mobile-visual-review'
 import {registerSchoolWorkspaceCases} from '../fixtures/mobile-school-workspace-cases'
 import {evaluatePerformance} from '../../lib/tiq-performance'
@@ -8059,7 +8060,7 @@ async function practicePhoneQuality(page:Page,info:TestInfo,dialogName:'Captain 
    await dialog.evaluate(el=>{el.scrollTop=0})
    if(state==='upcoming-empty'&&size===16){
     const heading=dialog.locator('.captain-practice-heading,.player-practice-header>h1')
-    if(width===390)await expect(heading).toHaveCSS('background-image',/bench-v1\.webp/)
+    if(width===390)await expect(heading).toHaveCSS('background-image',/bench-v2\.webp/)
     await dialog.screenshot({path:info.outputPath('practice-'+dialogName.split(' ')[0]+'-'+width+'.png')})
    }
    await page.screenshot({path:info.outputPath(`practice-quality-${dialogName==='Captain practices'?'captain':dialogName==='Create practice'?'form':'player'}-${state}-${width}-${size}.png`)})
@@ -18191,6 +18192,7 @@ test('first-party Explore remembers favorite courts and opens an invite at the p
  await expect(court.locator('optgroup[label="Favorites"] option')).toHaveText('Vetta Sunset')
  await expect(court.locator('optgroup[label="Home court"] option')).toHaveText('Vetta West Racquet Sports')
  await close.click()
+ await expect(trigger).toHaveAccessibleDescription('Vetta West Racquet Sports')
  await page.reload()
  await explore.click();await trigger.click()
  await expect(court).toHaveValue('vetta-west')
@@ -23469,6 +23471,7 @@ for(const width of [320,390])test('final match checklist refreshes all four chec
  await expect(rows.nth(0)).toContainText('Published · 2 courts')
  await expect(rows.nth(1)).toContainText('1 of 2 reviewed')
  await expect(rows.nth(2)).toContainText('0 of 3 confirmed')
+ await expect(sheet.locator('.checklist-next')).toHaveAttribute('data-check-go','players')
  await expect(rows.nth(3)).toContainText('0 of 3 starters covered')
  await expect(sheet.locator('.gp-art')).toContainText('1 / 4')
  await checkNativePanel(page,info,'checklist-progress')
@@ -24321,7 +24324,7 @@ test('Captain lineup board keeps manual editing available without history and re
 })
 
 const destinationArt={
- lab:'lab-v2.webp',chats:'bench-v1.webp',coach:'coach-v3.webp',
+ lab:'lab-v3.webp',chats:'bench-v2.webp',coach:'coach-v4.webp',
  training:'training-v4.webp',leagues:'leagues-v4.webp',tournaments:'tournaments-v4.webp',
 } as const
 for(const width of [320,390,820])test('Discovery tabs align and clear searches without losing chat filters at '+width,async({page},info)=>{
@@ -24357,6 +24360,7 @@ for(const width of [320,390,820])test('Discovery tabs align and clear searches w
     const badge=el.querySelector('[data-organized-unread]')!.getBoundingClientRect()
     return badge.left>=avatar.right||badge.top>=avatar.bottom
    })).toBe(true)
+   await expect(unread.locator('[data-unread-total]')).toBeVisible()
    await teams.click()
    await unread.click()
   }
@@ -24457,7 +24461,7 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
    })).toBe(true)
   }
   if(tab==='More')await expect(page.getByRole('searchbox',{name:'Find a tool'})).toBeInViewport()
-  await header.screenshot({path:info.outputPath(tab+'-'+width+'.png'),scale:'css'})
+  await checkTennisHeader(header,tab,width,info)
  }
 })
 
@@ -26815,6 +26819,8 @@ test('My Lab and My Week share session goals, completed milestones and comparabl
  await expect(goal.getByRole('status')).toContainText('Saved')
  await bounded(page)
  const week=page.locator('[data-my-week]')
+ await expect(week.locator('[data-week-progress]')).toHaveText('2 / 3')
+ await expect(week).toHaveAccessibleDescription('2 of 3 practice sessions this week')
  await week.click()
  const recap=page.locator('[data-player-week]')
  const target=recap.getByLabel('Weekly drill goal')

@@ -6,6 +6,7 @@ import websiteUi from '../generated/website-ui.json'
 import {personalCalendarOccurrence,type CalendarOccurrence} from './calendar-data'
 import {loadCompetitions} from './competitions-data'
 import {listedExploreCourt,stLouisCourts,type ExploreCourt} from './explore-court-catalog'
+import {preferredHittingClub} from './hitting-club-picker'
 import {readSavedCourts} from './explore-saved-courts'
 import {openCourtFinder} from './explore-court-finder'
 import {bindTabSearch} from './tab-search'
@@ -62,7 +63,7 @@ export function nearbySectionsHtml(guest:boolean){
      <span id="explore-hit-caption">Share a time and club</span>
     </button>
     <button class="secondary" type="button" data-nearby-players${guest?'':' aria-haspopup="dialog"'} aria-labelledby="explore-connect" aria-describedby="explore-connect-caption">
-     <img src="./brand/tennis/bench-v1.webp" width="1200" height="400" alt="">
+     <img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="">
      <strong id="explore-connect">Connect</strong>
      <span id="explore-connect-caption">${guest?'Sign in to add players':'Chat or add a player'}</span>
     </button>
@@ -153,6 +154,9 @@ export function mountNearbyExplore(overview:HTMLElement,client:SupabaseClient,cu
  function refreshCourts(){
   // A private address never belongs on the discovery screen or in an invitation.
   const saved=readSavedCourts(signedInOwner)
+  const club=preferredHittingClub(saved)
+  const caption=savedSlot.closest('section')?.querySelector<HTMLElement>('#explore-hit-caption')
+  if(caption)caption.textContent=club?club.name:'Share a time and club'
   const court=listedExploreCourt(saved.home)??stLouisCourts.find(item=>saved.favorites.includes(item.id))
   const label=court?.id===saved.home?'Home court':'Favorite court'
   const key=court?label+court.id:'none'

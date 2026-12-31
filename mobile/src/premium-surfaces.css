@@ -632,7 +632,7 @@ button[data-school-shortcut][hidden] { display:none }
 .school-board .season-link span span { display:block; font-size:.89rem; margin-top:4px; font-weight:500; color:#c5dcfa }
 .school-board .season-link b { color:#c8f95a; font-size:1.5rem }
 .school-board .season-mast {
- background-image:linear-gradient(98deg,#071933 4%,#0a2244e8 37%,#081c3780 60%,transparent 89%),url("./brand/tennis/standings-v1.webp")
+ background-image:linear-gradient(98deg,#071933 4%,#0a2244e8 37%,#081c3780 60%,transparent 89%),url("./brand/tennis/standings-v2.webp")
 }
 .school-board .season-next {
  border-color:#5179ac; background:radial-gradient(ellipse at top right,#244d904d,transparent 72%),linear-gradient(130deg,#0f2d57,#0b1d38)
@@ -7168,7 +7168,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 .hit-game-banner {
  display:grid;align-content:center;gap:3px;border:1px solid var(--premium-line);border-radius:16px;
  min-block-size:92px;padding:12px 24% 12px 14px;
- background:linear-gradient(90deg,#06192e 5%,#06192ee8 44%,#06192e77 73%,#06192e14),#06192e url("./brand/tennis/bench-v1.webp") right center / contain no-repeat;
+ background:linear-gradient(90deg,#06192e 5%,#06192ee8 44%,#06192e77 73%,#06192e14),#06192e url("./brand/tennis/bench-v2.webp") right center / contain no-repeat;
 }
 .hit-game-banner small,.hit-game-practice small {
  font-weight:750;color:var(--premium-lime);text-transform:uppercase;letter-spacing:.1em;font-size:.72rem;
@@ -7177,7 +7177,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 .hit-game-banner span { font-size:.84rem;text-wrap:balance; }
 .hit-game-dialog { container:hit-plan / inline-size; }
 @container hit-plan (width < 15rem) {
- .hit-game-banner { padding-inline-end:16px;background-image:linear-gradient(90deg,#06192e 5%,#06192edb 50%,#06192e88),url("./brand/tennis/bench-v1.webp"); }
+ .hit-game-banner { padding-inline-end:16px;background-image:linear-gradient(90deg,#06192e 5%,#06192edb 50%,#06192e88),url("./brand/tennis/bench-v2.webp"); }
  .hit-game-banner span { max-inline-size:11rem; }
 }
 .hit-game-dialog [role="group"] {
@@ -7516,7 +7516,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 /* Daylight series. The left side of each original is reserved for live text. */
 @media (forced-colors:none) and (prefers-contrast:no-preference) {
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings])) {
-  --hero-art:url("./brand/tennis/lab-v2.webp");
+  --hero-art:url("./brand/tennis/lab-v3.webp");
   display:grid;align-content:center;min-block-size:clamp(96px,33vw,174px);
   padding-block:14px;
  }
@@ -7529,7 +7529,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
  .app-tools-hub[data-hub="coach"] .app-hub-heading > :is(h1,p) { max-inline-size:58%; }
  .app-tools-hub[data-hub="coach"] .app-hub-heading > p { max-inline-size:min(100%,max(58%,11em));text-wrap:balance; }
  .app-tools-hub[data-hub="coach"] .app-hub-heading {
-  --hero-art:url("./brand/tennis/coach-v3.webp");
+  --hero-art:url("./brand/tennis/coach-v4.webp");
  }
  body[data-screen="lab"] section.lab-scoreboard:not(:has([data-lab-ratings])),
  .app-tools-hub[data-hub="coach"] .app-hub-heading {
@@ -7592,7 +7592,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
    #031427 var(--header-scene) right center / contain no-repeat;
  }
  body[data-screen="teams"] .chats-organized-heading {
-  --header-scene:url("./brand/tennis/bench-v1.webp");
+  --header-scene:url("./brand/tennis/bench-v2.webp");
   background:linear-gradient(90deg,#031427 4%,#031427d9 34%,transparent 73%),
    #031427 var(--header-scene) right top / contain no-repeat;
  }
@@ -7602,7 +7602,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
 
 /* Match Day section photography stays separate from ranking and award data. */
 @media (forced-colors:none) and (prefers-contrast:no-preference) {
- .competitions-dialog .md-podium{--scene:url("./brand/tennis/standings-v1.webp")}
+ .competitions-dialog .md-podium{--scene:url("./brand/tennis/standings-v2.webp")}
  .training-drill-screen .training-drill-overview{
   background:#031427;
  }
@@ -7633,7 +7633,7 @@ body .player-week .week-partner .chat-sheet-button-icon svg{width:21px;height:21
    min-block-size:clamp(80px,33.33cqi,124px);border-radius:16px;
    padding:10px 56% 10px 12px;overflow-wrap:anywhere;
    background:linear-gradient(90deg,#031427ed 0%,#031427d9 30%,transparent 56%),
-    #031427 url("./brand/tennis/bench-v1.webp") right center / contain no-repeat;
+    #031427 url("./brand/tennis/bench-v2.webp") right center / contain no-repeat;
   }
   .captain-practice-dialog .captain-practice-heading h1,.player-practice-dialog .player-practice-header>h1{
    margin:0;font-size:clamp(1.125rem,6.5cqi,1.375rem);line-height:1.2;letter-spacing:-.025em;
@@ -7937,6 +7937,7 @@ body[data-screen] .app-court-backdrop{opacity:.14}
 .lab-trophy-case .wrap-cover{
  padding:var(--wrap-space);min-height:33.34cqi;box-sizing:border-box;
  background:linear-gradient(0deg,#113467,transparent 35%) left bottom/100% 100% no-repeat,
+  linear-gradient(90deg,#031427 34%,transparent 61%) top center/100% 100% no-repeat,
   url("./brand/tennis/tournaments-v4.webp") top center/100% auto no-repeat,#081831
 }
 .lab-trophy-case .wrap-story :is(.wrap-cover span,li small,.wrap-next small){
@@ -9810,11 +9811,11 @@ body .team-match-planning-sheet .season-desk :is([data-short-only][aria-pressed=
 }
 .team-day .recovery-plan>header{
  display:grid;gap:7px;padding:18px 16px;margin:-16px -16px 0;border-radius:19px 19px 0 0;
- background:linear-gradient(90deg,#06192e 5%,#06192ed9 45%,#06192e22),#06192e url("./brand/tennis/bench-v1.webp") right center / contain no-repeat
+ background:linear-gradient(90deg,#06192e 5%,#06192ed9 45%,#06192e22),#06192e url("./brand/tennis/bench-v2.webp") right center / contain no-repeat
 }
 .team-day .recovery-plan>header small{color:#9ddaff;text-transform:uppercase;letter-spacing:.11em;font-size:.73rem;font-weight:750}
 .team-day .recovery-plan>header strong{font-size:1.28rem;letter-spacing:-.025em}
-.team-day .recovery-plan .cover-fixture { background-image:linear-gradient(90deg,#041226fa 8%,#041226c9 50%,#04122650),url("./brand/tennis/bench-v1.webp");background-size:100% 100%,contain; }
+.team-day .recovery-plan .cover-fixture { background-image:linear-gradient(90deg,#041226fa 8%,#041226c9 50%,#04122650),url("./brand/tennis/bench-v2.webp");background-size:100% 100%,contain; }
 .team-day .recovery-plan .cover-fixture span { color:#e0edff;font-size:.85rem;font-weight:600; }
 .team-day .recovery-plan .cover-time { display:inline-block;max-inline-size:100%; }
 .team-day .recovery-plan>div strong{font-size:1.14rem}
@@ -10867,6 +10868,10 @@ body .connection-update [data-connection-plan]{color:#c2ee5b}
 .match-checklist .checklist-meter { display:flex;gap:4px;width:min(100%,100px);margin-top:8px; }
 .match-checklist .checklist-meter i { flex:1;height:4px;border-radius:4px;background:#415e80; }
 .match-checklist .checklist-meter i[data-lit=true] { background:#baf266; }
+.match-checklist button.checklist-next {
+ width:100%;min-height:46px;height:auto;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
+ border-radius:15px;padding:11px 14px;background:var(--premium-lime);color:#05182d;font-weight:750;
+}
 .match-checklist .checklist-team { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px; }
 .match-checklist .checklist-team strong { font-size:1.03rem;color:#f5faff; }
 .match-checklist .checklist-team button.secondary {

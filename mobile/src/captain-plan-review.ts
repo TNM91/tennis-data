@@ -43,7 +43,7 @@ function reviewHtml(plan:CaptainBackups,replies:TeamMatchReplies,owner:string,ti
     ${warnings.length?`<p class="gp-issue">Check availability · ${warnings.map(player).join(', ')}</p>`:''}</li>`
  })
  return `<div class="gp-meetings"><div class="gp-art">
-   <img src="./brand/tennis/bench-v1.webp" width="1200" height="400" alt="">
+   <img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="">
    <div><small>Reviewed</small><strong>${reviewed} / ${captains.length}</strong></div></div>
    <div class="gp-event"><h3>${html(title)}</h3><p>${replies.sharedLineup?.version===saved.version?'Published lineup':'Saved draft'} · ${lines.length} ${lines.length===1?'court':'courts'}</p></div>
   </div>

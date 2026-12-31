@@ -41,6 +41,11 @@ body[data-screen="teams"] .chats-inbox-find button.secondary[data-inbox-unread][
 }
 body[data-screen="teams"] .chats-inbox-find {margin-block:12px 2px}
 body[data-screen="teams"] .chats-inbox-find button.secondary[data-inbox-unread] {border-radius:16px}
+body[data-screen="teams"] .chats-inbox-find [data-unread-total]:not([hidden]){
+ display:inline-block;vertical-align:middle;margin-inline-start:4px;min-width:1.4em;border-radius:1em;
+ padding:2px 4px;font-size:.75rem;line-height:1.1;font-variant-numeric:tabular-nums;
+ background:var(--premium-lime);color:#031427
+}
 body[data-screen="teams"] .chats-inbox-toolbar {border-bottom:1px solid var(--shell-rule)}
 body[data-screen="teams"] .chat-inbox-organized[data-chats-find] {margin-block-start:14px}
 body[data-screen="teams"] [data-chats-find] .chats-section-heading {gap:6px;margin-bottom:8px}

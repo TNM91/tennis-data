@@ -111,7 +111,7 @@ for(const kind of Object.keys(invitationCards)){
  const asset='brand/social/invites/'+kind+'-v1.jpg'
  await copyFile(new URL('../../public/'+asset,import.meta.url),new URL(asset,output))
 }
-const scenes={lineup:2,match:1,results:1,practice:3,bench:1,squad:1,timing:1,daybreak:1,pennants:2,playerkit:1,honors:2,standings:1,lab:2,coach:3,training:4,chats:2,leagues:4,tournaments:4,captain:4,empty:1}
+const scenes={lineup:2,match:1,results:1,practice:3,bench:2,squad:1,timing:1,daybreak:1,pennants:2,playerkit:1,honors:2,standings:2,lab:3,coach:4,training:4,chats:2,leagues:4,tournaments:4,captain:4,empty:1}
 for(const [art,version] of Object.entries(scenes)){
  const asset='brand/tennis/'+art+'-v'+version+'.webp'
  for(let old=1;old<version;old++)await rm(new URL('brand/tennis/'+art+'-v'+old+'.webp',output),{force:true})

@@ -8,7 +8,7 @@ export function chatSheetHeader(title:string,eyebrow:string,close:'invite'|'mana
 }
 
 export function chatInviteArtwork(kind:'player'|'group'|'team'){
- const scene={player:'bench-v1',group:'pennants-v2',team:'captain-v4'}[kind]
+ const scene={player:'bench-v2',group:'pennants-v2',team:'captain-v4'}[kind]
  return `<div class="chat-invite-art" aria-hidden="true">
   <img src="brand/tennis/${scene}.webp" width="1200" height="400" alt="">
   ${kind==='player'?'<img class="chat-invite-mark" src="brand/web/home-watermark.png" alt="">':''}

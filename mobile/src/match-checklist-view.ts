@@ -25,6 +25,9 @@ type Options={
 function checklistHtml(match:ReviewedNextMatch,team:string,title:string,checks:MatchCheck[],done:number){
  const time=nextMatchTime(match)
  const when=[time,match.facility].filter(Boolean).join(' · ')
+ // A player without a confirmed court takes precedence over optional reviews.
+ const next=checks.find(row=>row.state==='action'&&row.target==='players')
+  ??checks.find(row=>row.state==='action')
  const missing=!match.time?'time':!match.facility?'venue':''
  return `<div class="gp-meetings">
    <div class="gp-art"><img src="./brand/tennis/lineup-v2.webp" width="1200" height="400" alt="">
@@ -34,7 +37,8 @@ function checklistHtml(match:ReviewedNextMatch,team:string,title:string,checks:M
    </div>
    <div class="gp-event"><h3>${html(title)}</h3>${when?`<p>${html(when)}</p>`:''}</div>
   </div>
-  ${missing?`<button type="button" class="secondary" data-check-go="${missing}">${missing==='time'?'Set the start time':'Add the venue'} ›</button>`:''}
+  ${missing?`<button type="button" class="secondary" data-check-go="${missing}">${missing==='time'?'Set the start time':'Add the venue'} ›</button>`:
+   next?`<button type="button" class="checklist-next" data-check-go="${next.target}">Next up · ${html(next.label)} ›</button>`:''}
   <div class="checklist-team"><strong>${html(team)}</strong>
    <button type="button" class="secondary" data-check-go="refresh">Refresh</button></div>
   <ol role="list" aria-label="Match readiness checks">${checks.map(({label,detail,state,target},index)=>
@@ -117,7 +121,7 @@ export function openMatchChecklist(options:Options){
    snapshot=latest
    body.innerHTML=checklistHtml(match,room.teamName,title,checks,done)
    announce(checks.some(row=>row.state==='unknown')?'Some checks are unavailable. Refresh to try again.':'')
-   if(restore)body.querySelector<HTMLElement>('[data-check-go="'+restore+'"]')?.focus()
+   if(restore)body.querySelector<HTMLElement>('[data-check-go="'+restore+'"]:not(.checklist-next)')?.focus()
   }catch(error){
    if(!active())return
    if(error instanceof TeamNextMatchError&&[403,409].includes(error.status)){invalidate();return}

@@ -352,13 +352,13 @@ body[data-screen=welcome]:has(#app[data-state=sign-in]) .app-link-handoff[data-i
  border:1px solid #36577c;color:#e0edff;min-height:85px;display:flex;align-items:center;
  padding:15px clamp(45px,24%,115px) 15px 15px;box-sizing:border-box
 }
-.player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v1.webp")}
+.player-chat-hub-empty[data-first-look] {--first-scene:url("./brand/tennis/bench-v2.webp")}
 
 /* Saved partners, match cards and the week ahead. */
 :is(.player-chats-dialog,.pair-times) .quick-play:not([hidden]) {
  display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-wrap:anywhere;
  padding:16px;margin:12px 0;border-radius:20px;border:1px solid #385b88;
- background:linear-gradient(90deg,#091e3b 0%,#092044ec 36%,#051a3580),url("./brand/tennis/bench-v1.webp") right center/cover
+ background:linear-gradient(90deg,#091e3b 0%,#092044ec 36%,#051a3580),url("./brand/tennis/bench-v2.webp") right center/cover
 }
 :is(.player-chats-dialog,.pair-times) .quick-play small,.player-chats-dialog .exhibition-find strong {
  color:var(--premium-lime);font-weight:750

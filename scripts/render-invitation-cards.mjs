@@ -1,6 +1,7 @@
 // Run from the project root. Append card names to render just those invitations.
 // Compose only approved full-width scenes and the unmodified dark-UI wordmark.
 import { chromium } from 'playwright'
+import sharp from 'sharp'
 import { mkdir, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -85,7 +86,7 @@ async function renderCards(page) {
   for (const kind of selected) {
     const card = cards[kind]
     await page.evaluate(async ({ card, brand }) => {
-      document.body.classList.toggle('bench', card.scene === 'bench-v1')
+      document.body.classList.toggle('bench', card.scene === 'bench-v2')
       document.querySelector('#scene').src = brand + '/tennis/' + card.scene + '.webp'
       const imprint = document.querySelector('#imprint')
       imprint.style.display = card.mark ? 'block' : 'none'
@@ -105,7 +106,7 @@ async function renderCards(page) {
         if (title.offsetWidth <= 890) break
       }
       if (title.offsetWidth > 890 || label.offsetWidth > 540) throw Error('Invitation text overflows')
-      if (card.scene === 'bench-v1') {
+      if (card.scene === 'bench-v2') {
         const logo = imprint.getBoundingClientRect()
         const name = document.querySelector('#mark').getBoundingClientRect()
         const caption = label.getBoundingClientRect()
@@ -115,6 +116,13 @@ async function renderCards(page) {
         }
       }
     }, { card, brand })
-    await page.screenshot({ path: resolve(folder, kind + '-v1.jpg'), quality: 92 })
+    const path = resolve(folder, kind + '-v1.jpg')
+    // Retain fine navy print against bright felt when the ball is small in frame.
+    if (card.mark?.file === 'tiq-ball-print' && card.mark.width < 40) {
+      const cover = await page.screenshot({ type: 'png' })
+      await sharp(cover).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toFile(path)
+    } else {
+      await page.screenshot({ path, quality: 92 })
+    }
   }
 }
