@@ -5,7 +5,7 @@ export function openSchoolWorkspace(trigger:HTMLButtonElement,guest=false){
  const dialog=document.createElement('dialog')
  dialog.className='school-workspace'
  dialog.setAttribute('aria-label','Schools demo')
- dialog.innerHTML='<div class="workspace-picker" role="group" aria-label="Workspace"><button type="button" autofocus>Personal</button><span aria-current="true">Schools · Demo</span></div><iframe sandbox="allow-scripts" title="North Ridge High varsity demo" src="./schools.html#workspace"></iframe>'
+ dialog.innerHTML='<div class="workspace-picker" role="group" aria-label="Workspace"><button type="button" autofocus>Personal</button><span aria-current="true">Fictional team</span></div><iframe sandbox="allow-scripts" title="North Ridge High varsity demo" src="./schools.html#workspace"></iframe>'
  const position=window.scrollY
  if(guest)dialog.querySelector('button')!.textContent='Back'
  dialog.querySelector('button')!.onclick=()=>dialog.close()
