@@ -2133,7 +2133,7 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-court-tools button[aria-pressed="true"] { border-color:var(--premium-lime);background:linear-gradient(154deg,transparent 55%,#a7c8ff12 55%,#a7c8ff12 56%,transparent 56%),var(--premium-card);color:var(--premium-white); }
 .training-court-tools [data-court-pane="rest"] { position:relative; }
 @media(max-width:23rem) {
- .training-court-screen .training-court-tools { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px; }
+ .training-court-screen .training-court-tools { gap:6px; }
  .training-court-screen .training-court-tools button.secondary { padding-inline:4px;white-space:normal;overflow-wrap:anywhere; }
 }
 .training-rest-indicator { position:absolute;inset-inline-end:6px;inset-block-start:5px;display:grid;place-items:center;inline-size:12px;block-size:12px;color:var(--premium-lime);pointer-events:none; }
