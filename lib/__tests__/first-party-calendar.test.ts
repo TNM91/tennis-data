@@ -45,6 +45,10 @@ function database({ stale = false, foreign = false, testflight = false, native =
     const url = new URL(String(input)), params = url.searchParams
     calls.push({ url, method: init?.method || 'GET' })
     switch (url.pathname.split('/').at(-1)) {
+      case 'native_my_league_sub_dates':return Response.json([owner,'someone-else'].map((id,i)=>({
+        owner:id,league:'tiq-native-league-10000000-0000-4000-8000-000000000001',match:'10000000-0000-4000-8000-00000000000'+i,
+        day:date,at_time:'18:30',zone:'America/Chicago',title:'Singles',location:'Court 2',opponent:'Sam',weekly:false
+      })))
       case 'player_calendar_items': return Response.json([personal,
         { ...personal, id: 'calendar-1794000000000-deadbeef', title: 'Manually saved on web' },
         { ...personal, id: 'team-schedule-owner-aces-match', title: 'Imported opponent' },
@@ -120,6 +124,14 @@ it('skips divisions with an unreviewed parent and rejects unexpected owners', as
   approvals(false)
   expect((await loadFirstPartyCalendarCompetitions(database().client, owner)).map(event => event.competitionId)).toEqual([league.id])
   await expect(loadFirstPartyCalendarCompetitions(database({ foreign: true }).client, owner)).rejects.toThrow('Calendar entries changed')
+})
+
+it('adds only the signed-in sub’s confirmed match on updated clients',async()=>{
+  vi.stubEnv('TIQ_FIRST_PARTY_LEAGUE_APPROVALS','')
+  vi.stubEnv('TIQ_FIRST_PARTY_TOURNAMENT_APPROVALS','')
+  const {client}=database()
+  const subs=await loadFirstPartyCalendarCompetitions(client,owner,true)
+  expect(subs).toMatchObject([{title:'Sub vs Sam',time:'18:30',location:'Court 2',detail:'Approved substitute'}])
 })
 
 it('checks native divisions and the signed-in account’s demo when the reviewed catalogs are empty', async () => {
