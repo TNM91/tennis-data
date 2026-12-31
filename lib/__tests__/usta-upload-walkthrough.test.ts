@@ -14,9 +14,13 @@ describe('USTA phone upload walkthrough', () => {
       'full-walkthrough.vtt',
       'quick-guide.mp4',
       'quick-guide.vtt',
-      'thumbnail.jpg',
     ]) {
       expect(existsSync(join(process.cwd(), 'public/help/usta-data-upload', asset)), asset).toBe(true)
+    }
+
+    for (const poster of ['upload-full-v2.webp', 'upload-quick-v2.webp']) {
+      expect(existsSync(join(process.cwd(), 'public/brand/guides', poster)), poster).toBe(true)
+      expect(routeSource).toContain(`poster="/brand/guides/${poster}"`)
     }
 
     expect(routeSource).toContain('preload="metadata"')

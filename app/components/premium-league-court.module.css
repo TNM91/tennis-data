@@ -26,13 +26,13 @@
   z-index: 2;
   top: 43.8%;
   left: 50%;
-  width: clamp(72px, 21%, 118px);
+  width: 5%;
   transform: translate(-50%, -50%);
-  opacity: 0.36;
   pointer-events: none;
 }
 
 .netWatermark img {
+  display: block;
   width: 100%;
   height: auto;
   object-fit: contain;

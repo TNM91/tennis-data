@@ -20,12 +20,24 @@
   background: linear-gradient(125deg, #10284d, #061327);
 }
 .hero {
-  background: #030d21 url('/brand/tennis/bench-v1.webp') right center / contain no-repeat;
+  position: relative;
+  background: #030d21 url('/brand/tennis/bench-v2.webp') right center / contain no-repeat;
   display: grid;
   align-items: center;
   min-height: clamp(330px, 34vw, 425px);
 }
+.hero::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  aspect-ratio: 3 / 1;
+  background: linear-gradient(#030d21, transparent 13% 92%, #030d21);
+  pointer-events: none;
+}
 .pitch {
+  position: relative;
   display: grid;
   justify-items: start;
   gap: 15px;
@@ -98,13 +110,30 @@
 .secondary:hover { background: #1c3d70; }
 .pitch a:focus-visible, .note a:focus-visible { outline: 3px solid #84ddff; outline-offset: 4px; }
 .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.story { overflow: hidden; }
 .art { aspect-ratio: 3 / 1; background-position: center; background-size: contain; background-repeat: no-repeat; }
+.blendedArt { position: relative; }
+.blendedArt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #031427 34%, transparent 57%);
+}
 .details { padding: clamp(20px, 3vw, 34px); display: grid; gap: 12px; }
 .note { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: clamp(19px, 3vw, 32px); }
 .note > div { flex: 1 1 430px; }
 .note p { font-size: 16px; margin-top: 7px; }
+@media (min-width: 821px) and (max-width: 1080px) {
+  .pitch { background: linear-gradient(90deg, #030d21 15%, #030d21df 78%, transparent); }
+}
 @media (max-width: 820px) {
   .hero { background-position: center bottom; background-size: 100% auto; padding-bottom: 33.34%; }
+  .hero::before {
+    top: auto;
+    bottom: 0;
+    transform: none;
+    background: linear-gradient(#030d21, transparent 16%);
+  }
   .pitch { width: 100%; background: none; padding: 24px 20px; }
   .compact .pitch { gap: 10px; padding: 20px; }
   .features { grid-template-columns: 1fr; }

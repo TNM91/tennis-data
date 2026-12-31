@@ -64,7 +64,11 @@ export function AppShowcase({ compact = false }: { compact?: boolean }) {
           <div className={styles.features}>
             {stories.map(story => (
               <article className={styles.story} key={story.label}>
-                <div aria-hidden="true" className={styles.art} style={{ backgroundImage: `url(/brand/tennis/${story.art}.webp)` }} />
+                <div
+                  aria-hidden="true"
+                  className={(story.art === 'training-v4' || story.art === 'honors-v2') ? `${styles.art} ${styles.blendedArt}` : styles.art}
+                  style={{ backgroundImage: `url(/brand/tennis/${story.art}.webp)` }}
+                />
                 <div className={styles.details}>
                   <p className={styles.tag}>{story.label}</p>
                   <h3>{story.title}</h3>

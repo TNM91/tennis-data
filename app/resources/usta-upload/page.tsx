@@ -53,7 +53,7 @@ export default function UstaUploadWalkthroughPage() {
               controls
               playsInline
               preload="metadata"
-              poster="/help/usta-data-upload/thumbnail.jpg"
+              poster="/brand/guides/upload-full-v2.webp"
               aria-label="Complete USTA TennisLink to TenAceIQ phone walkthrough"
             >
               <source src="/help/usta-data-upload/full-walkthrough.mp4" type="video/mp4" />
@@ -96,7 +96,7 @@ export default function UstaUploadWalkthroughPage() {
             controls
             playsInline
             preload="none"
-            poster="/help/usta-data-upload/thumbnail.jpg"
+            poster="/brand/guides/upload-quick-v2.webp"
             aria-label="One-minute USTA TennisLink to TenAceIQ quick guide"
           >
             <source src="/help/usta-data-upload/quick-guide.mp4" type="video/mp4" />
