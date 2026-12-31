@@ -650,6 +650,15 @@ jobs:
           --project="$PLAYWRIGHT_PROJECT" --workers="$PLAYWRIGHT_WORKERS" --shard="$PLAYWRIGHT_SHARD"
           --output=.next/navigation-results --reporter=list,github
 
+      - name: Keep the small synthetic My Lab header for failure diagnosis
+        if: failure() && matrix.suite == 'navigation'
+        uses: actions/upload-artifact@v6
+        with:
+          name: lab-header-${{ matrix.project }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: .next/navigation-results/**/My Lab-320.png
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Save synthetic Coach UI fixtures
         if: always() && matrix.suite == 'coach'
         uses: actions/upload-artifact@v6
