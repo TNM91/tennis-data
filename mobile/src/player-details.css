@@ -196,7 +196,7 @@ dialog.competitions-dialog .entry-hero+p {font-weight:700}
 }
 
 /* Account anchors stay independent of the actions they lead to. */
-dialog.account-settings-dialog .account-settings-toolbar {gap:6px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+dialog.account-settings-dialog .account-settings-toolbar {container:settings-toolbar / inline-size;gap:6px;justify-content:space-between;align-items:center;flex-wrap:nowrap}
 dialog.account-settings-dialog .account-settings-toolbar button {width:auto;min-width:44px;flex:0 1 auto;padding:9px 12px;font-size:.9rem}
 dialog.account-settings-dialog .account-settings-toolbar button.account-back-to-sections:not([hidden]) {
  display:flex;align-items:center;justify-content:center;gap:6px;color:#b4ddff;border-color:transparent;background:none;padding-inline:4px
@@ -222,9 +222,12 @@ dialog.account-settings-dialog [data-account-section=opening] label {font-size:.
  }
  dialog.account-settings-dialog .account-section-links button:after {content:"";width:8px;height:8px;flex:none;border:solid #a6d6ff;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto}
 }
-@media(max-width:365px){
+@container settings-toolbar (max-width:19rem){
+ dialog.account-settings-dialog .account-settings-toolbar button.secondary{padding-inline:6px!important;font-size:.8125rem}
  dialog.account-settings-dialog .account-back-to-sections span{display:none}
  dialog.account-settings-dialog .account-settings-toolbar button.account-back-to-sections:not([hidden]){background:#102644;border-color:#38597b}
  dialog.account-settings-dialog .account-back-to-sections svg{width:22px;height:22px;flex:none}
+}
+@media(max-width:365px){
  dialog.account-settings-dialog .account-settings-toolbar {padding-inline:10px}
 }

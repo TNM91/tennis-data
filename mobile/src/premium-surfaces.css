@@ -2132,6 +2132,10 @@ dialog.roster-player-dialog:has(>[data-roster-player]) {
 .training-court-tools button.secondary { min-inline-size:0;min-block-size:44px;margin:0;padding:8px;font-size:.875rem;border-color:var(--premium-line);background:var(--premium-inset); }
 .training-court-tools button[aria-pressed="true"] { border-color:var(--premium-lime);background:linear-gradient(154deg,transparent 55%,#a7c8ff12 55%,#a7c8ff12 56%,transparent 56%),var(--premium-card);color:var(--premium-white); }
 .training-court-tools [data-court-pane="rest"] { position:relative; }
+@media(max-width:23rem) {
+ .training-court-screen .training-court-tools { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px; }
+ .training-court-screen .training-court-tools button.secondary { padding-inline:4px;white-space:normal;overflow-wrap:anywhere; }
+}
 .training-rest-indicator { position:absolute;inset-inline-end:6px;inset-block-start:5px;display:grid;place-items:center;inline-size:12px;block-size:12px;color:var(--premium-lime);pointer-events:none; }
 .training-court-tools .training-rest-indicator svg { display:block;inline-size:12px;block-size:12px;max-inline-size:100%; }
 .training-rest-indicator[data-rest-phase="paused"] { color:var(--premium-ice); }
@@ -8088,7 +8092,13 @@ body[data-screen] .lab-trophy-case>.lab-next-medal:not([hidden]){display:grid;gr
 .training-dialog .practice-win small { display:block;margin:0;font-size:.75rem;line-height:1.4;letter-spacing:.08em; }
 .training-dialog .practice-win [data-review] { min-width:0; }
 .training-dialog .practice-win [data-review] label { display:block;min-width:0;overflow-wrap:anywhere; }
-.training-dialog .practice-win [data-review] select { display:block;width:100%;text-overflow:ellipsis; }
+.training-dialog .practice-win [data-review] select {
+ display:block;width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;
+ min-height:48px;appearance:none;font:inherit;font-size:max(1rem,16px);color:var(--premium-white);
+ border:1px solid #53779d;border-radius:12px;padding:10px 34px 10px 12px;
+ background:linear-gradient(45deg,transparent 50%,#baddff 50%) right 18px center / 6px 6px no-repeat,
+  linear-gradient(135deg,#baddff 50%,transparent 50%) right 12px center / 6px 6px no-repeat,#071c37
+}
 
 .practice-medal[data-metal=Monthly] { --edge:#a5ebff;--shine:#f3ffb0;--shade:#2198ba; }
 body .practice-honors [data-skill-medals] .skill-month,
@@ -11522,6 +11532,9 @@ body[data-screen="teams"] #chat-preview-info{margin:0 0 14px;padding-inline:6px;
  background-image:url("./brand/tennis/match-v1.webp");padding-inline-end:36%;align-self:stretch;box-sizing:border-box;inline-size:100%
 }
 .player-chat-room-sheet .chat-plan-card:has(.chat-plan-attendance,.chat-plan-facts)>.chat-plan-heading .chat-plan-symbol{display:none}
+
+/* Reserve the same inset as the standings return action, including at fractional row heights. */
+.competitions-dialog [data-tournament-entrant] {scroll-margin-block:16px}
 
 /* Private Match IQ, shared by the My Lab shortcut and the Your game switcher. */
 body .lab-starter-tiq .lab-game button.secondary[data-lab-page="iq"]{

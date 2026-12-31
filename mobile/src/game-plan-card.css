@@ -66,7 +66,11 @@ body dialog.match-warmup .gp-answer>div:last-child h3{color:#a8dbff}
  body dialog.match-warmup .gp-hero small{font-size:.7rem}
  body dialog.match-warmup .gp-hero strong{font-size:1.35rem}
  body dialog.match-warmup .gp-hero span{font-size:.82rem;line-height:1.22;text-wrap:balance}
- body dialog.match-warmup .gp-scroll li{gap:8px;padding-block:10px}
- body dialog.match-warmup .gp-scroll li b{font-size:.77rem;width:2.1em}
+ body dialog.match-warmup .gp-scroll li{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 8px;padding-block:9px
+ }
+ body dialog.match-warmup .gp-scroll li>div{display:contents}
+ body dialog.match-warmup .gp-scroll li p{grid-column:1/-1}
+ body dialog.match-warmup .gp-scroll li b{font-size:.77rem;width:1.85em}
  body dialog.match-warmup .gp-scroll p{font-size:.96rem;line-height:1.32;margin-top:4px}
 }

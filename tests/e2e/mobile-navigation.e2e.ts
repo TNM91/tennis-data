@@ -964,7 +964,10 @@ for(const width of [320,390])test('My Lab opening play review updates a private 
  await prompt.getByRole('button',{name:'Needs work'}).click()
  await expect(tip).toContainText('Block ten returns low crosscourt')
  await expect(tip).not.toContainText('Alternate deep crosscourt returns')
- await expect(review.locator('summary')).toBeFocused()
+ await expect(review).not.toHaveAttribute('open','')
+ const debrief=tip.getByRole('group',{name:'What got in the way?',exact:true})
+ await expect(debrief).toBeFocused()
+ await expect(debrief.getByRole('button',{name:'Short returns',exact:true})).toBeVisible()
  expect(await answer()).toMatchObject({best:'',work:'return'})
  await capture('repeat',review)
  await saved.getByRole('button',{name:'Copy scorecard',exact:true}).click()
@@ -5363,6 +5366,8 @@ test('Plan a hit keeps blank and filled date and time inside their labels on pho
     const errors:string[]=[]
     if(parseFloat(getComputedStyle(document.documentElement).fontSize)!==size)errors.push('text scale was not applied')
     for(const parent of [el,...el.querySelectorAll('.player-chat-content,.chat-plan-card,form,.group-practice-fields,.hit-time-picks,label')]){
+     // The composer's screen-reader label intentionally clips to one pixel. Check the composer itself above.
+     if(parent.matches('label.sr-only[for="player-chat-message"]')&&parent.clientWidth===1&&getComputedStyle(parent).overflow==='hidden')continue
      if(parent.clientWidth&&parent.scrollWidth>parent.clientWidth+1)errors.push((parent.className||parent.tagName)+' scrolls by '+(parent.scrollWidth-parent.clientWidth))
     }
     const bounds=el.querySelector('[data-chat-hit-form]')!.getBoundingClientRect()

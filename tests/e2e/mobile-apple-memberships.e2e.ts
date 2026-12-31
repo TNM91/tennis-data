@@ -15,7 +15,7 @@ test.beforeAll(async()=>{
  const account=await build({entryPoints:['tests/fixtures/mobile-account-logout.ts'],bundle:true,platform:'browser',format:'esm',outfile:'account.js',jsx:'automatic',write:false,
   alias:{'next/image':path.resolve('mobile/src/native-website-image.tsx'),'next/link':path.resolve('mobile/src/native-website-link.tsx')}});accountJavascript=account.outputFiles.find(file=>file.path.endsWith('.js'))!.text
  stylesheet=(await Promise.all(['mobile/src/style.css','mobile/src/website-parity.css'].map(file=>readFile(file,'utf8')))).join('\n')
- accountStylesheet=scopeNativeStyles(await readFile('mobile/src/style.css','utf8'))+'\n'+(await Promise.all(['mobile/generated/website-ui.css','mobile/src/website-parity.css','mobile/src/app-atmosphere.css','mobile/src/premium-surfaces.css'].map(file=>readFile(file,'utf8')))).join('\n')
+ accountStylesheet=scopeNativeStyles(await readFile('mobile/src/style.css','utf8'))+'\n'+(await Promise.all(['mobile/generated/website-ui.css','mobile/src/player-details.css','mobile/src/website-parity.css','mobile/src/app-atmosphere.css','mobile/src/premium-surfaces.css'].map(file=>readFile(file,'utf8')))).join('\n')
 })
 test.beforeEach(async({page})=>{
  await page.route('**/*',route=>{

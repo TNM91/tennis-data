@@ -157,9 +157,9 @@ body .lab-scorecard-view [data-quick-focus] label{
  margin:0;padding:10px 13px;background:none;font-size:.94rem;line-height:1.26
 }
 .lab-scorecard-view [data-quick-focus] label>strong{min-width:0;font-weight:700}
-@container (min-width:17.01rem){
- body .lab-scorecard-view [data-quick-focus] label:has(option:is([value=points],[value=rally]):checked){
-  grid-template-columns:minmax(0,1fr) 10.75rem
+@container (min-width:18.51rem){
+ body .lab-scorecard-view [data-quick-focus] label{
+  grid-template-columns:minmax(0,1fr) 11.75rem
  }
 }
 .lab-scorecard-view [data-quick-focus] small{display:block;color:#bad5f2;font-size:.79rem;font-weight:500;margin-top:3px}
@@ -199,8 +199,12 @@ body .lab-scorecard-view .tiq-check [data-warmup-status]{display:block;margin:0 
 body .lab-scorecard-view .tiq-check summary small+small:not([hidden]){color:var(--premium-ice);font-weight:650}
 body .lab-scorecard-view .tiq-check:has(summary small+small:not([hidden])) [data-review-prompt]{display:none}
 .lab-scorecard-view .tiq-check [data-recap-question]{margin:4px 0 10px;color:#d8e9fa;font-size:.96rem}
+@container (max-width:18.5rem){
+ body .lab-scorecard-view .recap-practice [data-quick-focus] label{grid-template-columns:minmax(0,1fr);padding-inline:8px}
+ body .lab-scorecard-view [data-quick-focus] select{padding-inline:8px 25px}
+ .lab-scorecard-view [data-quick-focus] label>span:last-child::after{right:10px}
+}
 @container (max-width:17rem){
- body .lab-scorecard-view .recap-practice [data-quick-focus] label{grid-template-columns:minmax(0,1fr)}
  body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] button{flex-basis:100%}
 }
 @container (max-width:270px){

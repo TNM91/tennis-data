@@ -149,7 +149,9 @@ for (const width of [320, 390]) test('uses one quiet card palette and clear acti
   const update = starter.getByRole('button', {name: 'Update my rating'}), drill = starter.getByRole('button', {name: /^Try /})
   await expect(update).toHaveCSS('background-color', 'rgb(181, 235, 70)')
   await expect(drill).toHaveCSS('background-color', 'rgb(9, 26, 51)')
-  const actions = starter.locator('.starter-tiq-actions button'); await expect(actions.first()).toHaveText('Update my rating')
+  const actions = starter.locator('.tiq-next-action button')
+  await expect(actions.first()).toHaveText('Update my rating')
+  await expect(actions.last()).toHaveAccessibleName(/^Try /)
   await starter.scrollIntoViewIfNeeded(); await page.screenshot({path: info.outputPath('my-lab-priorities.png'), scale: 'css'})
   for (const tab of ['My Lab', 'Explore', 'Chats', 'Compete', 'More']) {
     await page.locator('.app-navigation button').filter({hasText: tab}).click()

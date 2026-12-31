@@ -4,11 +4,11 @@ import type {GameFormat} from './tiq-match-focus'
 // The pre-match card and scorecard must describe the same opening play.
 export const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:string;pair:string;reset:string}>={
  serve:{warm:'Call wide or body. Hit two serves to each side, then two second serves.',
-  singles:'Serve to the body and look for a forehand into the open court.',
+  singles:'Serve to the body. Aim your forehand into space.',
   doubles:'Tell your partner the serve target and agree on a poach or stay.',
-  next:'Recover inside the baseline on a short return. Stay back on a deep one.',
+  next:'Step in on a short return. Stay back on a deep one.',
   pair:'If your partner crosses, cover the open half of the court.',
-  reset:'At 30–30, pick your most reliable serve before you bounce the ball.'},
+  reset:'At 30–30, commit to your most reliable serve.'},
  return:{warm:'Block four returns deep, two off each wing. Split as the server hits.',
   singles:'Return through the middle with depth. Recover before the next shot.',
   doubles:'Return low crosscourt past the net player. Recover with your partner.',

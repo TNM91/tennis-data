@@ -640,10 +640,10 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
-          # Move the edges of the captain-heavy fifth split to adjacent runners.
+          # Balance the expanded matchup and practice suites by measured WebKit runtimes.
           # Keep all seven general runners and the same job time limits.
           # Validate actual discovery with node scripts/verify-navigation-shards.mjs.
-          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '245:210:174:190:173:218:187' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '288:195:159:260:229:201:150' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts

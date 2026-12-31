@@ -2044,7 +2044,7 @@ test('players can compare division entry types and spot a different date or venu
  const doubles=card('4.0 Doubles'),singles=card('3.5 Singles')
  await expect(doubles.getByText('Round robin',{exact:true})).toBeVisible()
  await expect(doubles.locator('.competition-card-details')).toHaveText('Team entry')
- await expect(dialog.locator('.competition-hero')).toContainText('Saturday, November 14 · Northside Tennis')
+ await expect(dialog.locator('.competition-hero p span')).toHaveText(['Saturday, November 14','Northside Tennis','Scheduled'])
  await expect(singles.getByText('Single elimination',{exact:true})).toBeVisible()
  await expect(singles.getByText('Individual entry',{exact:true})).toBeVisible()
  await expect(singles.getByText('Sunday, November 15',{exact:true})).toBeVisible()
