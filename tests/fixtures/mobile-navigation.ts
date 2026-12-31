@@ -231,6 +231,16 @@ if(location.search.includes('reply-timing=1')){
  const match=calendarFixture.competitions[0]
  Object.assign(calendarFixture.personal[0],{title:'Backhand tune-up',date:match.date,time:match.time,recurrenceRule:'',location:'Westside Tennis Club'})
 }
+if(new URL(location.href).searchParams.has('profile-prep')){
+ const match=calendarFixture.competitions[0]
+ calendarFixture.coach=[];calendarFixture.personal=[]
+ Object.assign(match,{id:'tournament:draw-one:r1-m1',kind:'tournament',competitionId:'draw-one',competitionName:'City Open',
+  date:'2026-12-25',title:'City Open · Taylor & Morgan',opponent:'Taylor & Morgan',status:'Confirmed',responseStatus:'available',
+  responseUpdatedAt:'2026-12-23T12:00:00Z',publishedView:{id:'draw-one'},scorecardFormat:'doubles'})
+ const scheduled=new URL(location.href).searchParams.get('serve-preview')
+ if(scheduled)Object.assign(match,{date:scheduled==='today'?'2026-12-24':'2026-12-25',
+  title:'City Open · Alex Chen',opponent:'Alex Chen',scorecardFormat:'singles'})
+}
 if(new URL(location.href).searchParams.has('empty-calendar')){
  calendarFixture.personal=[];calendarFixture.competitions=[];calendarFixture.coach=[]
 }
@@ -1722,6 +1732,12 @@ window.fetch=async(input,init)=>{
     }
     return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,nextMatch:fixture.nextMatch})
    }
+   if(action.action==='share_match_strength'&&location.search.includes('strengths=1')){
+    const change=Reflect.get(action,'change')
+    const strength={version:change.id,skill:change.skill,reply:change.reply}
+    Reflect.set(manualScheduleFixture,'note',strength)
+    return Response.json({...base,roomId:chatRoomId,revision:manualScheduleFixture.revision,strength})
+   }
    if(action.action==='reply_next_match'){
     const fixture=manualScheduleFixture
     if(!fixture.enabled||action.roomId!==chatRoomId||!fixture.nextMatch||fixture.revision!==action.revision)
@@ -1828,13 +1844,18 @@ window.fetch=async(input,init)=>{
    if(fixture.failReplies)return Response.json({ok:false},{status:503})
    if(!team||!fixture.enabled||!fixture.nextMatch||fixture.revision!==url.searchParams.get('revision'))return Response.json({ok:false},{status:409})
    const lineupRoster=manualLineupRoster()
+   const opt=location.search.includes('strengths=1')&&new Headers(init?.headers).get('X-TiQ-Match-Strength')==='1'
+   const strength=opt?(Reflect.get(fixture,'note')??{reply:fixture.reply?.id,skill:null,version:null}):undefined
+   if(opt)for(const p of lineupRoster){
+    if(p.name==='Alex'||p.name==='Morgan')Object.assign(p,{strength:p.name==='Alex'?'serve':'net'})
+   }
    const teamReplies=lineupRoster.filter(player=>player.choice).map(({name,choice})=>({name,choice}))
    const awaiting=lineupRoster.filter(player=>player.choice===null).map(player=>player.name)
    const shared=manualPublishedLineup()
    const grant=fixture.lineupGrant
    const collaboration=grant&&new Headers(init?.headers).get('X-TiQ-Lineup-Access')==='1'?
     {grant,...(grant.mode==='editor'?{roster:lineupRoster,draft:fixture.savedLineup??undefined}:{})}:undefined
-   return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,collaboration,replies:{own:fixture.reply,
+   return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,collaboration,replies:{strength,own:fixture.reply,
     ...(shared?{sharedLineup:shared,...(courtCheckInFixture.enabled&&url.searchParams.has('arrivals')?{arrivals:manualArrivals(owner)}:{})}:{}),lineupReply:fixture.lineupReplies[owner]??null,
     ...(fixture.captain&&owner===navigationOwner?{team:teamReplies,awaiting,awaitingTeammates:awaiting.length,rosterComplete:fixture.rosterComplete,lineupRoster,
      savedLineup:fixture.savedLineup,...(shared?{revisedCourts:Reflect.get(fixture,'revisedCourts'),lineupReplies:Object.entries(fixture.lineupReplies).map(([profileId,reply])=>({...reply,profileId}))}:{})}:{})}})

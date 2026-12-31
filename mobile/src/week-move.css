@@ -1,0 +1,40 @@
+body .player-week [data-drill-plan] .wm-prompts{border:none;padding:0;gap:6px}
+body .player-week .wm-prompt,body dialog.week-move .wm-original{
+ display:grid;gap:4px;grid-template-columns:minmax(0,1fr);min-width:0;margin:0;
+ padding:13px;border:1px solid #5078a8;border-radius:16px;overflow-wrap:anywhere;
+ background:radial-gradient(ellipse at 108% 0,#2764b276,transparent 65%),linear-gradient(120deg,#12325b,#0a1e39 85%);
+ font-size:.91rem;color:#cee4ff;line-height:1.4
+}
+body .player-week .wm-prompt small,body dialog.week-move .wm-original small{color:#b4dbff;font-weight:700;font-size:.84rem;line-height:1.37;margin:0}
+body .player-week .wm-prompt strong,body dialog.week-move .wm-original strong{font-size:1.09rem;color:white;line-height:1.27;margin:0}
+body .player-week [data-drill-plan] .wm-prompt button.secondary{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 13px;margin:7px 0 0}
+body .player-week .wm-prompt button span{font-size:1.25rem;line-height:1}
+body .player-week .wm-prompts summary{cursor:pointer;min-height:44px;padding:10px 0;color:#b7d7ff;font-weight:650;font-size:.9rem}
+body .player-week .wm-prompts details .wm-prompt+.wm-prompt{margin-top:8px}
+body dialog.week-booking.week-move[open]{
+ display:flex;flex-direction:column;position:fixed;top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom))/2);
+ bottom:auto;margin-block:0;transform:translateY(-50%);height:auto
+}
+body dialog.week-move :is(header,footer){flex:none}
+body dialog.week-move .wb-list{flex:0 1 auto;min-height:0}
+body dialog.week-move fieldset{display:grid;min-width:0;margin:0;padding:0;gap:7px;border:none;grid-template-columns:minmax(0,1fr)}
+body dialog.week-move legend{padding:0;margin-bottom:7px;font-size:.97rem;font-weight:730;color:#eff7ff}
+body dialog.week-move fieldset label{
+ display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;min-height:49px;min-width:0;margin:0;cursor:pointer;
+ border:1px solid #3e6087;border-radius:14px;padding:9px 12px;background:#0b203b;color:#eef6ff;
+ font-size:.94rem;font-weight:700;line-height:1.35
+}
+body dialog.week-move fieldset label:has(:checked){background:linear-gradient(120deg,#1b3f68,#102744);border-color:#b2e660}
+body dialog.week-move input[type=radio]{appearance:auto;-webkit-appearance:radio;accent-color:var(--premium-lime);margin:0;padding:0;width:20px;min-width:20px;height:20px;min-height:20px;flex:none}
+body dialog.week-move fieldset small{display:block;color:#bcd5f1;font-weight:500;font-size:.81rem}
+body dialog.week-move fieldset b{margin-left:auto;color:var(--premium-ice);font-variant-numeric:tabular-nums}
+body dialog.week-move fieldset label:has(:checked) b{color:var(--premium-lime)}
+body dialog.week-move .wm-time{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;min-width:0;gap:7px;margin:0;padding:0;font-weight:650;font-size:.94rem;color:white}
+body dialog.week-move input[type=time]{appearance:none;-webkit-appearance:none;min-height:46px;width:8.5em;max-width:100%;min-width:0;box-sizing:border-box;margin:0;
+ background:#0c2342;color:#f8fcff;border:1px solid #527ba4;border-radius:13px;padding:6px 10px;font-size:max(16px,.94rem);font-weight:650}
+body dialog.week-move input::-webkit-date-and-time-value{text-align:center;min-height:1.25em}
+body dialog.week-move input[aria-invalid=true]{border-color:#ffc175}
+@media (max-width:350px){
+ body dialog.week-move input[type=time]{width:100%}
+ body dialog.week-move fieldset b{flex-basis:100%;padding-inline-start:30px}
+}

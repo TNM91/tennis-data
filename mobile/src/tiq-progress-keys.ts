@@ -1,4 +1,5 @@
 // Preserve the original device keys when matching a private account copy.
+export const partnerNoteKey=(owner:string,id:string)=>'tiq:partner-note:v1:'+owner+':'+id
 export const reviewKey=(owner:string,id:string)=>'tiq:match-check:v1:'+owner+':'+id
 export const takeawayKey=(owner:string,id:string)=>'tiq:takeaway:'+owner+':'+id
 export const milestoneKey=(owner:string)=>'tiq:milestones:v1:'+owner

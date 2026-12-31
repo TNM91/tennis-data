@@ -92,10 +92,14 @@ export function monthlyMilestones(dates:{day:string;seconds:number}[],matches:Ma
  ] as const
 }
 
-export function activeDayChallenge(today:string,days:number,playedToday:boolean,previous:number|null){
+export function remainingActiveDays(today:string,playedToday:boolean){
  const end=new Date(Date.parse(today))
  end.setUTCMonth(end.getUTCMonth()+1,0)
- const left=end.getUTCDate()-Number(today.slice(-2))+(playedToday?0:1)
+ return end.getUTCDate()-Number(today.slice(-2))+(playedToday?0:1)
+}
+
+export function activeDayChallenge(today:string,days:number,playedToday:boolean,previous:number|null){
+ const left=remainingActiveDays(today,playedToday)
  if(left<=0)return null
  const beat=previous&&previous>=days&&previous+1<=days+left?previous+1:0
  const target=beat||days+Math.min(left,days?2:4)

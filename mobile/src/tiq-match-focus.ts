@@ -1,8 +1,18 @@
 import {isValidCalendarDate} from '../../lib/calendar-date'
-import {matchFocusKey as storageKey} from './tiq-progress-keys'
+import {matchFocusKey as storageKey,takeawayKey} from './tiq-progress-keys'
 import {tiqSkills,type TiqSkillId} from '../../lib/tiq-assessment-skills'
 
 export type GameFormat='singles'|'doubles'
+const takeawaySkills:Record<string,TiqSkillId>={
+ 'serve-target-ladder':'serve','return-depth-lane':'return','crosscourt-consistency':'rally','doubles-return-first-move':'return'
+}
+export function takeawaySkill(id:string|null|undefined,format:GameFormat){
+ if(!id||!Object.hasOwn(takeawaySkills,id)||id==='doubles-return-first-move'&&format!=='doubles')return
+ return takeawaySkills[id]
+}
+export function readTakeaway(owner:string,id:string){
+ try{return localStorage.getItem(takeawayKey(owner,id))}catch{return null}
+}
 type Selection={day:string;format:GameFormat;skill:TiqSkillId}
 export const clearMatchFocus=(owner:string)=>localStorage.removeItem(storageKey(owner))
 const validSkill=(id:unknown)=>tiqSkills.find(s=>s.id===id)

@@ -1,6 +1,8 @@
-import {bindReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
+import {bindReview,readReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
 import type {DrillLookup} from './scorecard-drills'
-import {courtRecapHtml,runThrough} from './court-recap'
+import {courtRecapHtml,courtStory,runThrough} from './court-recap'
+import {recapGamesHtml,shareableResult} from './match-recap'
+import './match-recap.css'
 import {bindHitHistory,hitRecap} from './hit-recap'
 import {forgetHitPlan} from './hit-plan-feedback'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
@@ -42,13 +44,20 @@ function resumeCalendarScorecard(session: PersonalMatchFormSession, seed: Calend
   session.calendarDrafts?.delete(seed.calendarMatchId)
 }
 
-const scorecardCopyControls = `<button type="button" class="secondary" data-copy-scorecard>Copy scorecard</button>
+const scorecardCopyControls = `<button type="button" class="secondary" data-copy-scorecard aria-label="Copy scorecard" aria-describedby="scorecard-copy-note">Copy scorecard<small id="scorecard-copy-note">Includes opponent</small></button>
   <p role="status" data-scorecard-copy-status hidden></p>`
 
 function scorecardCopyText(match: LogScorecard) {
-  const lines = [`${formatName(match.format)} vs ${match.opponent}`, `${matchDate(match.match_date)} · ${match.outcome}`, `Score ${match.score}`]
+  const score='scoreOrder' in match?match.score:playerSideScore(match,shareableResult(match))
+  const lines = [`${formatName(match.format)} vs ${match.opponent}`, `${matchDate(match.match_date)} · ${match.outcome}`, `Score ${score}`]
   if ('scoreOrder' in match) lines.push(`Captain posted · Court ${match.court}`, `Score order ${match.scoreOrder}`)
   return lines.join('\n')
+}
+
+function playerSideScore(match:PersonalMatch, result:ReturnType<typeof shareableResult>){
+  if(!result)return match.score
+  const winner=inferTiqBestOfThreeWinner(match.score)
+  return winner&&(winner==='A')!==(match.outcome==='Won')?result.score:match.score
 }
 
 function scoreParts(score: string) {
@@ -60,7 +69,8 @@ function scoreParts(score: string) {
 
 function scorecardResultHtml(score: string, outcome: LogScorecard['outcome'], label = 'Score', order = '') {
   const {showSets, parts} = scoreParts(score)
-  return `<div class="lab-scorecard-result" data-outcome="${outcome}">
+  const breaker=showSets&&courtStory(score,outcome)?.sets[2]?.breaker
+  return `<div class="lab-scorecard-result" data-outcome="${outcome}"${breaker?' data-match-breaker':''}>
     <small>${label}</small><span class="lab-scorecard-outcome">${outcome}</span>
     <strong${showSets ? ' class="scorecard-sets"' : ''}>${parts}</strong>
     ${order ? `<p class="lab-scorecard-order">${html(order)} score order</p>` : ''}
@@ -139,8 +149,10 @@ type PersonalMatchLogOptions = {
   backToTeamResults?: () => void
   requestNavigation?: (action:()=>void) => void
   scoreReviewShortcut?: HTMLElement
-  onFocusScores?: (cards:LogScorecard[])=>void
+  skipDebrief?: (id:string)=>void
+  onFocusScores?: (cards:LogScorecard[],cutoff?:string)=>void
   onRecentScorecards?: (scorecards: readonly ReviewCard[]) => void
+  openMyWeek?: (button:HTMLButtonElement)=>void
   openReviewDrill?: ReviewDrill
   drillGoal?: DrillLookup
   scheduleReviewDrill?: ReviewSchedule
@@ -150,7 +162,7 @@ type PersonalMatchLogOptions = {
 }
 
 export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient, owner: string, current: () => boolean,
-  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, openPractice, openReviewDrill, drillGoal, scheduleReviewDrill, practices, openRematchInvite}: PersonalMatchLogOptions) {
+  formSession: PersonalMatchFormSession, {seed, backToTeamResults, requestNavigation, scoreReviewShortcut, onRecentScorecards, onFocusScores, skipDebrief, openPractice, openMyWeek, openReviewDrill, drillGoal, scheduleReviewDrill, practices, openRematchInvite}: PersonalMatchLogOptions) {
   if (scoreReviewShortcut) {
     scoreReviewShortcut.innerHTML = `<button type="button" class="secondary app-tool" aria-controls="lab-team-scorecards">
       <span class="app-tool-icon" aria-hidden="true">${websiteUi.icons.tournaments}</span>
@@ -247,10 +259,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     return [...history.querySelectorAll<HTMLButtonElement>('[data-scorecard-id]')].find(button => button.dataset.scorecardId === id)
   }
 
-  function openScorecard(match: LogScorecard, button: HTMLButtonElement) {
+  function openScorecard(match: LogScorecard, button: HTMLButtonElement, practiceId?:string) {
     if (!active() || writing || openingScorecard || !match) return
     scorecardOrigin = { id: match.id, button }
-    showScorecard(match)
+    showScorecard(match,{practiceId})
   }
 
   function paintTeamScorecards(cards: TeamCourtScorecard[]) {
@@ -344,7 +356,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   function paintHistory() {
     const scorecards = loadedScorecards()
     mountPersonalRecentForm(formHost, scorecards, active, openScorecard)
-    onFocusScores?.(scorecards)
+    onFocusScores?.(scorecards,more?matches.at(-1)?.match_date:undefined)
     onRecentScorecards?.(scorecards)
     refreshPractice?.()
     searchBox.hidden = !scorecards.length
@@ -436,11 +448,17 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     }
   }
 
-  function matchReview(match:LogScorecard,changedScore=false){
+  function matchReview(match:LogScorecard,changedScore=false,practiceId?:string){
     const box=editor.querySelector<HTMLElement>('.match-takeaway')!
-    const observation=changedScore?'Review the updated team score to refresh your recap.':resultInsight(match)
-    const run=runThrough(match,loadedScorecards())
-    box.innerHTML=`<b>Match insights</b>${changedScore?'':courtRecapHtml(match.score,match.outcome,match.format,run)}${observation?'<p>'+html(observation)+'</p>':''}`
+    const breaker=courtStory(match.score,match.outcome)?.sets[2]?.breaker
+    const observation=changedScore?'Review the updated team score to refresh your recap.':
+      breaker?'What would you repeat or change on the next big point?':resultInsight(match)
+    const history=loadedScorecards()
+    const separateRecap='scoreOrder' in match||match.chat_hit_id
+    const stats=changedScore?'':separateRecap
+      ?courtRecapHtml(match.score,match.outcome,match.format,runThrough(match,history))
+      :recapGamesHtml(match,history)
+    box.innerHTML=`<b>${changedScore?'Score update':stats?'TiQ match insights':'Match review'}</b>${stats}${observation?'<p data-recap-question>'+html(observation)+'</p>':''}`
     if(changedScore){
       refreshPractice=undefined
       return
@@ -448,9 +466,9 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const refreshHit=!('scoreOrder' in match)&&match.chat_hit_id?bindHitHistory(editor,client,owner,match,active,{
       practice:openReviewDrill,goal:drillGoal,warmup:()=>readTakeaway(owner,match.id)
     }):undefined
-    const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards);onRecentScorecards?.(cards);refreshHit?.()}
+    const changed=()=>{const cards=loadedScorecards();onFocusScores?.(cards,more?matches.at(-1)?.match_date:undefined);onRecentScorecards?.(cards);refreshHit?.()}
     refreshPractice=bindReview(box,owner,match,active,{
-      practice:openReviewDrill,goal:drillGoal,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
+      practiceId,skipDebrief,cutoff:()=>more?matches.at(-1)?.match_date??'':'',openMyWeek,practice:openReviewDrill,goal:drillGoal,schedule:scheduleReviewDrill,history:loadedScorecards,changed,review,
       recap:()=>scorecardPractices(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate()),
       followUp:()=>practiceFollowUp(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
     })
@@ -458,7 +476,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   }
 
   function showScorecard(match: LogScorecard,
-    { ownEntry, offerNextTeamReview = false }: { ownEntry?: PersonalMatch | null; offerNextTeamReview?: boolean } = {}) {
+    { ownEntry, practiceId, offerNextTeamReview = false }: { practiceId?:string; ownEntry?: PersonalMatch | null; offerNextTeamReview?: boolean } = {}) {
     if (!active() || writing || !match) return
     showMatchHistory(true)
     if ('scoreOrder' in match) {
@@ -472,7 +490,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         ${personal ? '<button type="button" class="secondary" data-personal-copy>View your private entry</button>' : ''}
         <button type="button" class="secondary" data-close-scorecard>Back to match log</button></article>`
       bindScorecardActions(match)
-      matchReview(match)
+      matchReview(match,false,practiceId)
       const copy = editor.querySelector<HTMLButtonElement>('[data-personal-copy]')
       if (copy && personal) copy.onclick = () => showScorecard(personal)
       return
@@ -486,14 +504,34 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const club = stLouisHittingClubs.find(court => court.id === venue?.id)
     const venueName = match.court_venue_key ? venue?.name ?? 'Court no longer listed' : ''
     const logRematch = `<button type="button" class="secondary" data-log-rematch ${reading ? 'disabled' : ''}>Log a rematch</button>`
-    const scorecard=scorecardResultHtml(match.score, match.outcome, postedScore ? 'Your saved score' : 'Score')
+    const graphic=postedScore?undefined:shareableResult(match)
+    const won=match.outcome==='Won'
+    const run=graphic&&won?runThrough(match,loadedScorecards()):0
+    const breakdown=graphic&&!match.chat_hit_id?courtRecapHtml(match.score,match.outcome,match.format,run):''
+    const teamResult=!!match.calendar_match_id&&isTeamResultScorecardKey(match.calendar_match_id)
+    // Some scorecards were entered winner first. Keep the original in the log
+    // and editor, and align the displayed sets with the player's own breakdown.
+    const displayScore=playerSideScore(match,graphic)
+    const reversed=displayScore!==match.score
+    const scorecard=scorecardResultHtml(displayScore, match.outcome,
+      postedScore?'Your saved score':reversed?'Final score · Your side first':'Final score')
     editor.innerHTML = `<article class="lab-first-scorecard lab-scorecard-view lab-scorecard-personal" aria-label="Saved scorecard">
-      <h3 tabindex="-1">${html(match.opponent)}</h3>
-      <p>${html(matchDate(match.match_date))} · ${formatName(match.format)}</p>
-      ${venueName ? `<p>${html(venueName)}</p>` : ''}
-      ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
-      ${match.calendar_match_id ? `<p>${isTeamResultScorecardKey(match.calendar_match_id)?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
+      <div class="recap-heading">
+        <img src="./brand/tennis/match-v1.webp" alt="" decoding="async">
+        <small>${formatName(match.format)} · ${html(matchDate(match.match_date))}</small>
+        <h3 tabindex="-1">${html(match.opponent)}</h3>
+        ${venueName ? `<p>${html(venueName)}</p>` : ''}
+        ${match.chat_hit_id ? '<p>From your hitting plan</p>' : ''}
+        ${match.calendar_match_id ? `<p>${teamResult?'From your team result':'From your TenAceIQ calendar'}</p>` : ''}
+      </div>
       ${match.chat_hit_id?hitRecap(match,scorecard):scorecard}
+      ${graphic?`<div class="recap-tools">
+        ${breakdown?`<details data-by-set ${teamResult?'open':''}><summary>Set details</summary>${breakdown}${reversed?`<small>As entered · ${html(match.score)}</small>`:''}</details>`:''}
+        <details data-win><summary>${won?'Share a win':'Share result'}</summary>
+          <div data-win-preview></div><p role="status">Preparing your graphic…</p>
+          <button type="button" hidden>${won?'Share win graphic':'Share result graphic'}</button>
+        </details>
+      </div>`:''}
       ${postedScore ? `<section class="lab-team-score-review" aria-labelledby="lab-team-score-title">
         <h4 id="lab-team-score-title">Team score</h4>
         <p><strong>${html(postedScore.score)}</strong> · ${postedScore.outcome}</p>
@@ -512,20 +550,15 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       ${club && !match.chat_hit_id ? `<div class="lab-rematch-actions" role="group" aria-label="Play again">
         <button type="button" class="secondary" data-plan-rematch aria-haspopup="dialog">Plan another hit</button>${logRematch}
       </div>` : logRematch}
-      ${match.outcome==='Won'&&!postedScore&&/^[\d\s(),\[\]–-]{1,40}$/.test(match.score)?`
-       <details data-win><summary>Share a win</summary>
-        <div data-win-preview></div><p role="status">Preparing your graphic…</p>
-        <button type="button" hidden>Share win graphic</button>
-       </details>`:''}
       ${scorecardCopyControls}
       <button type="button" class="secondary" data-edit-match>Edit scorecard</button>
       <button type="button" class="secondary" data-remove-match>Remove scorecard</button>
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
     bindScorecardActions(match)
-    matchReview(match,!!postedScore)
+    matchReview(match,!!postedScore,practiceId)
     const win=editor.querySelector<HTMLDetailsElement>('[data-win]')
-    if(win){
+    if(win&&graphic){
       const current=()=>active()&&win.isConnected&&win.open
       const button=win.querySelector('button')!
       const status=win.querySelector('p')!
@@ -535,10 +568,10 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         if(!current()||pending||slot.childElementCount)return
         pending=true
         try{
-          const card=await victoryCard(match,runThrough(match,loadedScorecards()))
+          const card=await victoryCard(graphic,run)
           if(!current())return
           slot.append(card)
-          status.textContent='Only the graphic is shared. Names and location stay private.'
+          status.textContent='Only this graphic is shared. Names, location and notes stay private.'
           button.hidden=false
           button.onclick=async()=>{
             if(!current()||button.disabled)return
@@ -546,7 +579,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
             try{
               const fresh=await loadVictoryScorecard(client,owner,match.id,current)
               if(!current())return
-              if(!fresh||fresh.revision!==match.revision||fresh.outcome!=='Won'||fresh.score!==match.score||
+              if(!fresh||fresh.revision!==match.revision||fresh.outcome!==match.outcome||fresh.score!==match.score||
                 fresh.format!==match.format||fresh.match_date!==match.match_date){
                 win.ontoggle=null
                 card.remove()
@@ -555,7 +588,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
                 return
               }
               await shareVictory(owner,current,card)
-            }catch{if(current())status.textContent='Couldn’t confirm or share your win. Try again.'}
+            }catch{if(current())status.textContent='Couldn’t confirm or share this result. Try again.'}
             finally{button.disabled=false}
           }
         }catch{if(current())status.textContent='Graphic unavailable. Reopen to retry.'}
@@ -886,7 +919,8 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       }
       if (!saved || !active()) return
       rememberTeamScore(saved.calendar_match_id, saved)
-      matches = matches.filter(row => row.id !== saved.id)
+      // Include the confirmed score in the recap even if the history reload is slow.
+      matches = [saved,...matches.filter(row => row.id !== saved.id)].sort((a,b)=>b.match_date.localeCompare(a.match_date))
       paintHistory()
       showScorecard(saved, { offerNextTeamReview: Boolean(correction && !teamScoreDiffers(saved, correction)) })
       void readHistory(false, 'Scorecard saved.')
@@ -984,18 +1018,37 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
   }
   if (seed) void openCalendarMatch(seed)
   else void readHistory()
-  function review(card:ReviewCard,trigger:HTMLButtonElement){
+  function review(card:ReviewCard,trigger:HTMLButtonElement,sessionId?:string,debrief=false){
     if(!active()||leaving||writing||openingScorecard||history.hidden)return false
     const match=loadedScorecards().find(row=>row.id===card.id)
     if(!match||match.match_date!==card.match_date||match.outcome!==card.outcome||
       match.format!==card.format||match.score!==card.score)return false
-    openScorecard(match,trigger)
-    const details=editor.querySelector<HTMLDetailsElement>('.tiq-check')!
-    details.open=true
+    if(sessionId){
+      const current=readReview(owner,match)
+      if(current?.best||current?.work)return false
+      const checks=scorecardPractices(owner,loadedScorecards(),practices?.()??[],match,localCalendarDate())
+      if(!checks.some(c=>c.practice.sessionId===sessionId&&c.after.state==='To review'))return false
+    }
+    openScorecard(match,trigger,sessionId)
+    const details=editor.querySelector<HTMLDetailsElement>('.tiq-check')
+    if(!details)return true
+    if(!sessionId&&!debrief)details.open=true
     queueMicrotask(()=>{
       if(!active()||!details.isConnected)return
+      if(sessionId||debrief){
+        const target=editor.querySelector<HTMLElement>('.tiq-game-reflect:not([hidden])')??
+          editor.querySelector<HTMLElement>('.drill-check:not([hidden])')
+        if(target){
+          target.tabIndex=-1
+          target.focus({preventScroll:true})
+          target.scrollIntoView({block:'center'})
+          return
+        }
+      }
       details.querySelector('summary')?.focus({preventScroll:true})
-      details.scrollIntoView({block:'center'})
+      const prompt=editor.querySelector<HTMLElement>('.tiq-game-reflect:not([hidden])')
+      if(prompt)prompt.scrollIntoView({block:'start'})
+      else details.scrollIntoView({block:'center'})
     })
     return true
   }

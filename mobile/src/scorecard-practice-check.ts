@@ -24,7 +24,7 @@ const rated=(result?:Result)=>result?.state==='Held up'||result?.state==='Needs 
 
 // Use the scorecard's existing private review fields, including their edit
 // and sync behavior. Switching drills must never change a saved answer.
-export function mountPracticeCheck(details:HTMLDetailsElement,format:GameFormat,refresh:()=>void,
+export function mountPracticeCheck(nextSection:HTMLElement,format:GameFormat,refresh:()=>void,
  answer:(check:ScorecardPracticeCheck,field:'best'|'work')=>void){
  const panel=document.createElement('section')
  panel.className='drill-check'
@@ -38,7 +38,7 @@ export function mountPracticeCheck(details:HTMLDetailsElement,format:GameFormat,
    <button type="button" class="secondary">Held up</button>
    <button type="button" class="secondary">Needs work</button>
   </div>`
- details.before(panel)
+ nextSection.before(panel)
  const picker=panel.querySelector('select')!
  const score=panel.querySelector('strong')!
  const title=panel.querySelector('b')!

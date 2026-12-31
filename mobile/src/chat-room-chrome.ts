@@ -16,8 +16,8 @@ export function namedTeamPlanHtml(room:NativeTeamRoom,locked:boolean){
  const match=room.chatRoom&&(room.scheduleLinked||room.manualFixture)
  if(!room.teamPractices&&!match)return ''
  return `<div class="named-team-plan" role="group" aria-label="Team plan">
-  ${room.teamPractices?`<button type="button" class="secondary" data-team-plan="practice" aria-haspopup="dialog" ${disabled}>${teamToolIcon('calendar')}<span>Practice sign-ups</span></button>`:''}
-  ${match?`<button type="button" class="secondary" data-team-plan="match" aria-haspopup="dialog" ${disabled}>${teamToolIcon('leagues')}<span>Next match</span></button>`:''}
+  ${room.teamPractices?`<button type="button" class="secondary" data-team-plan="practice" aria-haspopup="dialog" ${disabled}>${teamToolIcon('calendar')}<span>Practice<span class="sign-ups-suffix"> sign-ups</span></span></button>`:''}
+  ${match?`<button type="button" class="secondary" data-team-plan="match" aria-haspopup="dialog" ${disabled}>${teamToolIcon('leagues')}<span><span class="next-prefix">Next </span>match</span></button>`:''}
  </div>`
 }
 export function chatRoomHeaderHtml(room:NativeTeamRoom,teams:TeamScope[],tab:string,locked:boolean,switchLocked=locked,backLabel='All team chats'){

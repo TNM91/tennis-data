@@ -1,0 +1,86 @@
+/* Monthly progress stays inside the same My Week sheet and scroll area. */
+.player-week [data-month-only] .month-performance{
+ padding:0 14px 15px;gap:10px;isolation:isolate;
+ background:radial-gradient(ellipse at top right,#17447e,transparent 380px),linear-gradient(140deg,#0e284b,#07182f 65%)
+}
+.player-week .month-performance .ms-title{
+ margin:0 -14px -10px;padding:18px 14px;min-height:100px;
+ border-radius:17px 17px 0 0;display:flex;align-items:center;
+ background:linear-gradient(90deg,#0b2343 5%,#0c2747ee 38%,transparent 79%),
+ linear-gradient(0deg,#102c51,transparent 36%),var(--month-art) right center/auto 100% no-repeat
+}
+.player-week .ms-title h3{
+ font-size:clamp(1.25rem,8.9cqi,1.9rem);line-height:1.03;letter-spacing:-.035em;
+ text-align:left;color:white;margin:0;max-width:62%;text-wrap:balance
+}
+.player-week .month-performance .month-totals{margin-top:0;padding-top:12px;border-top:0}
+.player-week .month-performance .ms-moment{
+ display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px 10px;
+ padding:13px;border:1px solid #456b9d;border-radius:15px;
+ background:radial-gradient(ellipse at 100% 0%,#24529c,transparent 80%),#0b2142;box-shadow:inset 0 1px #bcdfff17
+}
+.player-week .month-performance .ms-moment small,.player-week .month-priority>small:first-child{
+ color:#c5f45f;letter-spacing:.105em;font-size:.72rem;text-transform:uppercase;font-weight:760
+}
+.player-week .month-performance .ms-moment img{width:44px;max-width:100%;height:auto;display:block}
+.player-week .ms-moment strong{display:block;font-size:1.1rem;color:#fff;line-height:1.21;letter-spacing:-.018em;margin-top:3px}
+.player-week .ms-moment>span{grid-column:1/-1;color:#d1e3ff}
+.player-week .month-performance>.month-priority{gap:9px;grid-template-columns:minmax(0,1fr);padding:14px 0 6px}
+.player-week .month-performance>.month-priority>b{font-size:1.2rem;line-height:1.2;letter-spacing:-.02em}
+.player-week .month-priority [data-month-actions]{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.player-week .month-priority [role=status]:empty{display:none}
+.player-week .month-priority select{
+ appearance:none;-webkit-appearance:none;display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+ min-height:46px;padding:9px 31px 9px 11px;border:1px solid #5286b9;border-radius:12px;
+ color:#f8fbff;font-size:1rem;line-height:1.25;font-weight:680;
+ background:linear-gradient(45deg,transparent 50%,#a9d6ff 50%) right 17px center / 6px 6px no-repeat,
+ linear-gradient(135deg,#a9d6ff 50%,transparent 50%) right 11px center / 6px 6px no-repeat,#0a203e
+}
+.player-week .month-performance .ms-reason{color:#d4e5fc;font-size:.93rem;margin:0 0 4px}
+.player-week .month-performance [data-month-actions]>button{min-height:46px;box-sizing:border-box;margin:0}
+.player-week .month-performance .month-rating{border-top:1px solid #42638a;padding-top:14px}
+.player-week .month-performance details:is(.ms-rating,.ms-ask){
+ display:block;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none
+}
+.player-week .month-performance :is(.ms-rating,.ms-ask)>summary{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;
+ color:#b0ddff;cursor:pointer;font-size:.95rem;font-weight:670;list-style:none;margin:0;padding:0
+}
+.player-week .month-performance :is(.ms-rating,.ms-ask)>summary::-webkit-details-marker{display:none}
+.player-week .month-performance :is(.ms-rating,.ms-ask)>summary::after{
+ content:"";flex:none;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;
+ transform:rotate(45deg);margin-right:6px
+}
+.player-week .month-performance :is(.ms-rating,.ms-ask)[open]>summary::after{transform:rotate(225deg)}
+.player-week .month-performance :is(.ms-rating,.ms-ask) p{
+ line-height:1.42;color:#d2e5fc;font-size:.91rem;margin:0 0 9px
+}
+.player-week .ms-rating dl{margin:10px 0}
+.player-week .month-performance .ms-rating dl div{
+ display:flex;justify-content:space-between;align-items:baseline;gap:2px 8px;flex-wrap:wrap;padding-block:7px;border-bottom:1px solid #395c85
+}
+.player-week .month-performance .ms-rating dl dt{font-size:.87rem;font-weight:650;line-height:1.35;color:#fff}
+.player-week .month-performance .ms-rating dl dd{font-size:.87rem;line-height:1.35;max-width:100%;text-align:right;grid-column:auto}
+.player-week .month-performance [data-show-priorities][hidden]{display:none!important}
+.player-week .month-performance [data-show-priorities]:not([hidden])[aria-expanded=true]+.month-priority>small{display:none}
+.player-week .month-performance [data-show-priorities]::after{content:" +";color:#bdf24c}
+.player-week .month-performance [data-show-priorities][aria-expanded=true]::after{content:" −"}
+.player-week .ms-rating dl dd{margin:0}
+.player-week .month-performance .ms-rating dl b{font-size:.87rem;color:#b8e1ff}
+.player-week .ms-ask .week-coach{margin-top:10px;color:#e0efff}
+.player-week .ms-ask .pi-recipient{display:grid;gap:3px;border-top:1px solid #3c618b;padding-top:10px}
+.player-week .ms-ask fieldset{border:none;margin:10px 0;padding:0;min-inline-size:0}
+.player-week .ms-ask legend{padding:0;color:#fff;font-weight:690}
+.player-week .ms-ask label{display:grid;gap:6px;font-size:.94rem;margin:6px 0}
+.player-week .ms-ask fieldset label{display:flex;gap:11px;align-items:center;min-height:44px;margin:0;padding:6px 0}
+.player-week .ms-ask input[type=checkbox]{flex:none;width:22px;height:22px;min-height:0;margin:0;accent-color:#beef52}
+.player-week .ms-ask [data-preview]{border-radius:12px;padding:12px;margin:8px 0 12px;background:#071932}
+.player-week .ms-ask [data-preview] p{white-space:pre-line;margin:5px 0 0}
+@container (max-width:15rem){
+ .player-week .month-performance .ms-moment{grid-template-columns:minmax(0,1fr) 32px;padding:10px;gap:6px}
+ .player-week .month-performance .ms-title{min-height:82px;background-size:100% 100%,100% 100%,auto 82%;background-color:#0c2545}
+ .player-week .month-performance .ms-rating dl div{flex-direction:column;align-items:flex-start}
+ .player-week .month-performance .ms-rating dl dd{text-align:left}
+ .player-week .month-performance .ms-moment small{font-size:.69rem;letter-spacing:.06em}
+ .player-week .month-priority select{font-size:.91rem}
+}

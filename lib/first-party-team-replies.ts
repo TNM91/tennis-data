@@ -1,3 +1,4 @@
+import {isStrength,readStrength} from './match-strengths'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ReviewedTeamRoom } from './first-party-team-scopes'
 import { fixtureId } from './team-fixtures-contract'
@@ -54,7 +55,7 @@ export async function loadEligibleTeamRoster(service: SupabaseClient, room: Revi
   return { ids: ids.filter(id => eligible.has(id)), rosterComplete }
 }
 
-export async function loadTeamMatchReplies(service: SupabaseClient, room: ReviewedTeamRoom, owner: string, revision: string, captain: boolean): Promise<TeamMatchReplies> {
+export async function loadTeamMatchReplies(service: SupabaseClient, room: ReviewedTeamRoom, owner: string, revision: string, captain: boolean, strengths=false): Promise<TeamMatchReplies> {
   const roster = captain ? await loadEligibleTeamRoster(service, room, owner) : null
   if (roster && !roster.ids.length) return { own: null, team: [], awaiting: [], awaitingTeammates: 0, rosterComplete: roster.rosterComplete, lineupRoster: [] }
 
@@ -70,6 +71,21 @@ export async function loadTeamMatchReplies(service: SupabaseClient, room: Review
   const byProfile = new Map(data.map(row => [row.profile_id, row]))
   const own = byProfile.get(owner)
   const result: TeamMatchReplies = { own: own ? { id: own.operation_id, choice: own.choice } : null }
+  const skills=new Map<string,NonNullable<TeamLineupPlayer['strength']>>()
+  if(strengths&&(captain||own?.choice==='in')){
+    try{
+      const response=await service.rpc('native_match_strengths',{p_owner:owner,p_room:room.roomId,p_team:room.teamName,
+        p_league:room.leagueName,p_flight:room.flight,p_revision:revision,p_manager:captain,p_change:null}).retry(false)
+      if(!response.error&&response.data?.status===200){
+        const mine=own?.choice==='in'?readStrength(response.data.mine,own.operation_id):undefined
+        if(mine)result.strength=mine
+        if(captain&&Array.isArray(response.data.shared))for(const item of response.data.shared){
+          const row=byProfile.get(item?.id)
+          if(row?.choice==='in'&&item.reply===row.operation_id&&isStrength(item.skill))skills.set(item.id,item.skill)
+        }
+      }
+    }catch{/* Optional. Availability still works if sharing is unavailable. */}
+  }
   if (!roster) return result
   if (!profiles || profiles.error || !Array.isArray(profiles.data)) throw Error('Team names unavailable')
 
@@ -80,7 +96,7 @@ export async function loadTeamMatchReplies(service: SupabaseClient, room: Review
     const displayName = names.get(id) || 'Teammate ' + id.slice(-4).toUpperCase()
     const name = id === owner ? 'You' : displayName
     const reply = byProfile.get(id)
-    lineupRoster.push({ id, name: displayName, choice: reply?.choice ?? null })
+    lineupRoster.push({ id, name: displayName, choice: reply?.choice ?? null, ...(skills.has(id)?{strength:skills.get(id)}:{}) })
     if (reply) team.push({ name, choice: reply.choice })
     else {
       awaiting.push(name)

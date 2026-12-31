@@ -17,7 +17,7 @@ export function leaveBy(event:Start,travel:number,early:number){
 }
 
 export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,owner:string,active:()=>boolean,
- onChange:(plan?:GamePlan)=>void,openDrill:(id:string,trigger:HTMLButtonElement)=>void,coach?:CoachLoopOptions){
+ onChange:(plan?:GamePlan)=>void,openDrill:(id:string,trigger:HTMLButtonElement)=>void,coach?:CoachLoopOptions,formatHost?:HTMLElement,focusChanged?:()=>void){
  const storageKey='tiq:match-prep:'+owner
  const steps=['Rackets and court shoes','Water and towel','Warm-up drill complete']
  panel.innerHTML=`<summary>Match prep <b></b></summary>
@@ -43,7 +43,7 @@ export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,
  }catch{/* The checklist also works in memory. */}
  const first=panel.querySelector<HTMLElement>('.match-routine div')!
  let defaultCue=''
- const routine=mountGamePlan(game.querySelector<HTMLElement>('.tiq-game')!,active,{openDrill,coach,onChange:plan=>{
+ const routine=mountGamePlan(game.querySelector<HTMLElement>('.tiq-game')!,active,{openDrill,coach,formatHost,focusChanged,onChange:plan=>{
   first.textContent=plan?.priorities[0].cue??defaultCue
   onChange(plan)
  }})
@@ -52,7 +52,7 @@ export function mountMatchPrep(panel:HTMLDetailsElement,game:HTMLDetailsElement,
   panel.hidden=!match
   game.hidden=!match
   const id=match?JSON.stringify([match.key,match.date,match.time,match.timeZone,match.location]):''
-  if(match)routine(data,id,match.scorecardFormat)
+  if(match)routine({...data,competition:match.competitionMatch?match:undefined},id,match.scorecardFormat)
   else onChange()
   if(current===id)return
   current=id

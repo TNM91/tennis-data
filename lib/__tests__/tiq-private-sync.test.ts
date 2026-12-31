@@ -40,6 +40,14 @@ async function initial(){
  await confirmProgress(client,live,preview,plan,reply(copy))
  return copy
 }
+it('keeps the tactic switch and its detail out of the optional account copy',async()=>{
+ store.set(note,JSON.stringify({match:reviewFingerprint(card),best:'return',detail:'return/best/timing',
+  change:{from:'net',area:'return',result:'best'}}))
+ const preview=await previewProgress(owner,[card],null)
+ const plan=preview.resolve(new Map())!
+ expect(Object.values(plan.items)).toEqual(['return||'])
+ expect(JSON.stringify(plan.items)).not.toMatch(/timing|from|net|change/)
+})
 it('restores only exact loaded matches, merges milestones and keeps unloaded answers',async()=>{
  const copy=await initial()
  store.clear()

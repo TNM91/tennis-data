@@ -4,7 +4,7 @@ import {nativeActionIcon} from './native-action-icons'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {readTiqAnswers, type TiqHistory, type TiqWrite} from '../../lib/tiq-self-assessment'
 import { tiqSkillLevels } from '../../lib/tiq-assessment-skills'
-import websiteUi from '../generated/website-ui.json'
+import './player-details.css'
 import { localCalendarDate } from './calendar-data'
 import { html } from './match-details'
 import type { ReviewCard as Scorecard } from './tiq-match-review'
@@ -22,17 +22,28 @@ const formats = ['singles', 'doubles'] as const
 
 export function mountStarterTiq(
   host: HTMLElement, owner: string, current: () => boolean,
-  openDrill: (id: string, trigger: HTMLButtonElement, pressure?:boolean) => void,
+  openDrill: (id: string, trigger: HTMLButtonElement, pressure?:boolean,practiceCue?:string) => void,
   openMatchLog: () => void,
   openAssessments: (trigger: HTMLButtonElement, self?: StarterAnswers) => void,
   openProgress?: (trigger: HTMLButtonElement) => void,
-  account?: {client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
-    ratingChanged?:(score:number|undefined,editing:boolean,focus?:{id:string;date:string})=>void
+  account?: {practiceForMatch?:import('./tiq-coach-loop').PracticeForMatch;upcoming?:()=>import('./calendar-data').CalendarOccurrence[];client: SupabaseClient; weekly?:WeeklyPlanAction; focusChanged?:()=>void; review?: (card:Scorecard,trigger:HTMLButtonElement,sessionId?:string)=>boolean; openPlan?: (trigger: HTMLElement) => void; openHistory: (trigger: HTMLElement, device: DeviceAssessment[], changed: (page: TiqHistory) => void, closed: () => void) => void
+    ratingChanged?:(score:number|undefined,editing:boolean,focus?:{id:string;date:string},coaches?:TiqHistory['coaches'])=>void
     assignment?:(trigger:HTMLButtonElement,id:string)=>void;message?:(trigger:HTMLButtonElement,id:string,name:string,draft:string)=>void},
 ) {
   const storage = starterStorage(owner)
   const active = () => current() && host.isConnected
-  const focus = (selector: string) => host.querySelector<HTMLElement>(selector)?.focus()
+  const focus = (selector: string) => {
+    const target = host.querySelector<HTMLElement>(selector)
+    if (target?.id === 'starter-tiq-step') {
+      target.focus({ preventScroll: true })
+      // My Lab refreshes the cards above this form after a change of step.
+      requestAnimationFrame(() => {
+        if (active() && document.activeElement === target) {
+          target.closest('.lab-starter-tiq')?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
+      })
+    } else target?.focus()
+  }
   let saved: Awaited<ReturnType<typeof storage.read>> = { history: null, legacy: undefined }
   let step: number | null = null
   let draft: StarterAnswers = {}
@@ -183,6 +194,7 @@ export function mountStarterTiq(
   }
 
   let recommendation:{id:string;title:string}|undefined
+  let openProfile:((trigger:HTMLButtonElement,prep:boolean)=>void)|undefined
   let openWeek:((button:HTMLButtonElement)=>void)|undefined
   function render() {
     const { history, legacy } = saved
@@ -195,17 +207,11 @@ export function mountStarterTiq(
     const viewing = step === null
     recommendation=viewing?result?.focus.drill:undefined
     openWeek=undefined
-    account?.ratingChanged?.(result?.score,!viewing,result&&history?{id:result.focus.drill.id,date:history.current.date}:undefined)
-    const skills=viewing&&result ? `<details class="lab-skill-track"><summary>My six skills</summary>
-      ${result.skills.map(({skill,id,value})=>{
-        const before=last?.skills.find(row=>row.id===id)?.value
-        const change=before!==undefined&&before!==value?'<small>Previously '+tiqSkillLevels[before]+'</small>':''
-        return `<div><span>${html(skill)}</span><strong>${tiqSkillLevels[value]}</strong>
-          <meter min="0" max="4" value="${value+1}" aria-label="${html(skill)}" aria-valuetext="${tiqSkillLevels[value]}"></meter>${change}</div>`
-      }).join('')}</details>`:''
+    openProfile=undefined
+    account?.ratingChanged?.(result?.score,!viewing,result&&history?{id:result.focus.drill.id,date:history.current.date}:undefined,accountNotice?undefined:accountHistory?.coaches)
     host.innerHTML = `<section class="lab-starter-tiq" ${viewing?'data-lab-summary':''} aria-labelledby="starter-tiq-title" ${account ? `data-tiq-account="${accountHistory ? 'ready' : 'unavailable'}"` : ''}>
+      <div class="tiq-headline">
       <div class="starter-tiq-heading">
-        <span class="starter-tiq-icon" aria-hidden="true">${websiteUi.icons.progress}</span>
         <div>
           <h2 id="starter-tiq-title" tabindex="-1">Your TiQ</h2>
           ${viewing && result && history ? `<p id="starter-tiq-context">Self-assessed · ${accountSource ? 'Saved to your account' : 'Private on this device'}</p>` : viewing && previousLevel ?
@@ -221,37 +227,26 @@ export function mountStarterTiq(
         ${previousScore ? `<div class="tiq-change">${previousScore === result.score ? 'Same as last assessment' : `${result.score > previousScore ? '+' : ''}${result.score - previousScore} since last assessment`}</div>` : ''}
       </div>
       <p id="starter-tiq-date">Assessed <time datetime="${html(history.current.date)}">${html(formatCalendarDay(history.current.date))}</time></p>` : ''}
+      </div>
       ${account && viewing ? `<p class="starter-tiq-account-status" role="status">${html(pendingSave ? 'An account save needs confirmation. Open Rating history to check your kept answers.' : accountNotice)}</p>` : ''}
       ${!viewing ? editHtml() : `
         ${result ? `<p class="starter-tiq-focus">Assessment focus · <strong>${result.focus.skill}</strong></p>
           ${result.nextSkill ? `<p class="tiq-skill-goal">Next goal · “${html(result.nextSkill)}”</p>` : ''}
           ${'target' in result.focus ? `<p>${html(result.focus.target)}</p>` : ''}` : ''}
-        ${account?`<div class="lab-game" role="group" aria-label="Your game">
-          <button class="secondary" type="button" data-tiq-performance data-lab-page="report">
-           <span><small>TiQ Progress Journey</small>Match performance</span><span aria-hidden="true">›</span></button>
-          <div data-lab-week></div>
-          <button type="button" class="secondary" data-lab-page="dna">Tennis DNA</button>
-          <button type="button" class="secondary" data-lab-page="week">Weekly report</button>
-        </div>`:''}
-        ${skills}<div class="starter-tiq-actions lab-tiq-tools">
+        <div class="tiq-next-action">
           ${result && recommendedDrill ? `<button type="button" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
           <button type="button" ${result && recommendedDrill ? 'class="secondary" ' : ''}data-starter-edit>${result ? 'Retake' : previousLevel ? 'Update my rating' : 'Find my level'}</button>
           ${!result && recommendedDrill ? `<button type="button" class="secondary" data-starter-drill>Try ${recommendedDrill.title}</button>` : ''}
-          <button type="button" class="secondary" data-starter-coach>Coach assessments</button>
-          ${openProgress ? '<button type="button" class="secondary" data-starter-progress>Your progress</button>' : ''}
-          ${account ? '<button type="button" class="secondary" data-starter-account>Rating history & sharing</button>' : ''}
-          ${account?.openPlan ? '<button type="button" class="secondary" data-starter-plan>My improvement plan</button>' : ''}
-          ${previousLevel ? '<button type="button" class="secondary" data-starter-clear>Clear saved assessment</button>' : ''}
         </div>
-        ${previousLevel ? '<p role="status" data-starter-clear-status></p>' : ''}
-        ${result ? `<details class="starter-tiq-breakdown">
-          <summary>Skill breakdown</summary>
+        ${result ? `<details class="starter-tiq-breakdown lab-skill-track">
+          <summary>Skill breakdown<span aria-hidden="true">${nativeActionIcon('down')}</span></summary>
           <p class="starter-tiq-explanation">Your six skill answers count equally toward your 1–10 TiQ.</p>
-          <ul>${result.skills.map(({ id, skill, value }) => `<li>
-            <span><b>${skill}</b><span>${tiqSkillLevels[value]}</span></span>
-            <meter min="0" max="3" value="${value}" aria-label="${skill}: ${tiqSkillLevels[value]}"></meter>
-            ${previous && previous.answers[id] !== value ? `<p>Previous · ${tiqSkillLevels[previous.answers[id]]}</p>` : ''}
-          </li>`).join('')}</ul>
+          ${result.skills.map(({skill,id,value})=>{
+            const before=last?.skills.find(row=>row.id===id)?.value
+            const change=before!==undefined&&before!==value?'<small>Previous · '+tiqSkillLevels[before]+'</small>':''
+            return `<div><span>${html(skill)}</span><strong>${tiqSkillLevels[value]}</strong>
+              <meter min="0" max="4" value="${value+1}" aria-label="${html(skill)}" aria-valuetext="${tiqSkillLevels[value]}"></meter>${change}</div>`
+          }).join('')}
           ${formats.some(format => result[format] !== null) ? `<dl class="starter-tiq-formats">
             ${formats.map(format => result[format] === null ? '' :
               `<div><dt>${formatLabels[format]}</dt><dd>${result[format]} / 10</dd></div>`).join('')}
@@ -259,8 +254,24 @@ export function mountStarterTiq(
           <p>Retake the assessment to update this score. Review coach assessments and your match record alongside it.</p>
           ${previous ? `<p>Previous self-assessment · ${previousScore} / 10 · ${html(formatCalendarDay(previous.date))}</p>` : ''}
           ${!accountSource ? '<button type="button" class="secondary starter-tiq-clear" data-starter-clear>Clear saved assessments</button><p role="status" data-starter-clear-status></p>' : ''}
-        </details>
-        <div class="starter-tiq-match-form" data-starter-match-form>
+        </details>` : ''}
+        ${account?`<div class="lab-game" role="group" aria-label="Your game">
+          <button class="secondary" type="button" data-tiq-performance data-lab-page="report">
+           <span><small>Player profile</small>Match performance</span><span aria-hidden="true">›</span></button>
+          <div data-lab-week></div>
+          <button type="button" class="secondary" data-lab-page="iq"><span>Match IQ</span><span>Review &amp; prepare <b aria-hidden="true">›</b></span></button>
+          <button type="button" class="secondary" data-lab-page="dna">Tennis DNA</button>
+          <button type="button" class="secondary" data-lab-page="week">Weekly report</button>
+        </div>`:''}
+        <div class="starter-tiq-actions lab-tiq-tools">
+          <button type="button" class="secondary" data-starter-coach>Coach assessments</button>
+          ${openProgress ? '<button type="button" class="secondary" data-starter-progress>Your progress</button>' : ''}
+          ${account ? '<button type="button" class="secondary" data-starter-account>Rating history & sharing</button>' : ''}
+          ${account?.openPlan ? '<button type="button" class="secondary" data-starter-plan>My improvement plan</button>' : ''}
+          ${previousLevel ? '<button type="button" class="secondary" data-starter-clear>Clear saved assessment</button>' : ''}
+        </div>
+        ${previousLevel ? '<p role="status" data-starter-clear-status></p>' : ''}
+        ${result ? `<div class="starter-tiq-match-form" data-starter-match-form>
           <div data-starter-match-record></div>
           <button type="button" class="secondary">View match log</button>
         </div>` : ''}
@@ -414,8 +425,9 @@ export function mountStarterTiq(
     if(account){
      const openPage=(button:HTMLButtonElement,tab?:string)=>{
       if(active()&&!busy&&!document.querySelector('dialog[open]'))openPerformance(account.client,owner,active,button,result,scoreHistory,openDrill,account.review,account.weekly,account.focusChanged,openMatchLog,
-        {page:tab==='dna'||tab==='week'?tab:'report',message:account.message,assignment:account.assignment})
+        {prep:tab==='prep',practiceForMatch:account.practiceForMatch,upcoming:account.upcoming,page:tab==='dna'||tab==='week'||tab==='iq'?tab:'report',message:account.message,assignment:account.assignment})
      }
+     openProfile=(button,prep)=>openPage(button,prep?'prep':'report')
      openWeek=button=>openPage(button,'week')
      for(const button of host.querySelectorAll<HTMLButtonElement>('[data-lab-page]'))button.onclick=()=>openPage(button,button.dataset.labPage)
     }
@@ -434,6 +446,7 @@ export function mountStarterTiq(
     startRecommended(button:HTMLButtonElement){
       if(active()&&!busy&&recommendation&&!document.querySelector('dialog[open]'))openDrill(recommendation.id,button)
     },
+    playerProfile:(button:HTMLButtonElement,prep:boolean)=>openProfile?.(button,prep),
     weeklyReport:(button:HTMLButtonElement)=>openWeek?.(button),
     isEditing: () => active() && step !== null && !navigating,
     matchHistory: () => active()?scoreHistory:[],

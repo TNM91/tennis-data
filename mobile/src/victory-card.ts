@@ -5,16 +5,17 @@ import {matchDate} from './recent-results'
 import {exportCoachFile} from './native-coach-files'
 import type {PersonalMatch} from './personal-match-data'
 
-type Win=Pick<PersonalMatch,'score'|'format'|'match_date'>
+type MatchResult=Pick<PersonalMatch,'score'|'format'|'match_date'|'outcome'>
 
-export async function victoryCard(result:CompetitionTrophy|Win,run=0){
+export async function victoryCard(result:CompetitionTrophy|MatchResult,run=0){
  const honor='kind' in result
  const [scene,logo]=await shareArtwork(honor?(result.kind==='league'?'pennants-v2':'results-v1'):'match-v1')
- const title=honor?competitionPlacements[result.placement]:'Match win'
+ const title=honor?competitionPlacements[result.placement]:result.outcome==='Won'?'Match win':'Match recap'
  const category=honor?(result.kind==='league'?'League':'Tournament'):(result.format==='singles'?'Singles':'Doubles')
  const date=matchDate(honor?result.awardedOn:result.match_date)
  const main=honor?result.name:result.score.trim().replace(/[,\s]+/g,'   ')
- const moment=honor?undefined:courtStory(result.score,'Won')?.title
+ const story=honor?undefined:courtStory(result.score,result.outcome)
+ const moment=honor?undefined:result.outcome==='Lost'?['Lost',story?.title].filter(Boolean).join(' · '):story?.title
  const detail=honor?result.division:[moment,run>=3?run+' straight wins':''].filter(Boolean).join(' · ')||'My match log'
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=1080
@@ -44,7 +45,12 @@ export async function victoryCard(result:CompetitionTrophy|Win,run=0){
   while(letters.length&&ctx.measureText(letters.join('')+'…').width>960)letters.pop()
   return letters.length===Array.from(text).length?text:letters.join('')+'…'
  }
- ink(honor?fit(main,70):main,792,honor?70:112,'#c1f951')
+ let size=honor?70:112
+ if(!honor){
+  ctx.font='750 '+size+'px system-ui, sans-serif'
+  size=Math.min(size,Math.floor(size*960/Math.max(1,ctx.measureText(main).width)))
+ }
+ ink(honor?fit(main,size):main,792,size,'#c1f951')
  ink(fit(detail,50),876,50,'#fff')
  ink(date,1008,42,'#bcd7fa')
  return canvas

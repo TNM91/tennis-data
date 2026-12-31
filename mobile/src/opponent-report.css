@@ -1,0 +1,79 @@
+/* The score and the two calls stay readable at large phone text sizes. */
+body dialog.tiq-report .match-iq .scout-score{
+ min-width:0;container-type:inline-size;padding:0;margin:0;overflow:hidden;
+ background:linear-gradient(125deg,#153769,#0c2442);border:1px solid #416b9c;
+ border-radius:17px;font-variant-numeric:tabular-nums
+}
+body dialog.tiq-report .match-iq .scout-banner{
+ position:relative;isolation:isolate;display:grid;align-content:center;gap:3px;
+ padding:13px 40% 13px 13px;min-height:calc(100cqi / 3);background:#041427
+}
+body dialog.tiq-report .match-iq .scout-banner img{
+ position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center
+}
+/* Keep even a long doubles label legible over the bright court lines. */
+body dialog.tiq-report .match-iq .scout-banner::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:linear-gradient(90deg,#041427ba 64%,transparent 80%)
+}
+body dialog.tiq-report .match-iq .scout-banner small{
+ font-size:.88rem;line-height:1.3;letter-spacing:0;color:#d0e9ff;overflow-wrap:anywhere;text-wrap:balance
+}
+body dialog.tiq-report .match-iq .scout-banner strong{
+ font-size:clamp(1.24rem,9.5cqi,2.3rem);letter-spacing:-.04em;line-height:1.12;color:white;text-wrap:balance
+}
+body dialog.tiq-report .match-iq .scout-stats{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 0;
+ color:#c7dfff;font-size:.84rem;text-align:center;line-height:1.32;text-wrap:balance
+}
+body dialog.tiq-report .match-iq .scout-stats>div{padding:0 6px}
+body dialog.tiq-report .match-iq .scout-stats>div+div{border-left:1px solid #4a7295}
+body dialog.tiq-report .match-iq .scout-stats strong{display:block;margin-bottom:3px;font-size:1.16rem;color:#f3f9ff}
+body dialog.tiq-report .match-iq .scout-plays>div{
+ display:flex;align-items:baseline;gap:5px 10px;flex-wrap:wrap;padding-block:4px 2px
+}
+body dialog.tiq-report .match-iq .scout-plays>div+div{
+ border-top:1px solid #416183;margin-top:11px;padding-top:12px
+}
+body dialog.tiq-report .match-iq .scout-plays small{font-size:.97rem;letter-spacing:0}
+body dialog.tiq-report .match-iq .scout-plays>div:first-child small{color:var(--premium-lime)}
+body dialog.tiq-report .match-iq .scout-plays span{color:#bcd6f2;font-size:.8rem;margin-left:auto}
+body dialog.tiq-report .match-iq .scout-plays p{flex-basis:100%;text-wrap:pretty}
+body dialog.tiq-report .match-iq p.scout-tip{font-size:.89rem;color:#bdd4ee}
+body dialog.tiq-report .match-iq .scout-history{display:grid;margin:5px 0 0;border:0;background:none;padding:0}
+body dialog.tiq-report .match-iq .scout-history small{margin:6px 0 10px}
+body dialog.tiq-report .match-iq .scout-history .scout-meeting{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:left;
+ column-gap:7px;border:0;border-top:1px solid #36567c;border-radius:0;
+ padding:13px 0;background:none;box-shadow:none;line-height:1.36
+}
+body dialog.tiq-report .match-iq .scout-history .scout-day{
+ display:flex;justify-content:space-between;gap:3px 9px;flex-wrap:wrap;align-items:baseline;
+ color:#c4dcf6;font-size:.87rem;font-weight:550
+}
+body dialog.tiq-report .match-iq .scout-day b{color:#f1f8ff;font-weight:700;font-size:.95rem}
+body dialog.tiq-report .match-iq .scout-history .scout-notes{
+ margin-top:4px;color:#a1dbff;font-size:.82rem;font-weight:520
+}
+body dialog.tiq-report .match-iq .scout-meeting i{
+ grid-area:1/2/3/3;align-self:center;color:var(--iq-blue);font-style:normal;font-size:1.4rem
+}
+body dialog.tiq-report .match-iq .scout-history [hidden]{display:none}
+body dialog.tiq-report .match-iq .scout-history button.scout-meeting:active{background:#153765}
+body dialog.tiq-report .match-iq button.scout-back,
+body dialog.tiq-report .tiq-week .week-court button[data-week-scout],
+body dialog.tiq-report .pi-profile button[data-profile-scout]{
+ display:block;width:100%;border:1px solid #4b74a1;box-shadow:none;background:#0a203c;color:#d9eeff;
+ font-size:.94rem;font-weight:680;line-height:1.3;padding:10px 12px;min-height:46px;
+ border-radius:13px;overflow-wrap:anywhere;white-space:normal;text-align:center
+}
+body dialog.tiq-report .tiq-week .week-court button.secondary[data-week-scout],
+body dialog.tiq-report .pi-profile .pi-opponent button.secondary[data-profile-scout]{
+ display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px
+}
+body dialog.tiq-report :is([data-week-scout],[data-profile-scout]) span{color:var(--premium-lime);font-size:1.12rem}
+@container(max-width:18rem){
+ body dialog.tiq-report .match-iq .scout-plays span{margin:0;flex-basis:100%}
+ body dialog.tiq-report .match-iq .scout-banner{padding-right:36%}
+ body dialog.tiq-report .match-iq .scout-banner strong{font-size:1.06rem}
+}

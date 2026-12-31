@@ -1,0 +1,44 @@
+import {describe,expect,it} from 'vitest'
+import {dailyActivities} from '../../mobile/src/daily-focus'
+import {labPriorities} from '../../mobile/src/lab-priorities'
+import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
+
+const now=new Date('2026-12-18T20:00:00Z')
+function slot(id:string, changes:Partial<CalendarOccurrence>={}):CalendarOccurrence{
+ return {key:id,id,source:'team',kind:'match',date:'2026-12-18',time:'19:00',timeZone:'America/Chicago',
+  title:id,location:'',detail:'',recurring:false,readiness:'In',...changes}
+}
+const plan=(items:CalendarOccurrence[],matches:string[]=[])=>labPriorities(items,now,new Set(matches))
+
+describe('My Lab court priorities',()=>{
+ it('orders actual court starts across venues, with an untimed event last',()=>{
+  const east=slot('east',{time:'17:00',timeZone:'America/New_York'})
+  const west=slot('west',{time:'16:00',timeZone:'America/Los_Angeles'})
+  const tbd=slot('tbd',{time:''})
+  expect(plan([west,tbd,east]).day).toEqual([east,west,tbd])
+  expect(dailyActivities([west,tbd,east])).toEqual([east,west,tbd])
+ })
+ it('keeps the first court and a different reply visible without repeating them',()=>{
+  const first=slot('first',{kind:'practice',readiness:'No reply yet'})
+  const second=slot('second',{source:'competition',kind:'league',time:'19:30',matchNeedsReply:true,readiness:'Schedule changed · Reply again'})
+  const later=slot('later',{date:'2026-12-19',readiness:'No reply yet'})
+  expect(plan([later,second,first])).toMatchObject({lead:first,preview:second,pending:[first,second,later],extras:[later],openDay:false})
+  expect(plan([first]).preview).toBeUndefined()
+  expect(plan([later]).openDay).toBe(false)
+ })
+ it('does not suggest warm-ups for declined or unanswered matches',()=>{
+  const out=['Out','Out · Captain-confirmed','Can’t play'].map(readiness=>slot(readiness,{readiness}))
+  expect(plan(out)).toMatchObject({day:[],openDay:true})
+  expect(plan(out).lead).toBeUndefined()
+  expect(dailyActivities([...out,slot('maybe',{readiness:'Maybe'}),slot('reply',{readiness:'No reply yet'})])).toEqual([])
+ })
+ it('prioritizes a booked court over a waitlist and previews a real match ahead of a league entry',()=>{
+  const wait=slot('wait',{time:'16:00',kind:'practice',readiness:'Waitlist'})
+  const practice=slot('practice',{kind:'practice'})
+  const entry=slot('entry',{source:'competition',kind:'league',date:'2026-12-19',readiness:'Available'})
+  const match=slot('match',{...entry,id:'match',key:'match',title:'match',date:'2026-12-20'})
+  expect(plan([entry,match,practice,wait],['match'])).toMatchObject({lead:practice,preview:match,extras:[wait]})
+  expect(plan([practice,entry]).preview).toBeUndefined()
+  expect(plan([match],['match'])).toMatchObject({lead:match,openDay:true})
+ })
+})

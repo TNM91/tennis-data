@@ -5,6 +5,7 @@ const setupLabels:Record<SwapSetup,string>={court:'Solo court',partner:'Partner'
 
 type SwapHost={
  current:()=>boolean
+ quickOnly?:boolean
  priorities:PlanDrill[]
  blocked:()=>Set<string>
  keep:(value:DrillSwap|undefined)=>void
@@ -62,7 +63,7 @@ export function mountWeekSwap(root:HTMLElement,original:PlanDrill,title:string,s
     <strong tabindex="-1">Swap drill</strong>
     <span>Replacing ${html(name)}</span>
     <div class="swap-length" role="group" aria-label="Practice length">
-     <button type="button" data-length="10">10 min</button>
+     <button type="button" data-length="10" ${host.quickOnly?'disabled':''}>10 min</button>
      <button type="button" data-length="5">5 min</button>
     </div>
     <label>Practice setup<select data-swap-setup><option value="any">Any setup</option>
@@ -77,7 +78,7 @@ export function mountWeekSwap(root:HTMLElement,original:PlanDrill,title:string,s
    const setup=panel.querySelector<HTMLSelectElement>('select')!
    const picks=panel.querySelector<HTMLElement>('.swap-picks')!
    const caption=panel.querySelector<HTMLElement>('[role=status]')!
-   let short=value?.short??false
+   let short=host.quickOnly||!!value?.short
    const show=()=>{
     controls.forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.length==='5')===short)))
     const place=setup.value as SwapSetup|'any'
@@ -85,7 +86,7 @@ export function mountWeekSwap(root:HTMLElement,original:PlanDrill,title:string,s
     const shown=setup.value==='any'?options.slice(0,3):options
     if(!shown.length){
      const reserved=weekSwaps(value??original,host.priorities,new Set(),place,short)
-     caption.textContent=reserved.length?'Already planned or assigned. Try another setup.':'No other drills fit. Try another setup or length.'
+     caption.textContent=reserved.length?'Already planned or assigned. Try another setup.':host.quickOnly?'No other five-minute drills fit. Try another setup.':'No other drills fit. Try another setup or length.'
     }else caption.textContent=(short?'One round · ':'')+(options.length>shown.length?'Top picks':shown.length+' option'+(shown.length===1?'':'s'))
     picks.innerHTML=shown.map(p=>`<button type="button" data-swap-pick="${html(p.id)}">
      <b>${html(p.title)}</b><span>${html(p.reason)}${p.pressure?' · Pressure':''}</span>

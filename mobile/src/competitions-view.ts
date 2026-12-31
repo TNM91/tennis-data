@@ -7,7 +7,7 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {publicCompetitionOwner,type CompetitionSnapshot,type CompetitionScope} from '../../lib/native-competitions-contract'
 import type {OfficeDetail,OfficeResult} from '../../lib/native-league-office-contract'
 import {loadCompetitions} from './competitions-data'
-import {bindCompetitionSearch,competitionDirectoryHtml,focusCompetitionSearchResults,leagueStatus as stateLabel} from './competition-directory'
+import {bindCompetitionSearch,competitionDirectoryHtml,competitionTotals,focusCompetitionSearchResults,leagueStatus as stateLabel} from './competition-directory'
 import {competitionEntryActionHtml} from './competition-entry-action'
 import {openTournaments} from './tournaments-view'
 import {entryStatusLabel,openLeagueEntry} from './league-entry-view'
@@ -66,7 +66,11 @@ export function competitionSeasonHtml(d:OfficeDetail,view:View,today?:string,fil
   const localToday=today||competitionScheduleClock(d.league.timeZone).day
   const upcoming=filterLeagueFixtures(d.fixtures,emptyLeagueMatchFilters())
    .filter(f=>leagueFixtureDay(f)>=localToday&&!['cancelled','completed','postponed'].includes(f.status)).slice(0,2)
-  return '<div class="competition-metrics" aria-label="Loaded season records">'+[[d.participants.length+(d.moreParticipants?'+':''),d.league.format==='team'?'Teams':'Players'],[d.fixtures.length+(d.moreFixtures?'+':''),'Dates'],[d.results.length+(d.moreResults?'+':''),'Results']].map(([v,label])=>'<div><strong>'+v+'</strong><span>'+label+'</span></div>').join('')+'</div><h3 tabindex="-1">Coming up</h3>'+(upcoming.length?upcoming.map(f=>leagueFixtureHtml(f,'preview')).join(''):competitionEmptyHtml({icon:'calendar',title:'No upcoming dates in the loaded schedule.',detail:'Open Schedule to review published dates, including any awaiting a new date.'}))+(d.moreFixtures?'<p class="rating-context">This is a limited schedule sample. Open Schedule to review the loaded dates.</p>':'')+'<p class="rating-context">Times use '+html(d.league.timeZone)+'. Proposals and cancellations keep their recorded status.</p>'
+  return competitionTotals('Loaded season records',[
+   [d.participants.length+(d.moreParticipants?'+':''),d.league.format==='team'?'Teams':'Players','participants','roster'],
+   [d.fixtures.length+(d.moreFixtures?'+':''),'Dates','fixtures','schedule'],
+   [d.results.length+(d.moreResults?'+':''),'Results','results','results']
+  ])+'<h3 tabindex="-1">Coming up</h3>'+(upcoming.length?upcoming.map(f=>leagueFixtureHtml(f,'preview')).join(''):competitionEmptyHtml({icon:'calendar',title:'No upcoming dates here.',detail:'Check Schedule for past or postponed matches.'}))+(d.moreFixtures?'<p class="rating-context">This is a limited schedule sample. Open Schedule to review the loaded dates.</p>':'')+'<p class="rating-context">Times use '+html(d.league.timeZone)+'. Proposals and cancellations keep their recorded status.</p>'
  }
  if(view==='fixtures'||view==='results')return leagueMatchViewHtml(d,view,filters,view==='results')
  if(view==='participants')return leagueParticipantsViewHtml(d,listFilters,false)
@@ -224,7 +228,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    <button type="button" class="secondary" data-competition-refresh ${busy?'disabled':''}>Refresh</button>
   </header>`
   dialog.innerHTML=toolbar+
-   (selected?d?(compactDetail?'<div class="competition-league-context"><h2 tabindex="-1">'+html(d.league.name)+'</h2><p>'+html([d.league.season,d.league.flight,stateLabel(d.league.status)].filter(Boolean).join(' · '))+'</p></div>':'<div class="competition-hero"><small>'+html(d.league.format==='team'?'TiQ team league':'TiQ player league')+'</small><h2 tabindex="-1">'+html(d.league.name)+'</h2><p>'+html([d.league.season,d.league.flight,stateLabel(d.league.status)].filter(Boolean).join(' · '))+'</p><p>'+html(d.league.location||'Location to be confirmed')+'</p></div>')+
+   (selected?d?(compactDetail?'<div class="competition-league-context"><h2 tabindex="-1">'+html(d.league.name)+'</h2><p>'+html([d.league.season,d.league.flight,stateLabel(d.league.status)].filter(Boolean).join(' · '))+'</p></div>':'<div class="competition-hero season-heading"><small>'+html(d.league.format==='team'?'TiQ team league':'TiQ player league')+'</small><h2 tabindex="-1">'+html(d.league.name)+'</h2><p>'+html([d.league.season,d.league.flight,stateLabel(d.league.status)].filter(Boolean).join(' · '))+'</p><p>'+html(d.league.location||'Location to be confirmed')+'</p></div>')+
    (tabs.length>1?'<nav class="competition-tabs" aria-label="League views">'+tabs.map(v=>'<button type="button" class="secondary" data-competition-view="'+v+'" aria-pressed="'+(v===view)+'">'+({home:'Overview',fixtures:'Schedule',results:'Results',standings:'Standings',participants:d.league.format==='team'?'Teams':'Players'})[v]+'</button>').join('')+'</nav>':'')+
    (scoreDemo&&view==='home'?'<p class="entry-note">Private TestFlight practice league. Submit from Schedule, then review the scorecard on this same account.</p>':'')+
    (d.league.testMode?'<p class="entry-note">Private test · Only you can open this league.</p>'+(!d.participants.length&&canReviewEntries&&!busy?'<button type="button" class="secondary" data-competition-samples>Load sample participants</button>':''):'')+
@@ -281,9 +285,9 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    dialog.scrollTop=0
    void load()
   }})
-  dialog.querySelectorAll<HTMLButtonElement>('[data-competition-view]').forEach(b=>{b.onclick=()=>{
+  dialog.querySelectorAll<HTMLButtonElement>('[data-competition-view],[data-total-view]').forEach(b=>{b.onclick=()=>{
    showFullSchedule=false;priorityMatchReturn=null;scheduleMatchReturn=null;previewMatchId=''
-   view=b.dataset.competitionView as View
+   view=(b.dataset.competitionView??b.dataset.totalView) as View
    render();focus()
   }})
   const openSchedule=(button:HTMLButtonElement,id='',manage=false,postpone=false,round?:ScheduleRoundReturn,priority?:ReturnPosition)=>{

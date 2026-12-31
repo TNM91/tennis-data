@@ -1,3 +1,4 @@
+import websiteUi from '../generated/website-ui.json'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {estimateTiqScore,type TiqHistory} from '../../lib/tiq-self-assessment'
 import {tiqSkills} from '../../lib/tiq-assessment-skills'
@@ -147,7 +148,7 @@ function drawCard(period:Period,rows:Stat[],bench:HTMLImageElement,logo:HTMLImag
 
 export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,practice:Promise<TrainingSession[]|undefined>,
  data:TrophyData,cards:()=>readonly ReviewCard[],openPractice:SeasonPractice,openPlan?:SeasonPlan){
- host.innerHTML='<button class="secondary" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview">Season Wrapped &amp; monthly recaps</button><div id="season-preview" hidden></div>'
+ host.innerHTML=`<button class="secondary trophy-action" type="button" data-recap-toggle aria-expanded="false" aria-controls="season-preview"><span aria-hidden="true">${websiteUi.icons.progress}</span><span data-action-label>Season Wrapped &amp; monthly recaps</span></button><div id="season-preview" hidden></div>`
  const toggle=host.querySelector('button')!,panel=host.querySelector<HTMLElement>('#season-preview')!
  let revision=0
  toggle.onclick=async()=>{
@@ -156,7 +157,7 @@ export function bindSeasonRecap(host:HTMLElement,client:SupabaseClient,owner:str
   const current=()=>active()&&toggle.isConnected&&revision===request&&!panel.hidden
   panel.hidden=!panel.hidden
   toggle.setAttribute('aria-expanded',String(!panel.hidden))
-  toggle.textContent=panel.hidden?'Season Wrapped & monthly recaps':'Close recap'
+  toggle.querySelector('[data-action-label]')!.textContent=panel.hidden?'Season Wrapped & monthly recaps':'Close recap'
   panel.replaceChildren()
   if(panel.hidden)return
   panel.innerHTML='<p role="status">Preparing your season…</p>'

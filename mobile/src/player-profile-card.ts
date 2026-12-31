@@ -1,3 +1,4 @@
+import websiteUi from '../generated/website-ui.json'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {competitionPlacements,type CompetitionTrophy} from '../../lib/competition-trophies'
 import {PLAYER_DEVELOPMENT_PLAYING_STYLES as styles} from '../../lib/player-development'
@@ -20,14 +21,14 @@ function ratingProgress(history:TiqHistory|null){
 
 export function bindPlayerCard(host:HTMLElement,client:SupabaseClient,owner:string,active:()=>boolean,
  trophies:CompetitionTrophy[],readAwards:()=>Promise<CompetitionTrophy[]>){
- host.innerHTML='<button type="button" class="secondary" aria-expanded="false">My player card</button><div hidden></div>'
+ host.innerHTML=`<button type="button" class="secondary trophy-action" aria-expanded="false"><span aria-hidden="true">${websiteUi.icons.inbox}</span><span data-action-label>My player card</span></button><div hidden></div>`
  const toggle=host.querySelector('button')!,panel=host.querySelector('div')!
  let revision=0
  toggle.onclick=async()=>{
   const version=++revision
   panel.hidden=!panel.hidden
   toggle.setAttribute('aria-expanded',String(!panel.hidden))
-  toggle.textContent=panel.hidden?'My player card':'Close player card'
+  toggle.querySelector('[data-action-label]')!.textContent=panel.hidden?'My player card':'Close player card'
   panel.replaceChildren()
   const current=()=>active()&&toggle.isConnected&&!panel.hidden&&version===revision
   if(!current())return

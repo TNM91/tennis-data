@@ -11,7 +11,7 @@ export function scheduleType(e:CalendarOccurrence):keyof typeof scheduleTypes {
  return e.source
 }
 
-export function playing(e:CalendarOccurrence){
+export function playing(e:Pick<CalendarOccurrence,'kind'|'teamStatus'|'readiness'>){
  return e.kind!=='availability'&&e.kind!=='reminder'&&e.teamStatus!=='cancelled'&&
   !/^(Out|Can’t play|Waitlist|Cancelled)\b/.test(e.readiness)
 }

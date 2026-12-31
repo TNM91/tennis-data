@@ -47,4 +47,59 @@ body[data-screen="teams"] .chat-match-brief-actions [data-match-brief-open]{inli
 .chat-match-brief-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;min-inline-size:0}
 body[data-screen="teams"] .chat-match-brief-actions [data-match-brief-recheck]{inline-size:auto;margin-inline-start:auto;padding-inline:6px;background:transparent;border-color:transparent;box-shadow:none;color:var(--premium-ice);font-size:1rem}
 body[data-screen="teams"] .chat-match-brief p.chat-match-brief-checked{margin:0;min-inline-size:0;font-size:.75rem;line-height:1.5;font-variant-numeric:tabular-nums}
+/* Keep the plan shortcuts and the disclosure in one row. The open brief
+   uses the entire row below it, without moving the player's tap target. */
+body.native-chat-conversation .chat-room-header:has(+ .chat-plan-tools) {padding-block:4px;border-bottom:0}
+.chat-plan-tools {
+ --brief-width:100%;--plan-gap:6px;
+ flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--plan-gap);
+ padding-block:4px 8px;min-width:0;container:plan-row / inline-size
+}
+.chat-plan-tools:has(.named-team-plan):has(.chat-match-brief-host) {--brief-width:calc((100% - var(--plan-gap))/2)}
+.chat-plan-tools:has([data-team-plan]+[data-team-plan]) {
+ grid-template-columns:repeat(3,minmax(0,1fr));--brief-width:calc((100% - 2 * var(--plan-gap))/3)
+}
+.chat-plan-tools>.named-team-plan {
+ grid-area:1 / 1 / 2 / -1;align-self:start;z-index:1;gap:var(--plan-gap);
+ padding:0;grid-template-columns:minmax(0,1fr)
+}
+.chat-plan-tools>.named-team-plan:has(+ .chat-match-brief-host) {grid-column-end:-2}
+.chat-plan-tools>.named-team-plan:has(button+button){grid-template-columns:repeat(2,minmax(0,1fr))}
+.chat-plan-tools .chat-match-brief-host {grid-area:1 / 1 / 2 / -1;min-width:0}
+body[data-screen=teams] .chat-plan-tools .chat-match-brief {margin:0;padding:0;background:none;border:none;box-shadow:none}
+body[data-screen=teams] .chat-plan-tools .named-team-plan button.secondary,
+.chat-plan-tools .chat-match-brief>summary {
+ display:flex;align-items:center;justify-content:center;gap:7px;box-sizing:border-box;
+ min-height:48px;min-width:0;margin:0;padding:6px 5px;border-radius:14px;
+ background:linear-gradient(145deg,#102b50,#091d35);border:1px solid #345778;
+ box-shadow:inset 0 1px #e7f2ff0a;color:var(--premium-white);line-height:1.2
+}
+.chat-plan-tools .chat-match-brief>summary {width:var(--brief-width);margin-inline-start:auto}
+.chat-plan-tools:has([data-team-plan]+[data-team-plan]) .chat-match-brief-heading>strong {font-size:1rem}
+.chat-plan-tools .chat-match-brief[open]>summary {border-color:var(--premium-lime);background:#123457}
+.chat-plan-tools .chat-match-brief-content {margin-top:6px;border:1px solid #345778;border-radius:14px;background:var(--premium-inset);padding-top:8px}
+.chat-plan-tools .chat-match-brief-heading>strong,
+body[data-screen=teams] .chat-plan-tools .named-team-plan button.secondary {font-size:.93rem;font-weight:650}
+.chat-plan-tools .chat-match-brief-icon,.chat-plan-tools .named-team-plan .chat-tool-icon {inline-size:26px;block-size:26px;flex:none}
+.chat-plan-tools .tiq-feature-icon{display:block;width:100%;height:100%}
+.chat-plan-tools .chat-match-brief-heading{align-content:center}
+.chat-plan-tools .chat-match-brief-chevron {width:15px;height:15px;flex:none}
+.chat-plan-tools .chat-match-brief[data-brief-phase=today] summary {border-color:#95c744}
+.chat-plan-tools .chat-match-brief[data-brief-phase=today] .chat-match-brief-chevron {color:var(--premium-lime)}
+.chat-plan-tools:has(.named-team-plan) .chat-match-brief>summary small,
+.chat-plan-tools:has(.chat-match-brief-host) .sign-ups-suffix,
+.chat-plan-tools:has([data-team-plan]+[data-team-plan]) :is(.chat-match-brief-icon,.brief-prefix,.next-prefix) {
+ position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+}
+.chat-plan-tools:has([data-team-plan]+[data-team-plan]) :is(.brief-name,[data-team-plan="match"]>span:last-child) {text-transform:capitalize}
+body[data-screen=teams] .chat-plan-tools:has([data-team-plan]+[data-team-plan]) :is(.named-team-plan button.secondary,summary){min-height:52px;font-size:1rem}
+@container plan-row (max-width:20rem) {
+ .chat-plan-tools .chat-match-brief>summary,.chat-plan-tools .named-team-plan button.secondary {gap:5px}
+ .chat-plan-tools .chat-match-brief-icon,.chat-plan-tools .named-team-plan:has(button+button) .chat-tool-icon {display:none}
+}
+@container plan-row (max-width:16rem) {
+ .chat-plan-tools .named-team-plan .chat-tool-icon {display:none}
+ .chat-plan-tools:not(:has([data-team-plan]+[data-team-plan])) .brief-name {position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+ .chat-plan-tools:has([data-team-plan]+[data-team-plan]) .chat-match-brief-chevron {display:none}
+}
 @media(forced-colors:active){body[data-screen="teams"] .chat-match-brief,body[data-screen="teams"] .chat-match-brief-actions [data-match-brief-open]{background:Canvas;color:CanvasText;border-color:ButtonText;box-shadow:none}.chat-match-brief-logistics,.chat-match-brief-readiness{border-color:CanvasText}}

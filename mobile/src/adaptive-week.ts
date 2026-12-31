@@ -8,8 +8,11 @@ import {comparablePracticeDays,monthCoaching} from './month-coaching'
 import {matchPatterns,weeklyDrill} from './player-performance'
 import {practiceGoals} from './practice-goal'
 import {pressurePrefix} from './tiq-development'
-import {readReview,type ReviewCard} from './tiq-match-review'
+import type {ReviewCard} from './tiq-match-review'
 import {countedPractices} from './tiq-practice-progress'
+import {practiceTarget,retryTarget} from './match-tactics'
+import {weekPracticeImpact} from './week-practice-impact'
+import {practiceReminder,weeklyMatchPlan} from './weekly-match-focus'
 import type {drillWeek} from './weekly-drill-goal'
 
 export type WeekSuggestion={id:string;reason:string;target:string;context:string;completed:number;
@@ -24,7 +27,7 @@ export function weekCalendarTarget(pick:Pick<WeekSuggestion,'version'|'target'>)
 }
 
 export function adaptiveWeek(owner:string,history:TrainingSession[],now:Date,week:Pick<ReturnType<typeof drillWeek>,'start'|'sessions'>,
- matches:readonly ReviewCard[],partial:boolean,answers?:TiqAnswers){
+ matches:readonly ReviewCard[],partial:boolean,answers?:TiqAnswers,cutoff?:string,trainingCutoff=''){
  const today=localCalendarDate(now),since=shiftCalendarDay(today,-27)
  const {sessions,start}=week
  const previousStart=shiftCalendarDay(start,-7)
@@ -78,20 +81,39 @@ export function adaptiveWeek(owner:string,history:TrainingSession[],now:Date,wee
  const basic=(id:string,reason:string,target:string,context=''):WeekSuggestion=>({
   id,reason,target,context,completed:completed(id),version:'control',action:completed(id)?'Repeat drill':'Open drill'
  })
- // A saved takeaway is a player choice. An explicit "needs work" answer is
- // actionable until the player completes that drill on a later day.
+ // A saved warm-up still takes precedence over a suggested drill. Avoid
+ // inferring progress when the loaded page may omit a match in this window.
+ const focusStart=shiftCalendarDay(today,-6)
+ const complete=!partial||!!cutoff&&cutoff<focusStart
+ let matchPlan=complete?weeklyMatchPlan(owner,recent,practices,today,!partial):undefined
  for(const match of recent){
-  if(match.match_date<start)break
+  if(match.match_date<focusStart)break
   const saved=weeklyDrill(readTakeaway(owner,match.id),match.format,null,undefined,sessions)
-  const review=readReview(owner,match)
-  const skill=review?.work!==review?.best?review?.work:undefined
-  if(saved){add(basic(saved.id,saved.reason,saved.target));break}
-  if(skill&&!practices.some(p=>p.skill.id===skill.id&&p.day>match.match_date)){
-   const pick=trained.get(skill.drill.id)??basic(skill.drill.id,'',skill.target)
-   add({...pick,reason:'Match review · '+skill.skill,context:'You picked this skill to work on.'})
+  if(saved&&match.match_date>=start){
+   add(basic(saved.id,saved.reason,saved.target))
+   if(matchPlan?.step==='practice'&&matchPlan.skill.drill.id!==saved.id)matchPlan=undefined
    break
   }
+  if(matchPlan?.step==='practice'&&match.match_date===matchPlan.date)break
  }
+ const reminder=practiceReminder(matchPlan)
+ const impact=partial||choices.size?undefined:weekPracticeImpact(owner,matchPlan,recent,practices,today,trainingCutoff)
+ if(matchPlan?.step==='practice'){
+  const {skill,format}=matchPlan
+  const id=skill.drill.id
+  const reason='Match review · '+skill.skill
+  const target=practiceTarget(skill.id,format,'work')
+  const pick=trained.get(id)??basic(id,reason,target)
+  // A match-day setback calls for a control round, even when practice
+  // totals alone would normally advance the player to pressure.
+  if(impact?.verdict==='Needs work'&&pick.action!=='Retry drill'){
+   add({...basic(id,reason,impact.detail??retryTarget(skill.id,format)),setting:impact.practice.context,action:'Build control'})
+  }else if(reminder?.step==='practice'&&pick.action!=='Retry drill'){
+   add({...basic(id,reason,reminder.revisit.cue),context:reminder.revisit.reason,
+    setting:pick.setting==='singles'||pick.setting==='doubles'?format:pick.setting})
+  }else add({...pick,target:pick.action==='Retry drill'?pick.target:target,reason,context:'You picked this skill to work on.'})
+ }
+ const savedPick=choices.size>0
  if(suggestion){
   const match=weeklyDrill(null,undefined,suggestion,undefined,sessions)!
   const pick=trained.get(match.id)??basic(match.id,'',match.target)
@@ -105,11 +127,26 @@ export function adaptiveWeek(owner:string,history:TrainingSession[],now:Date,wee
  const assessed=(skill:typeof tiqSkills[number])=>basic(skill.drill.id,'Self-rated TiQ · '+skill.skill,skill.target)
  if(focus)add(trained.get(focus.drill.id)??assessed(focus))
  for(const pick of trained.values())add(pick)
- const next=choices.values().next().value
+ // Give a fresh drill a chance to show up in play before suggesting it
+ // again. The player can still choose it explicitly in the rotation.
+ if(!savedPick&&reminder?.step==='play')choices.delete(reminder.skill.drill.id)
+ // Let a strength rest for this pick. Keep it available for swaps and
+ // preserve any retry the player deliberately requested.
+ const held=impact?.verdict==='Held up'?matchPlan?.skill.drill.id:undefined
+ const keep=held&&!retries.has(held)?choices.get(held):undefined
+ if(keep)choices.delete(keep.id)
+ let next=choices.values().next().value
  // Fill remaining open days with a varied rotation, giving less practiced
  // skills the first chance once the player's priorities have been covered.
  const rotation=lowerSkills.length?lowerSkills:[...tiqSkills]
  rotation.sort((a,b)=>completed(a.drill.id)-completed(b.drill.id))
- for(const skill of rotation)add(answers?assessed(skill):basic(skill.drill.id,'Skill rotation · '+skill.skill,skill.target))
- return {next,suggestions:[...choices.values()],form,suggestion,recent}
+ for(const skill of rotation){
+  if(keep?.id===skill.drill.id)continue
+  add(answers?assessed(skill):basic(skill.drill.id,'Skill rotation · '+skill.skill,skill.target))
+ }
+ if(keep){
+  if(!next)next=choices.values().next().value
+  add(keep)
+ }
+ return {next,suggestions:[...choices.values()],form,suggestion,recent,matchPlan,impact}
 }

@@ -1,0 +1,62 @@
+body .player-week [data-drill-plan] [data-week-book],body dialog.week-booking [data-week-save]{
+ width:100%;min-width:0;min-height:48px;padding:10px 12px;margin:5px 0;border:1px solid #cdff66;border-radius:14px;
+ background:linear-gradient(175deg,#cdfb69,#a9e838);color:#092139;box-shadow:0 5px 16px #030d2133;font-size:1rem;line-height:1.25;font-weight:760;white-space:normal
+}
+body dialog.week-booking[open]{
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:0;
+ width:min(490px,calc(100vw - 22px));height:fit-content;min-height:0;max-width:none;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+ overflow:hidden;box-sizing:border-box;margin:auto;padding:0;border:1px solid #4977a9;border-radius:24px;
+ box-shadow:0 20px 60px #010b1dcc;line-height:1.4;color:#f2f8ff;text-align:start;background:#07172c;
+ color-scheme:dark;overflow-wrap:anywhere
+}
+dialog.week-booking::backdrop{background:#010b1bce;backdrop-filter:blur(6px)}
+body dialog.week-booking :is(header,footer){position:static;margin:0;min-width:0;box-sizing:border-box;width:auto;padding:14px 16px}
+body dialog.week-booking header{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #31557e;
+ background:linear-gradient(145deg,transparent 63%,#689de62b 63.2%,#689de62b 63.8%,transparent 64%),radial-gradient(ellipse at 82% 0,#235ba1,#0d2342 78%)
+}
+body dialog.week-booking header small{color:var(--premium-ice);font-size:.76rem;letter-spacing:.15em;font-weight:750;text-transform:uppercase}
+body dialog.week-booking h2{font-size:1.32rem;font-weight:750;line-height:1.16;letter-spacing:-.02em;color:white;margin:3px 0 0}
+body dialog.week-booking [data-week-dismiss]{display:grid;place-items:center;width:44px;height:44px;min-width:44px;flex:none;color:white;border:1px solid #6288b4;border-radius:50%;background:#0b2346;font-size:1.5rem;line-height:1;font-weight:500;box-shadow:none;padding:0;margin:0}
+body dialog.week-booking .wb-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding:12px;padding:14px 16px;display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:12px}
+body dialog.week-booking p{font-size:.89rem;color:#c5d9f1;line-height:1.42;margin:0;padding:0}
+body dialog.week-booking .wb-row{margin:0;padding:5px 13px 12px;border:1px solid #396392;border-radius:16px;background:linear-gradient(135deg,#123464,#0b203b 80%);box-shadow:none;min-width:0}
+body dialog.week-booking .wb-row label{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;min-height:44px;min-width:0;margin:0;padding:0;font-size:.92rem;font-weight:650;color:#e1efff;font-variant-numeric:tabular-nums}
+body dialog.week-booking .wb-row label:first-child{cursor:pointer}
+body dialog.week-booking .wb-row label b{margin-inline-start:auto;font-size:.83rem;color:var(--premium-lime)}
+body dialog.week-booking .wb-row input[type=checkbox]{
+ appearance:auto;-webkit-appearance:checkbox;accent-color:#beef51;width:22px;height:22px;min-width:22px;min-height:22px;flex:none;margin:0;padding:0
+}
+body dialog.week-booking .wb-row strong{display:block;margin:3px 0 4px;line-height:1.28;color:#fff;font-size:1.09rem;letter-spacing:-.01em}
+body dialog.week-booking .wb-row .wb-when{margin-top:10px;justify-content:space-between}
+body dialog.week-booking .wb-row input[type=time]{appearance:none;-webkit-appearance:none;display:block;min-height:44px;width:8.6em;min-width:0;max-width:100%;box-sizing:border-box;background:#071831;
+ border:1px solid #597fa9;border-radius:12px;font:inherit;font-size:max(16px,.9rem);line-height:1.2;color:white;margin:0;padding:7px 9px}
+body dialog.week-booking .wb-row input::-webkit-date-and-time-value{text-align:center;min-height:1.25em}
+body dialog.week-booking .wb-row.is-off{background:#091b32;border-color:#304867}
+body dialog.week-booking .wb-row.is-off :is(p,.wb-when),body dialog.week-booking .wb-result:empty,body dialog.week-booking .wb-row[hidden]{display:none}
+body dialog.week-booking .wb-row.is-off :is(strong,label b){color:#acbfd6}
+body dialog.week-booking .wb-row.has-error{border-color:#ffbe80}
+body dialog.week-booking .wb-row.is-saved{border-color:#608c69}
+body dialog.week-booking .wb-result{display:block;margin-top:6px;font-weight:700;color:var(--premium-lime);font-size:.9rem}
+body dialog.week-booking footer{display:grid;gap:6px;border-top:1px solid #34567c;background:#091d37}
+body dialog.week-booking footer [role=status]{font-size:.88rem;color:#d2e3fa;text-align:center}
+body dialog.week-booking [data-week-save]{margin:0}
+body dialog.week-booking [data-week-save]:disabled{background:#1d385a;border-color:#476f99;color:#d2deee;opacity:1}
+body dialog.week-booking :is(button,input):focus-visible{outline:2px solid #a5dfff;outline-offset:2px}
+/* In WebKit an inset dialog can otherwise keep the review's full height
+   after its editable rows are replaced by the shorter confirmation. */
+body dialog.week-booking[open]:has(.wb-receipt){
+ position:fixed;top:50%;bottom:auto;margin-block:0;transform:translateY(-50%);height:auto;grid-template-rows:auto minmax(0,auto) auto
+}
+body dialog.week-booking .wb-receipt{padding:0 14px;margin:0;list-style:none;border:1px solid #3c6492;border-radius:16px;background:linear-gradient(145deg,#103460,#0b1d36)}
+body dialog.week-booking .wb-receipt li{display:flex;align-items:center;gap:12px;padding:16px 0}
+body dialog.week-booking .wb-receipt li+li{border-top:1px solid #426187}
+body dialog.week-booking .wb-receipt li>span{display:grid;place-items:center;flex:none;height:30px;width:30px;font-size:17px;line-height:1;border-radius:50%;color:var(--premium-lime);background:#a7e84114;border:1px solid #93cc52;font-weight:750}
+body dialog.week-booking .wb-receipt time{color:var(--premium-ice);font-size:.9rem;font-variant-numeric:tabular-nums}
+body dialog.week-booking .wb-receipt strong{display:block;font-size:1.07rem;line-height:1.3;margin-block:3px}
+body dialog.week-booking .wb-receipt small{color:#c2d8f1;font-size:.86rem}
+@media(max-width:350px){
+ body dialog.week-booking :is(header,.wb-list,footer){padding:10px 12px}
+ body dialog.week-booking .wb-row label{padding-block:4px}
+ body dialog.week-booking .wb-row input[type=time]{flex:1 1 100%}
+}

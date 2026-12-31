@@ -6,6 +6,14 @@ import {drillGuidePage,moveDrillGuide,drillCourtGuideHtml} from '../../mobile/sr
 import {freezeTrainingSave} from '../../mobile/src/level-up-model'
 
 const card=LEVEL_UP_CARDS.find(card=>card.id==='return-depth-lane')!
+
+it('leaves room for a personal cue without duplicating the generic tip',()=>{
+ const practice=newDrillPractice(card)!
+ expect(drillCourtGuideHtml(card,practice,0)).toContain('On-court cue')
+ const guided=drillCourtGuideHtml(card,practice,0,false)
+ expect(guided).not.toContain('On-court cue')
+ expect(guided).toContain('data-court-instruction')
+})
 it('opens all twenty-six playbooks in their selected version without changing their dose',()=>{
  const cards=LEVEL_UP_CARDS.filter(card=>card.playbook);expect(cards).toHaveLength(26)
  for(const card of cards)for(const mode of card.playbook!.versions){const page=drillGuidePage(card,newDrillPractice(card,mode.id),0)!;expect(page.instruction).toBe(mode.steps[0]);expect(page.mode).toBe(mode);expect(page.total).toBe(mode.steps.length)}

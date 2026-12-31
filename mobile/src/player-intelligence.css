@@ -1,0 +1,171 @@
+/* Personal match and practice signals share a compact score strip. */
+.pi-strength{min-width:0;overflow-wrap:anywhere;padding:12px 14px;border:1px solid #44719e;border-radius:18px;background:linear-gradient(126deg,#142e52,#0b1e38);color:#e6f4ff}
+.pi-strength [data-strength-private]:not(:empty){margin:10px 0;padding:12px;background:#081e39;border-radius:13px;color:#d8efff;font-size:.9rem}
+.pi-strength summary{cursor:pointer;padding:10px 0;font-weight:700}
+.pi-strength label,.pi-strength select{display:block;width:100%;min-width:0;box-sizing:border-box}
+.pi-strength button,.pi-strength select{min-height:44px;margin-top:9px}
+.pi-strength p{margin:6px 0;line-height:1.45;color:#d0e4fa}
+.lineup-board .pi-pair{display:grid;gap:6px;margin:12px 2px;font-size:.9rem;text-align:left;overflow-wrap:anywhere;line-height:1.35}
+.lineup-board .pi-pair strong{color:#9dd7ff;font-size:.78rem}
+.lineup-board .pi-pair>div{display:flex;gap:6px;flex-wrap:wrap}
+.lineup-board .pi-pair span{padding:6px 9px;background:#061b34;border:1px solid #385979;border-radius:10px;color:#e5f2ff}
+.lineup-board .pi-pair b{color:#c5f570}
+.lineup-board .pi-pair p{margin:1px 0;line-height:1.45;color:#daeaff;font-size:.92rem}
+body dialog.tiq-report .tiq-panel.pi-profile{
+ padding:0;border-color:#4774a2;background:linear-gradient(145deg,#123870,#0b2141 53%,#071a32);
+ box-shadow:inset 0 1px #a9deff27,0 8px 24px #020c1a40;overflow-wrap:anywhere;container-type:inline-size
+}
+body .pi-profile *,body .pi-daily *{box-sizing:border-box;min-width:0}
+body .pi-profile .pi-head{
+ background:linear-gradient(90deg,#081932 0%,#081932c4 45%,#08193215 94%),var(--player-kit) right top / contain no-repeat,#081932;
+ padding:18px 16px 14px;border-radius:18px 18px 0 0;display:grid;gap:7px
+}
+body dialog.tiq-report .pi-profile .pi-head h3{color:white;letter-spacing:-.04em;font-size:clamp(1.46rem,7.8cqw,2rem);line-height:1.08;width:65%;margin:0}
+body dialog.tiq-report .pi-profile small,body .pi-rematch small,body button.pi-daily small{
+ display:block;margin:0;color:#9fdafe;font-size:.79rem;line-height:1.35;letter-spacing:.02em;font-weight:700
+}
+body dialog.tiq-report .pi-profile .pi-head>div>small,body .pi-profile .pi-action small{
+ color:var(--premium-lime);text-transform:uppercase;letter-spacing:.12em;font-size:.74rem
+}
+body .pi-profile .pi-head [role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:13px}
+body dialog.tiq-report .pi-profile :is(button.secondary,select),body .pi-profile details summary{
+ min-height:45px;max-width:100%;font-size:1rem;font-weight:710;padding:10px 12px;white-space:normal;
+ line-height:1.28;overflow-wrap:anywhere;margin:0;width:100%;border-radius:13px
+}
+body dialog.tiq-report .pi-profile :is(button.secondary,select){
+ box-shadow:none;color:#deedff;border:1px solid #41658e;background:#0a2243
+}
+body dialog.tiq-report .pi-profile .pi-head button.secondary[aria-pressed=true]{
+ color:white;border-color:#76baff;background:linear-gradient(130deg,#21529b,#16396c);
+ box-shadow:inset 0 -2px var(--premium-lime)
+}
+body .pi-profile :is(.pi-stats,.pi-traits){
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 0;gap:0;border-top:1px solid #9ccbf547
+}
+body .pi-profile .pi-traits{grid-template-columns:1.18fr 1fr}
+body .pi-profile :is(.pi-stats,.pi-traits)>div{display:grid;align-content:start;gap:5px;padding:0 clamp(9px,3cqw,15px)}
+body .pi-profile :is(.pi-stats,.pi-traits)>div+div{border-left:1px solid #a3c1f047}
+body dialog.tiq-report .pi-profile .pi-stats strong{font-size:clamp(1.08rem,5.25cqw,1.44rem);font-variant-numeric:tabular-nums;line-height:1.18;letter-spacing:-.03em;color:white}
+body .pi-profile :is(.pi-stats,.pi-traits) span{font-size:.82rem;color:#c2d6ed;line-height:1.34}
+body .pi-profile .pi-traits b{font-size:1rem;color:white;line-height:1.28}
+body .pi-profile :is([data-profile-path],.pi-action,[data-coach-panel],[data-coach-panel]>[role=status],.pi-opponent){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:11px
+}
+body .pi-profile [data-profile-path]{padding:0 15px 15px}
+body .pi-profile .pi-traits{margin:0 -15px;padding-bottom:3px}
+body .pi-profile .pi-action{
+ border-radius:16px;background:radial-gradient(ellipse at 95% 8%,#1a5db880,transparent 70%),#102f5a;
+ border:1px solid #4071ac;padding:15px
+}
+body dialog.tiq-report .pi-profile .pi-action h4{font-size:1.17rem;letter-spacing:-.02em;margin:0;line-height:1.2}
+body dialog.tiq-report .pi-profile p,body .pi-rematch p{font-size:.96rem;line-height:1.46;color:#d8e8ff;margin:0}
+body dialog.tiq-report .pi-profile .pi-action button.secondary{color:#09213b;background:linear-gradient(#cdf975,#b0ef46);border:0}
+body dialog.tiq-report .pi-profile :is(.pi-brief,.pi-coach){margin:0;border:0;border-top:1px solid #38597e;border-radius:0;background:none;box-shadow:none;padding:0 15px}
+body dialog.tiq-report .pi-profile details summary{padding:15px 0;color:#edf6ff;cursor:pointer}
+body dialog.tiq-report .pi-profile details summary::marker{color:#a4dbff}
+body .pi-profile details[open]{padding-bottom:15px}
+body .pi-profile .pi-brief[open] .pi-opponent,body .pi-profile [data-coach-panel]{padding-bottom:15px}
+body .pi-profile fieldset{padding:10px 0;border:0}
+body .pi-profile label{display:block;color:#d1e5ff}
+body .pi-profile label:has(input[type=checkbox]){display:flex;gap:12px;align-items:center;min-height:48px}
+body .pi-profile input[type=checkbox]{min-width:20px;width:20px;height:20px;accent-color:var(--premium-lime)}
+body dialog.tiq-report .pi-profile label select{margin-block:6px 12px;text-overflow:ellipsis;white-space:nowrap;appearance:none;width:100%;border:1px solid #547697;background-color:#081b34;color:#f2f8ff}
+body .pi-profile .pi-fixture{display:grid;gap:5px;padding:13px 14px;border:1px solid #416b99;border-radius:14px;background:linear-gradient(118deg,#173d71,#0d2649)}
+body .pi-profile .pi-fixture small{color:#bfee6b}
+body .pi-profile .pi-fixture span{font-size:.88rem;color:#ccdef6}
+body .pi-profile .pi-opponent>small{display:block;color:#9fd6ff;font-size:.89rem;letter-spacing:.015em}
+body dialog.tiq-report .pi-profile .pi-record{font-size:.9rem;color:#c9dcf4}
+body .pi-profile .pi-record b{color:#f1f8ff;white-space:nowrap}
+body dialog.tiq-report :is(.pi-profile,.week-court) .pi-steps{margin:0;padding:0;counter-reset:step;display:grid;list-style:none}
+body dialog.tiq-report .pi-steps li{grid-template-columns:minmax(0,1fr);position:relative;padding:12px 0 12px 36px;counter-increment:step;display:grid;gap:4px;margin:0}
+body dialog.tiq-report .pi-steps li::after{content:none}
+body dialog.tiq-report .pi-steps li+li{border-top:1px solid #40638780}
+body dialog.tiq-report .pi-steps li::before{content:counter(step);box-shadow:none;position:absolute;inset:13px auto auto 0;display:grid;place-items:center;
+ width:25px;height:25px;border-radius:50%;font-weight:780;font-variant-numeric:tabular-nums;font-size:.8rem;color:#c6fa74;background:#183c5e}
+body dialog.tiq-report .pi-steps [data-court-cue]::before{color:#0b203d;background:var(--premium-lime)}
+body dialog.tiq-report .pi-steps [data-court-cue] b{color:var(--premium-lime)}
+body dialog.tiq-report .pi-steps b{color:#f5fbff;font-weight:750;line-height:1.35}
+body dialog.tiq-report .pi-opponent>small{font-size:.78rem;letter-spacing:0;text-transform:none;color:#c3d7ed;font-weight:500;line-height:1.4}
+body dialog.tiq-report .pi-profile .pi-keep-play{display:grid;gap:7px}
+body dialog.tiq-report .pi-profile .pi-keep-play>span{color:#c1dafa;line-height:1.4;font-size:.86rem;text-align:center;text-wrap:pretty}
+body dialog.tiq-report .pi-profile .pi-keep-play button.secondary{
+ display:block;min-width:0;width:100%;min-height:48px;border-radius:14px;white-space:normal;line-height:1.3;
+ margin:0;padding:10px 12px;text-align:center;color:#071932;background:linear-gradient(#d1fa76,#ade83e);border:1px solid #b6ef44
+}
+body dialog.tiq-report .pi-profile .pi-keep-play button[aria-pressed=true]{
+ color:#cbdef5;border-color:#4d7196;background:#0a203b
+}
+body dialog.tiq-report .pi-profile .pi-keep-play:has([aria-pressed=true])>span{
+ order:-1;color:#c6ef7f;font-weight:650;text-wrap:balance
+}
+body dialog.tiq-report .pi-profile .pi-opponent>button{background:#163f77;border-color:#5999d8}
+body dialog.tiq-report .pi-profile .pi-recipient,body dialog.tiq-report .pi-profile .pi-assessment{display:grid;gap:3px}
+body dialog.tiq-report .pi-profile .pi-recipient{margin:13px 0 10px}
+body dialog.tiq-report .pi-recipient strong,body dialog.tiq-report .pi-assessment strong{font-size:1.15rem;letter-spacing:-.015em;color:#f3f8ff}
+body dialog.tiq-report .pi-profile [data-compose]>p[role=status]{font-size:.88rem;line-height:1.42;margin:0 0 9px;color:#c4d9f1}
+body dialog.tiq-report .pi-profile button[data-open-draft]:enabled{color:#08223e;background:var(--premium-lime);border:none}
+body dialog.tiq-report .pi-profile .week-coach fieldset label{display:flex;flex-direction:row}
+body dialog.tiq-report .pi-profile .week-coach [type=checkbox]{flex-shrink:0}
+body dialog.tiq-report .pi-profile .week-coach fieldset label:has(:checked){color:#fff;font-weight:700}
+body dialog.tiq-report .pi-profile .week-coach fieldset legend{font-size:.92rem;color:#bfdbf7}
+body dialog.tiq-report .tiq-pages button.secondary{margin:0;align-self:stretch}
+body dialog.tiq-report .tiq-pages{align-items:center;align-content:center}
+body .pi-profile .week-coach{background:none;border:0;border-top:1px solid #44698f;padding:0;margin:0;box-shadow:none}
+body .pi-profile [data-preview]{padding:12px 0;white-space:pre-line}
+body .pi-profile :focus-visible,body .pi-daily:focus-visible{outline:3px solid #91dfff;outline-offset:-3px}
+body .pi-rematch{display:grid;gap:5px;padding:13px 14px;background:#0f3159;border:1px solid #4875a7;border-radius:15px;overflow-wrap:anywhere}
+body button.secondary.pi-daily:not([hidden]){
+ display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;width:100%;padding:11px 14px;
+ min-height:48px;font-size:.96rem;white-space:normal;overflow-wrap:anywhere;line-height:1.36;color:#fff;
+ border:1px solid #426997;background:linear-gradient(112deg,#153a69,#0b2445);border-radius:15px;box-shadow:none
+}
+.pi-daily span{display:grid;gap:4px}
+body .daily-focus button.secondary.pi-daily[data-coaching]{
+ background:radial-gradient(ellipse at 100% 0,#19529566,transparent 70%),linear-gradient(118deg,#103361,#091d39);
+ border-color:#3b689a;box-shadow:inset 0 1px 0 #acd9ff14
+}
+body button.pi-daily[data-coaching]>span{gap:6px}
+body button.pi-daily[data-coaching] small em{font-style:normal;color:var(--premium-lime);text-transform:none}
+body button.pi-daily[data-coaching] b{font-variant-numeric:tabular-nums;text-wrap:pretty}
+body button.pi-daily .pi-tip{font-size:.91rem;font-weight:500;line-height:1.4;color:#daebff;text-wrap:pretty}
+body button.pi-daily small{color:#a2d9ff;font-size:.77rem;font-weight:700}
+body button.pi-daily b{color:#fff;font-size:1.05rem;line-height:1.22}
+body button.pi-daily .pi-hint{font-size:.86rem;color:#c2ef76;font-weight:700}
+body :is(.pi-profile,.tiq-game) .match-carry{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;margin:12px 0;padding:14px;
+ background:linear-gradient(124deg,#173e77,#0b2547 58%,#0b1e39);border:1px solid #456b9e;
+ border-radius:17px;overflow-wrap:anywhere;color:#f3f8ff;line-height:1.4
+}
+body :is(.pi-profile,.tiq-game) .match-carry>small{color:#92daff;letter-spacing:.09em;text-transform:uppercase;font-size:.74rem;font-weight:740}
+body :is(.pi-profile,.tiq-game) .match-carry>strong{font-size:1.1rem;line-height:1.25;margin:0;color:#f4f8ff}
+body :is(.pi-profile,.tiq-game) .match-carry .carry-tally{
+ display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+ gap:7px;text-align:center;padding:6px 0 2px;font-variant-numeric:tabular-nums;
+}
+body :is(.pi-profile,.tiq-game) .carry-tally span{color:#c3daf1;font-size:.82rem}
+body :is(.pi-profile,.tiq-game) .carry-tally b{display:block;font-size:1.17rem;color:#ebf6ff;letter-spacing:-.025em;line-height:1.25}
+body :is(.pi-profile,.tiq-game) .carry-tally i{font-size:1.35rem;color:#8dd7ff;font-style:normal}
+body :is(.pi-profile,.tiq-game) .match-carry>p{margin:0;color:#c6dcf4;font-size:.86rem;line-height:1.38}
+body :is(.pi-profile,.tiq-game) .carry-check{margin-top:4px;padding-top:9px;border-top:1px solid #74a7d155;font-size:.94rem}
+body :is(.pi-profile,.tiq-game) .carry-check b{color:#c2f260;display:block;font-size:.9rem;margin-bottom:2px}
+body .pi-daily::after{content:'›';color:var(--premium-lime);font-size:1.42rem}
+body[data-screen="lab"] .lab-up-next button.app-tool:has(+.pi-daily:not([hidden])){
+ margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:0;box-shadow:none
+}
+body[data-screen="lab"] .lab-up-next button.secondary.pi-daily:not([hidden]){
+ margin:0;min-height:52px;border-radius:0 0 21px 21px;display:flex;gap:9px;
+ background:linear-gradient(105deg,#14396a,#0d2649);border-color:#416889;padding:10px 16px
+}
+body[data-screen="lab"] .lab-up-next .pi-daily b{font-size:.97rem;flex:1}
+body[data-screen="lab"] .lab-up-next .pi-daily>span:first-child{flex:1;text-align:left}
+body[data-screen="lab"] .lab-up-next .pi-daily small{letter-spacing:normal;text-transform:none;line-height:1.32}
+body[data-screen="lab"] .lab-up-next .pi-daily em{font-style:normal;color:#c6fa6d}
+body[data-screen="lab"] .lab-up-next .pi-daily .pi-hint{
+ flex-shrink:0;
+ border-radius:9px;padding:3px 8px;background:#bcee5014;color:#c6fa6d;font-size:.86rem;max-inline-size:38%
+}
+@container (max-width:20rem){
+ body .pi-profile :is(.pi-stats,.pi-traits){grid-template-columns:1fr;gap:9px}
+ body .pi-profile :is(.pi-stats,.pi-traits)>div{display:flex;align-items:center;flex-wrap:wrap;padding-inline:13px;gap:5px 10px}
+ body .pi-profile :is(.pi-stats,.pi-traits)>div+div{border:0}
+}

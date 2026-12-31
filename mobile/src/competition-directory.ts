@@ -6,6 +6,17 @@ import type {TournamentSummary} from '../../lib/native-tournaments-contract'
 export const leagueStatus=(v:string)=>(({draft:'Draft',registration_open:'Registration open',active:'In season',completed:'Completed',archived:'Past season'} as Record<string,string>)[v]||v.replaceAll('_',' '))
 export const tournamentStatus=(t:TournamentSummary)=>t.status==='open'&&t.registrationClosed?'Registration closed':({open:'Registration open',scheduled:'Scheduled',completed:'Completed'})[t.status]
 
+// Counts link to the same published lists as the tabs. Keep partial counts marked with “+”.
+type OverviewTotal = [number|string, string, 'participants'|'fixtures'|'results'|'draw'|'schedule', string]
+export function competitionTotals(label:string, totals:OverviewTotal[]){
+ return '<div class="competition-metrics" role="group" aria-label="'+html(label)+'">'+totals.map(([count,plural,view,destination])=>{
+  const noun=String(count)==='1'?plural.replace(/Matches$/,'Match').replace(/s$/,''):plural
+  return `<button type="button" class="secondary" data-total-view="${view}" aria-label="${html(count+' '+noun+' · Open '+destination)}">
+   <strong>${html(String(count))}</strong><span>${html(noun)} <b aria-hidden="true">›</b></span>
+  </button>`
+ }).join('')+'</div>'
+}
+
 export function competitionDirectoryHtml(kind:'league'|'tournament',query:string,busy:boolean,{controls='',count,resetLabel}: {
  controls?:string;count?:number;resetLabel?:string
 } = {}) {

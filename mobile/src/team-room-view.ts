@@ -883,16 +883,22 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     },
    })
   }
-  if(firstPartyBuild&&tab==='Conversation'&&(room.manualFixture||room.scheduleLinked)){
+  const showBrief=firstPartyBuild&&tab==='Conversation'&&(room.manualFixture||room.scheduleLinked)
+  const shortcuts=tab==='Conversation'?namedTeamPlanHtml(room,Boolean(busy||draft.pending||draft.sending||photoChoosing)):''
+  const plans=document.createElement('div')
+  if(showBrief||shortcuts){
+   plans.className='chat-plan-tools'
+   plans.innerHTML=shortcuts
+   app.querySelector('.chat-room-header')!.after(plans)
+  }
+  if(showBrief){
    const host=document.createElement('div');host.className='chat-match-brief-host'
-   app.querySelector('.chat-room-header')!.after(host)
+   plans.append(host)
    matchBrief.mount(host,room.chatRoom?{...room,id:room.chatRoom.parentId}:room,Boolean(busy||draft.pending||draft.sending||photoChoosing),
     (trigger,section)=>openNextMatch(room,trigger,undefined,section),
     room.nextMatch?['vs '+room.nextMatch.opponent,room.nextMatch.matchDate].filter(Boolean).join(' · '):'',
     room.manualFixture?()=>app.querySelector<HTMLButtonElement>('#chat-court-check-in')?.click():undefined)
   }else matchBrief.reset()
-  if(tab==='Conversation')app.querySelector('.chat-room-header')!.insertAdjacentHTML('afterend',
-   namedTeamPlanHtml(room,Boolean(busy||draft.pending||draft.sending||photoChoosing)))
   app.querySelectorAll<HTMLButtonElement>('#chat-practices,[data-team-plan="practice"]').forEach(button=>{
    button.onclick=()=>{if(!valid()||!button.isConnected||snapshot?.room?.id!==room.id)return;button.focus({preventScroll:true});if(room.canPlanPractice)openPracticePlanner(button);else openPractices('','',button)}
   })

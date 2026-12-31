@@ -9,6 +9,7 @@ import {openFamily} from './family-access'
 import {PLAYER_DEVELOPMENT_IDENTITIES} from '../../lib/player-development'
 import {getCoachAssignmentPackProgress} from '../../lib/coach-storage'
 import type {SupabaseClient} from '@supabase/supabase-js'
+import {requestedDrillFields,type RequestedDrill} from './coach-practice-request'
 import {readCoachCreate, readCoachReview, readCoachEdit, type NativeCoachSnapshot, type NativeCoachStudent, type CoachWrite} from '../../lib/native-coach-contract'
 import {getCoachAssignmentSummary, getCoachAssignmentReview, getPlayerAssignmentCheckIn, type CoachAssignment} from '../../lib/coach-storage'
 import {CoachWorkspaceError, loadCoachWorkspace, saveCoachWorkspace, type CoachSend} from './coach-workspace-data'
@@ -76,7 +77,7 @@ function matchFocusPicker(){
    <div data-match-target></div>
    <button type="button" data-build-match>Customize practice</button></details>`
 }
-function confirmationHtml(draft: CoachWrite, state: {linked: boolean; publishingDraft:boolean; busy: boolean; attempted: boolean; uncertain: boolean; conflict: boolean}) {
+function confirmationHtml(draft: CoachWrite, state: {linked: boolean; recipient?:string; publishingDraft:boolean; busy: boolean; attempted: boolean; uncertain: boolean; conflict: boolean}) {
   let content = '', label = 'Save feedback'
   if ('kind' in draft) {
     if (draft.kind === 'student'||draft.kind==='edit-student') {
@@ -85,6 +86,15 @@ function confirmationHtml(draft: CoachWrite, state: {linked: boolean; publishing
     } else if(draft.kind==='edit-assignment'&&draft.tiqGrowth){
       const block=draft.tiqGrowth;label='Save practice changes'
       content=`<h3>${html(draft.title)}</h3><p class="coach-written">${html(block.target)}</p><p>${block.sessions} ${block.sessions===1?'practice':'practices'} · Review <time datetime="${html(block.reviewDate)}">${html(formatCalendarDay(block.reviewDate))}</time></p><p>Update this shared block. The player’s saved plan and practice logs stay unchanged.</p>`
+    } else if(draft.kind==='assignment'&&draft.assessmentDrill&&!draft.tiqGrowth&&draft.status==='assigned'&&state.linked&&state.recipient){
+      label='Assign practice'
+      content=`<section class="coach-review-context coach-drill-recipient" aria-label="Practice for">
+       <small class="stat-eyebrow">Practice for</small><h3>${html(state.recipient)}</h3>
+       <p>${draft.dueDate?`Due <time datetime="${html(draft.dueDate)}">${html(formatCalendarDay(draft.dueDate))}</time>`:'No due date'}${draft.focus?' · '+html(draft.focus):''}</p>
+      </section><h3>${html(draft.title)}</h3>
+      <p class="coach-written">${html(draft.instructions)}</p>
+      ${draft.evidence?`<p class="coach-written"><strong>Player check-in</strong><br>${html(draft.evidence)}</p>`:''}
+      <p class="coach-drill-notice">The player will see this in My Lab and may get a notification.</p>`
     } else {
       label = state.publishingDraft?'Assign practice':draft.kind==='edit-assignment'?'Save assignment changes':draft.status === 'draft' ? 'Save draft' : 'Assign practice'
       content = `<p>${state.publishingDraft?(state.linked?'Assign this saved draft to the connected player.':'Assign this saved draft to your coach roster. It appears in the player’s app after a coach connection is accepted.'):draft.kind==='edit-assignment'?'Update these practice details. Saved player check-ins and your feedback are retained.':draft.status === 'draft' ? 'Save a draft for your own planning.' : state.linked ? 'Make this assignment available to the connected student.' : 'Save this work to your coach roster. It appears in the student’s app after a coach connection is accepted.'}${state.linked && (state.publishingDraft||draft.kind==='assignment'&&draft.status==='assigned')?' The player can receive an update in Updates and optional phone alerts.':''}</p><h3>${html(draft.title)}</h3><p>${html(draft.focus)}</p><p>${html(statusLabel(draft.status))}${draft.dueDate ? ' · Due ' + html(draft.dueDate) : ' · No due date'}</p><p class="coach-written">${html(draft.instructions)}</p><p><strong>Proof:</strong> ${html(draft.evidence || 'No extra proof requested.')}</p>`
@@ -125,7 +135,7 @@ export function coachAssignmentHtml(a: CoachAssignment, options: {review?: boole
   return options.review ? `${coachPlayerCheckInHtml(a)}<details class="coach-review-reference"><summary>Assignment details</summary>${plan}${packProof}</details>${feedback ? `<details class="coach-review-reference"><summary>Previous feedback</summary>${feedback}</details>` : ''}` : plan + packProof + coachPlayerCheckInHtml(a) + feedback
 }
 function practiceDateIssue(block:PracticeBlock){const timing=practiceBlockTiming(block);return timing==='ready'?'':timing==='future'?'Choose a nearer review date so your player can start this block.':'Choose a current review date so your player can start this block.'}
-export function openCoachWorkspace(client: SupabaseClient, owner: string, current: () => boolean, send?: CoachSend, trigger?: HTMLElement, initial?: {student: string; assignment: string}) {
+export function openCoachWorkspace(client: SupabaseClient, owner: string, current: () => boolean, send?: CoachSend, trigger?: HTMLElement, initial?: {student:string;assignment:string;practice?:never}|{student:string;practice:{snapshot:NativeCoachSnapshot;drill:RequestedDrill};assignment?:never}) {
   const previous = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const dialog = document.createElement('dialog'); dialog.className = 'captain-lineup-dialog coach-workspace-dialog'; dialog.setAttribute('aria-label', 'Coach workspace')
   let disposed = false, busy = false, version = 0, selected = '', assignmentId = '', view: View = 'students', formView: View = 'add'
@@ -389,11 +399,11 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
     const assignmentStatus=view==='assign'||view==='confirm'&&draft&&'kind' in draft&&(draft.kind==='assignment'||publishingDraft)
     const status=`<p id="coach-workspace-status" role="status" tabindex="-1"${savedFeedback?' class="coach-feedback-saved" data-coach-feedback-saved':feedbackStatus?' class="coach-feedback-status"':assignmentStatus?' class="coach-assignment-status"':''}>${html(notice)}${savedFeedback?`<strong>Feedback for ${html(savedFeedback.title)}</strong><span>${waiting?`${waiting} ${waiting===1?'check-in in this list still needs':'check-ins in this list still need'} feedback.`:'No more check-ins awaiting feedback in this list.'}</span>`:''}</p>`
     const receipt=practiceReceipt||(savedFeedback?status:'')
-    const heading = leaving ? 'Leave these edits?' : view === 'students' ? 'Your students' : view === 'student' ? s?.name || 'Student' : view === 'assignment' ? 'Assignment' : view === 'add' ? 'Add a student' : view === 'assign' ? 'Assign practice' : view==='edit-student'?'Edit student':view==='edit-assignment'?(block?'Edit practice block':'Edit assignment'):view === 'review' ? 'Review check-in' : publishingDraft?'Review draft':draft&&!('kind' in draft)?'Confirm feedback':draft&&'kind' in draft&&draft.kind==='edit-assignment'&&draft.tiqGrowth?'Review practice changes':'Confirm Coach update'
+    const heading = leaving ? 'Leave these edits?' : view === 'students' ? 'Your students' : view === 'student' ? s?.name || 'Student' : view === 'assignment' ? 'Assignment' : view === 'add' ? 'Add a student' : view === 'assign' ? 'Assign practice' : view==='edit-student'?'Edit student':view==='edit-assignment'?(block?'Edit practice block':'Edit assignment'):view === 'review' ? 'Review check-in' : publishingDraft?'Review draft':draft&&!('kind' in draft)?'Confirm feedback':draft&&'kind' in draft&&draft.kind==='edit-assignment'&&draft.tiqGrowth?'Review practice changes':draft&&'kind' in draft&&draft.kind==='assignment'&&draft.assessmentDrill&&!draft.tiqGrowth&&draft.status==='assigned'?'Review practice':'Confirm Coach update'
     let content = ''
     if (leaving) content = `<p>${attempted ? 'The update may already be saved. Check saved work before sending it again.' : 'Your unsaved edits will be discarded.'}</p><button type="button" data-coach-keep>Keep editing</button><button type="button" class="secondary" data-coach-discard>Discard edits</button>`
     else if (view === 'confirm' && draft) {
-      content = (publishingDraft&&s?`<section class="coach-review-context" aria-label="Practice for"><small class="stat-eyebrow">Practice for</small><h3>${html(s.name)}</h3></section>`:!('kind' in draft) && s && a ? coachReviewContextHtml(s.name, a) + coachFeedbackReferenceHtml(a) : 'kind' in draft&&draft.kind==='assignment'&&s?coachFollowUpReferenceHtml(followUp,s.name):'') + confirmationHtml(draft, {linked: Boolean(s?.linked), publishingDraft, busy, attempted, uncertain, conflict})
+      content = (publishingDraft&&s?`<section class="coach-review-context" aria-label="Practice for"><small class="stat-eyebrow">Practice for</small><h3>${html(s.name)}</h3></section>`:!('kind' in draft) && s && a ? coachReviewContextHtml(s.name, a) + coachFeedbackReferenceHtml(a) : 'kind' in draft&&draft.kind==='assignment'&&s?coachFollowUpReferenceHtml(followUp,s.name):'') + confirmationHtml(draft, {linked: Boolean(s?.linked), recipient:'kind' in draft&&draft.kind==='assignment'&&draft.student===s?.id?s.name:undefined, publishingDraft, busy, attempted, uncertain, conflict})
     } else if (view === 'add') content = `<p>Add a student to your private coach roster. Connecting their app account is a separate invitation step.</p><form data-coach-form>${field('name', 'Player name', 150, true)}${field('level', 'Tennis level', 80)}${field('notes', 'Private coaching notes', 2000, false, true)}<button type="submit">Review student record</button></form>`
     else if (view === 'assign' && s) content = `${coachFollowUpReferenceHtml(followUp,s.name)}<p>${followUp ? 'Adjust the practice and proof, then review it.' : `Plan the next rep for ${html(s.name)}.`}</p>
       ${fields.assessmentDrill?`<p>Linked drill · ${tiqSkills.find(skill=>skill.id===fields.assessmentDrill)?.drill.title}</p>`:''}
@@ -568,6 +578,16 @@ export function openCoachWorkspace(client: SupabaseClient, owner: string, curren
   }
   dialog.oncancel = e => {e.preventDefault(); back()}
   dialog.onclose=dispose
-  document.addEventListener('visibilitychange', visibility); document.body.append(dialog); render(); dialog.showModal(); void load(initial?.student)
+  document.addEventListener('visibilitychange', visibility); document.body.append(dialog); render(); dialog.showModal()
+  const request=initial?.practice, detail=request?.snapshot.detail
+  if(request&&detail&&request.snapshot.owner===owner&&detail.student.id===initial?.student&&detail.student.linked&&detail.student.status!=='paused'){
+    selected=detail.student.id
+    snapshot=request.snapshot
+    const existing=detail.assignments.find(a=>a.studentLinkId===selected&&a.status==='assigned'&&
+      a.assignment.cardId===request.drill.skill.drill.id&&!a.assignment.levelUpPack&&!a.assignment.tactics&&!a.assignment.tacticsBoard)
+    if(existing){
+      assignmentId=existing.id; view='assignment'; notice='This drill is already assigned.'; render(); focus()
+    }else begin('assign',undefined,requestedDrillFields(request.drill))
+  }else void load(initial?.student)
   return {dispose, back, requestLeave, isOpen: () => !disposed}
 }

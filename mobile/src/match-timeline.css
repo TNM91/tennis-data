@@ -1,0 +1,94 @@
+/* The skill filter and date rail live inside the Match IQ report. */
+body dialog.tiq-report .match-iq [data-iq-panel=track] .iq-detail{container-type:inline-size}
+body dialog.tiq-report .match-iq .mt-bar{
+ display:flex;align-items:center;justify-content:space-between;gap:7px 12px;flex-wrap:wrap
+}
+body dialog.tiq-report .match-iq .mt-bar select[data-timeline-skill]{
+ width:auto;max-width:100%;font-size:.96rem;font-weight:680;color:#f0f7ff;
+ -webkit-appearance:none;appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,#a9d6ff 50%),
+ linear-gradient(135deg,#a9d6ff 50%,transparent 50%);background-position:right 18px center,right 12px center;
+ background-size:6px 6px;background-repeat:no-repeat
+}
+body dialog.tiq-report .match-iq .mt-bar small{color:#bfd6f4;letter-spacing:0;font-size:.84rem;font-weight:540}
+.mt-body{display:grid;gap:13px;grid-template-columns:minmax(0,1fr)}
+body dialog.tiq-report .match-iq .mt-check{
+ display:grid;gap:6px;margin:0;padding:14px;border-radius:18px;border:1px solid #4680b8;box-shadow:inset 0 1px #b7def929;
+ background:radial-gradient(ellipse at 85% 0,#155abd8c,transparent 73%),linear-gradient(132deg,#133666,#071a35)
+}
+body dialog.tiq-report .match-iq .mt-check small{
+ text-transform:uppercase;letter-spacing:.09em;color:#c7fa68;font-weight:780;font-size:.74rem
+}
+body dialog.tiq-report .match-iq .mt-check h4{font-size:1.36rem;letter-spacing:-.025em}
+.mt-steps{display:flex;gap:0;margin-block:6px 1px}
+.mt-steps>div{display:grid;flex:1;position:relative;text-align:center;grid-template-rows:auto 1.15rem auto 1fr;gap:2px;font-size:.82rem;line-height:1.3;color:#c3dcf8}
+.mt-steps>div:before{
+ content:"";width:9px;height:9px;border-radius:50%;background:#a4ddff;align-self:center;
+ justify-self:center;grid-area:2/1;box-shadow:0 0 0 3px #194271;z-index:1
+}
+.mt-steps>div:last-child:before{background:var(--premium-lime);box-shadow:0 0 0 3px #afec4f38}
+.mt-steps>div:not(:last-child):after{
+ content:"";position:relative;grid-area:2/1;align-self:center;height:2px;background:#679ad2;left:50%;width:100%
+}
+@supports (grid-template-rows:subgrid){
+ .mt-steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-rows:auto 1.15rem auto 1fr;row-gap:2px}
+ .mt-steps>div{grid-row:1/5;grid-template-rows:subgrid}
+}
+.mt-steps time{color:#e0f1ff;font-weight:680;font-variant-numeric:tabular-nums}
+.mt-steps b{color:#fff;font-size:.91rem;line-height:1.28;text-wrap:balance}
+body dialog.tiq-report .match-iq .mt-check button{margin-top:8px}
+body dialog.tiq-report .match-iq .mt-trend{
+ font-size:.86rem;color:#c3daf5;display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;text-align:center;padding:6px 0;border-bottom:1px solid #4774a366
+}
+.mt-trend b{color:#fff;display:block;font-size:1rem;font-variant-numeric:tabular-nums}
+body dialog.tiq-report .match-iq .mt-list{list-style:none;padding:0 0 0 5px;margin:0}
+body dialog.tiq-report .match-iq .mt-list li{
+ display:grid;grid-template-columns:minmax(0,1fr);position:relative;
+ padding:0 0 0 17px;scroll-margin-top:14px;margin:0;border-left:2px solid #3f6794
+}
+body dialog.tiq-report .match-iq .mt-list li:last-child{border-color:transparent}
+body dialog.tiq-report .match-iq .mt-list li:before{
+ content:"";position:absolute;width:11px;height:11px;box-sizing:border-box;border:2px solid #a8d9ff;
+ background:#102b4e;border-radius:100%;top:17px;left:-6px;box-shadow:0 0 0 4px #102746
+}
+body dialog.tiq-report .match-iq .mt-list .mt-drill:before{
+ border-radius:3px;transform:rotate(45deg);background:var(--premium-lime);border-color:var(--premium-lime)
+}
+body dialog.tiq-report .match-iq .mt-list li+li{padding-top:8px}
+body dialog.tiq-report .match-iq .mt-list li+li:before{top:25px}
+body dialog.tiq-report .match-iq .mt-list li>:is(button,div){
+ display:block;position:relative;padding:10px 18px 14px 0;background:none;border:0;border-radius:0;
+ box-shadow:none;text-align:left;line-height:1.3;font-weight:500;letter-spacing:normal
+}
+body dialog.tiq-report .match-iq .mt-list li:not(:last-child)>:is(button,div){border-bottom:1px solid #4774a366}
+body dialog.tiq-report .match-iq .mt-list button::after{
+ content:"";position:absolute;top:calc(50% - 5px);right:3px;width:8px;height:8px;
+ border:solid #a9d6ff;border-width:2px 2px 0 0;transform:rotate(45deg)
+}
+body dialog.tiq-report .match-iq .mt-list button:active{background:#3e78bc30}
+body dialog.tiq-report .match-iq .mt-list span{color:#c3daf3}
+body dialog.tiq-report .match-iq .mt-list strong{
+ display:block;font-size:1.04rem;line-height:1.25;font-weight:740;letter-spacing:-.017em;color:#fff;margin:5px 0
+}
+body dialog.tiq-report .match-iq .mt-meta,body dialog.tiq-report .match-iq .mt-marks{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:3px 8px;
+ font-size:.81rem;letter-spacing:.01em;font-weight:600;font-variant-numeric:tabular-nums
+}
+.mt-meta b{color:#9adcff;text-transform:uppercase;font-size:.76rem;letter-spacing:.07em}
+.mt-meta b.mt-win{color:#c5fa6b}
+.mt-meta b.mt-loss{color:#ffcad0}
+body dialog.tiq-report .match-iq .mt-list .mt-score{display:block;color:#f2f7ff;font-weight:690;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+.mt-list .mt-line,.mt-list .mt-shift{display:block;margin-top:4px;line-height:1.36;font-size:.91rem}
+body dialog.tiq-report .match-iq .mt-list .mt-shift{color:#b7e2ff;font-weight:640}
+body dialog.tiq-report .match-iq .mt-list .mt-marks{margin-top:9px;font-size:.9rem;color:#fff}
+body dialog.tiq-report .match-iq .mt-list .mt-marks>span{color:#cfef87}
+.mt-list progress{width:100%;display:block;margin-top:7px;appearance:none;height:5px;background:#355475;border-radius:6px;border:0;accent-color:#baf15a}
+.mt-list progress::-webkit-progress-bar{background:#355475;border-radius:6px}
+.mt-list progress::-webkit-progress-value{background:linear-gradient(90deg,#78cfff,#baf15a);border-radius:6px}
+@container(max-width:18.6rem){
+ .mt-steps{display:grid;gap:0;grid-auto-flow:row;grid-template-rows:none}
+ .mt-steps>div{grid-row:auto;grid-template-rows:auto;grid-template-columns:12px 1fr auto;gap:1px 9px;text-align:left;padding-block:4px}
+ .mt-steps>div:before{grid-row:1/3;grid-column:1}
+ .mt-steps>div:not(:last-child):after{position:absolute;width:2px;height:100%;left:5px;top:50%;grid-area:auto}
+ .mt-steps>div>span{grid-column:2}
+ .mt-steps>div>b{grid-column:3;grid-row:1/3;align-self:center;text-align:right;max-width:6.2em}
+}

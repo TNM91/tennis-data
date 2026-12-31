@@ -50,6 +50,7 @@ import {openCoverReply} from './practice-cover'
 import {openCaptainPractices} from './captain-practices-view'
 import {openPlayerPractices} from './player-practices-view'
 import {nativeActionIcon} from './native-action-icons'
+import {focusSection} from './section-focus'
 import websiteUi from '../generated/website-ui.json'
 import {mountLabRecentForm} from './lab-recent-form'
 import {firstWeek} from './first-week'
@@ -1250,6 +1251,16 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     if(!active()||!button.isConnected||document.querySelector('dialog[open]'))return
     coachWorkspace=openCoachMessages(client,current.user.id,active,button,undefined,id,undefined,()=>{void chatUnread.refresh()},{body:draft,coach:name})
   }
+  const openMyWeek=(trigger:HTMLButtonElement,view:'recap'|'week-ahead'='recap')=>{
+    const active=()=>version===revision&&current.user.id===session?.user.id
+    if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+    trigger.focus({preventScroll:true})
+    training=openLevelUp(client,current.user.id,active,{view,
+      weeklyReport:tiqAssessment?()=>{if(active())tiqAssessment?.weeklyReport(trigger)}:undefined,
+      posted:()=>personalMatchLog?.postedForWeek()??[],
+      compose:(id,name,body)=>coachDraft(trigger,id,name,body),
+      review:card=>personalMatchLog?.review(card,trigger)??false})
+  }
   const calendar=document.createElement('div')
   if(!error){
     calendar.className='lab-up-next'
@@ -1264,18 +1275,12 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       today.setAttribute('aria-labelledby','lab-today-title')
       today.innerHTML=`<div class="today-heading"><div><h2 id="lab-today-title" tabindex="-1">Your tennis today</h2>
         <span data-today-state role="status">Checking your calendar…</span></div>
-        <button type="button" class="secondary" data-today-replies hidden></button>
         <button type="button" class="secondary" data-my-week aria-describedby="lab-week-progress">My week<small aria-hidden="true" data-week-progress hidden></small></button><span class="sr-only" id="lab-week-progress"></span></div>
+        <button type="button" class="secondary" data-agenda-preview hidden></button>
         <details class="today-agenda" hidden><summary></summary><div></div></details>
         <details class="play-week" hidden><summary><span>Next 7 days</span><small></small></summary><div></div></details>`
       const recap=today.querySelector<HTMLButtonElement>('[data-my-week]')!
-      recap.onclick=()=>{
-        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
-        recap.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,{view:'recap',
-          posted:()=>personalMatchLog?.postedForWeek()??[],
-          review:card=>personalMatchLog?.review(card,recap)??false})
-      }
+      recap.onclick=()=>openMyWeek(recap)
       const focus=document.createElement('section')
       focus.className='daily-focus'
       focus.hidden=true
@@ -1283,12 +1288,21 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       dailyFocus=mountDailyFocus(focus,current.user.id,active,(button,cardId,quick)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,medalTarget:quick?.medalTarget,startNow:!!quick})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:quick?.pressure,practiceCue:quick?.cue,medalTarget:quick?.medalTarget,startNow:!!quick})
       },(button,weekAhead)=>{
+        if(weekAhead)return openMyWeek(button,'week-ahead')
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,weekAhead?'week-ahead':'planner')
-      },{client,compose:coachDraft,assignment:coachAssignment})
+        training=openLevelUp(client,current.user.id,active,'planner')
+      },{client,compose:coachDraft,assignment:coachAssignment},button=>{
+        if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
+        button.focus({preventScroll:true})
+        playerChats=openPlayerChats(client,current.user.id,active,()=>{
+          playerChats=null
+          if(active()&&button.isConnected)button.focus({preventScroll:true})
+        },{closeToSource:true,planHit:true})
+      },(trigger,prep)=>{if(active())tiqAssessment?.playerProfile(trigger,prep)},openMyWeek,
+      (card,button,sessionId)=>personalMatchLog?.review(card,button,sessionId,true)??false)
       calendar.before(today)
       today.querySelector('.today-heading')!.after(calendar)
       let generation=0
@@ -1330,7 +1344,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         button.focus({preventScroll:true})
         training=openLevelUp(client,owner,active,{view:'coach',feedbackId,onClose:work=>coachNextAssignment.update(owner,work)})
-      })
+      },dailyFocus?.coachWork)
     }
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
@@ -1401,10 +1415,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       const starterTiq = document.createElement('div')
       shortcuts.before(starterTiq)
       const ratingJump=app.querySelector<HTMLButtonElement>('.lab-rating-jump')
-      if(ratingJump)ratingJump.onclick=()=>{
+      if(ratingJump)ratingJump.onclick=event=>{
         if(!active()||document.querySelector('dialog[open]'))return
         const title=starterTiq.querySelector<HTMLElement>('#starter-tiq-title')
-        title?.focus({preventScroll:true})
+        if(title)focusSection(title,event)
         title?.closest('section')?.scrollIntoView({block:'start'})
       }
       const practiceFocus=document.createElement('div');starterTiq.after(practiceFocus)
@@ -1439,10 +1453,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           }:undefined
         },panel,drill.id,drill.title,target,()=>calendarHighlights.refreshPractice(true))
       }
-      const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger,pressure)=>{
+      const starterAssessment = mountStarterTiq(starterTiq,current.user.id,active,(cardId,trigger,pressure,practiceCue)=>{
         if(!active()||document.querySelector('dialog[open]'))return
         trigger.focus({preventScroll:true})
-        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure})
+        training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure,practiceCue})
       },()=>{
         const heading = matchLog.querySelector<HTMLElement>('#personal-matches-title')
         heading?.focus({preventScroll:true})
@@ -1457,13 +1471,13 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         },starterAssessment.matchHistory,()=>{
           if(active())starterTiq.querySelector<HTMLButtonElement>('[data-lab-page="week"]')?.click()
         })
-      },{client,openPlan,focusChanged:dailyFocus?.refreshGamePlan,weekly:{
+      },{client,openPlan,practiceForMatch:dailyFocus?.practiceForMatch,upcoming:()=>dailyFocus?.upcoming()??[],focusChanged:dailyFocus?.refreshGamePlan,weekly:{
           existing:practicePlan.hasPlan,open:(trigger,week)=>openPlan(trigger,undefined,null,week),
           schedule:(panel,week)=>bindLabPractice(panel,week.skill.drill,week.block.target,week.players>1)
         },
-        ratingChanged:(score,editing,focus)=>{
+        ratingChanged:(score,editing,focus,coaches)=>{
           queueMicrotask(()=>{if(active())firstWeek.refresh()})
-          if(active()&&!editing)dailyFocus?.assessment(focus)
+          if(active()&&!editing)dailyFocus?.assessment(focus,coaches)
           if(!ratingJump||!active())return
           const label=editing?'Resume assessment':score===undefined?'Find my TiQ':'TiQ'
           const value=ratingJump.querySelector<HTMLElement>('[data-lab-rating]')!
@@ -1477,7 +1491,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           ratingJump.disabled=false
         },
         message:coachDraft,assignment:coachAssignment,
-        review:(card,trigger)=>personalMatchLog?.review(card,trigger)??false,openHistory:(trigger,device,changed,closed)=>{
+        review:(card,trigger,sessionId)=>personalMatchLog?.review(card,trigger,sessionId)??false,openHistory:(trigger,device,changed,closed)=>{
         coachWorkspace=openTiqAccountHistory(client,current.user.id,active,trigger,{device,changed,closed})
       }})
       tiqAssessment=starterAssessment
@@ -1490,17 +1504,18 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           starterAssessment.showRecentMatches(cards)
           if (active() && coachWorkspace && 'matchesUpdated' in coachWorkspace) coachWorkspace.matchesUpdated()
           syncMilestones()
-        },onFocusScores:dailyFocus?.scores,
+        },onFocusScores:dailyFocus?.scores,skipDebrief:dailyFocus?.skipDebrief,
         practices:()=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()?recentTraining.summary.practices:[],
         drillGoal:(id,format)=>recentTraining?.owner===current.user.id&&recentTraining.summary.today===localCalendarDate()
           ?recentTraining.summary.goals.get(format+'/'+id):undefined,
-        scheduleReviewDrill(panel,skill,pressure){
-          bindLabPractice(panel,skill.drill,()=>(pressure()?pressurePrefix:'')+skill.target)
+        openMyWeek,
+        scheduleReviewDrill(panel,skill,pressure,target){
+          bindLabPractice(panel,skill.drill,()=>(pressure()?pressurePrefix:'')+target())
         },
-        openReviewDrill(cardId,goal,button){
+        openReviewDrill(cardId,goal,button,practiceCue){
           if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
           button.focus({preventScroll:true})
-          training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',pressure:goal?.pressure,medalTarget:goal?.medalTarget})
+          training=openLevelUp(client,current.user.id,active,'catalog',{cardId,identitySlug:'',practiceCue,pressure:practiceCue?false:goal?.pressure,medalTarget:goal?.medalTarget})
         },
         openPractice:(match,currentMatch,results)=>openScorecardPractice(current.user.id,currentMatch,match.match_date,match.format==='doubles',match.outcome==='Won'?'won':'lost',results,readTakeaway(current.user.id,match.id)),
         openRematchInvite:(source,trigger,currentMatch)=>openScorecardInvite(current.user.id,source,trigger,currentMatch),
@@ -1526,8 +1541,11 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         if(action==='contacts'){
           playerChats=openPlayerChats(client,owner,active,()=>{
             playerChats=null
-            if(active()&&button.isConnected)button.focus({preventScroll:true})
-          },{closeToSource:true})
+            if(active()&&button.isConnected){
+              button.focus({preventScroll:true})
+              button.closest('.lab-first-week')?.scrollIntoView({block:'center'})
+            }
+          },{closeToSource:true,firstHit:firstWeek.current(owner)?.goal==='connect'})
         }else if(action==='log'){
           const add=matchLog.querySelector<HTMLButtonElement>('[data-log-match]')
           if(!hasLoggedMatch&&add&&!add.disabled)add.click()
@@ -1555,14 +1573,14 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
       },()=>hasLoggedMatch,labAgenda)
       const labHeader=app.querySelector('.lab-scoreboard')
       labHeader?.insertAdjacentHTML('beforeend',labQuickActions())
-      labHeader?.querySelectorAll<HTMLButtonElement>('[data-lab-fast]').forEach(button=>button.onclick=()=>{
+      labHeader?.querySelectorAll<HTMLButtonElement>('[data-lab-fast]').forEach(button=>button.onclick=event=>{
         if(!active()||document.querySelector('dialog[open]'))return
         const action=button.dataset.labFast
         if(action==='drills'){button.focus({preventScroll:true});openDestination('training',button);return}
         const target=action==='matches'?matchLog.querySelector<HTMLElement>('#personal-matches-title'):trophies.querySelector<HTMLElement>('.lab-trophy-case>summary')
         if(!target)return
         if(action==='trophies'&&!target.closest('details')?.open)target.click()
-        target.focus({preventScroll:true})
+        focusSection(target,event)
         target.closest('section,details')?.scrollIntoView({block:'start'})
       })
       if(entry==='coach')focusLabCoachShortcut(shortcuts,labAgenda,starterTiq)

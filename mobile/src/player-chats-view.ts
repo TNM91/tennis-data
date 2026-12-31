@@ -3,6 +3,7 @@ import {bindTabSearch} from './tab-search'
 import { Capacitor,CapacitorHttp } from '@capacitor/core'
 import { Clipboard } from '@capacitor/clipboard'
 import {firstWeek} from './first-week'
+import {firstHitMarkup,contactSearch} from './first-hit'
 import {openHitGamePlan} from './hit-game-plan'
 import {shareInvitation} from './team-contacts'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -40,6 +41,8 @@ import {openChatVisibilityMenu} from './chat-visibility-menu'
 import {chatInviteArtwork,chatSheetButtonIcon,chatSheetHeader,chatSheetIdentity} from './chat-sheet-ui'
 import {reportAdvice,reportReasons} from './chat-safety-copy'
 import {nativeActionIcon} from './native-action-icons'
+import websiteUi from '../generated/website-ui.json'
+import './conversation-layout.css'
 import {activeInvitesMarkup,bindInviteNames,openPersonalInvite,phoneInvitationButton} from './personal-invitations'
 import {connectionAlerts,connectionHistory,newConnections,playerSummary,playerTools,type ConnectionIntent} from './player-connection-cards'
 import {loadTiqAccount} from './tiq-account-data'
@@ -97,8 +100,9 @@ export function openPlayerChats(
     openHitCalendar?:(event:CalendarOccurrence)=>void
     reschedule?: {originalStart:string;clubId:string;pick?:HitPick;picks:HitPick[];reviewOnly:boolean;replyKey?:string;onPending:(pending:boolean)=>void}
     scoreCheck?: { messageId:string; before:string; review:boolean }
-    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; partnerId?:string;connection?:ConnectionIntent } = {},
+    preferences?: ReturnType<typeof chatInboxOrder>; closeToSource?: boolean; firstHit?:boolean; planHit?:boolean; partnerId?:string;connection?:ConnectionIntent } = {},
 ) {
+  const planHit=firstPartyBuild&&!initial.browser&&!!(initial.firstHit||initial.planHit)
   const dialog = document.createElement('dialog')
   dialog.className = 'team-invite-dialog player-chats-dialog'
   if (initial.className) dialog.classList.add(initial.className)
@@ -170,7 +174,7 @@ export function openPlayerChats(
     const revision=contactRequest
     const latest=await transport.inbox()
     if(!initial.browser&&active()&&revision===contactRequest){
-      if(latest.contacts.length&&firstWeek.current(owner)?.goal)firstWeek.reach(owner,'player','contact')
+      firstWeek.syncPlayers(owner,latest.contacts.length>0,!!latest.personalInvites?.length)
       await inviteNames.reconcile(latest.personalInvites,latest.connections?.history.filter(item=>!item.player))
       if(shared?.personalId&&!latest.personalInvites?.some(link=>link.id===shared?.personalId))shared=null
     }
@@ -336,6 +340,10 @@ export function openPlayerChats(
     if(practiceDraft?.polling&&next.practicePoll!==null)practiceDraft=null
     olderCheck=undefined
     room = next; page = 'room'
+    if(!initial.browser&&!next.group&&firstWeek.current(owner)?.goal==='connect'&&
+       (next.confirmedHit||next.hit?.status==='accepted'||next.hit?.status==='proposed'&&next.hit.proposedBy===owner)){
+      firstWeek.reach(owner,'player','contact','hit')
+    }
     const last=next.messages.at(-1)
     preferences.remember(playerInboxKey(next.id),last?.scoreCheck?undefined:last)
     watchRoom(id)
@@ -391,9 +399,16 @@ export function openPlayerChats(
     page='inbox'; room=null; invitation=null; accepted=null; token=''; shared=null; inviteReturn=null
     return run(async ()=>{ inbox=await readInbox() })
   }
-  function refreshContacts(partnerId?:string) {
+  function refreshContacts(partnerId?:string,checkInvites=false) {
     return run(async ()=>{
+      const prior=inbox
       inbox=await readInbox()
+      if(checkInvites&&planHit&&prior){
+        const known=new Set(prior.contacts.map(person=>person.id))
+        if(!inbox.contacts.some(person=>!known.has(person.id))){
+          notice=inbox.personalInvites?.length?'No new connections yet.':'No active invitations.'
+        }
+      }
       const available = new Set(inbox.contacts.map(contact=>contact.id))
       if(partnerId&&page==='new'){
         if(available.has(partnerId))selected.add(partnerId)
@@ -536,7 +551,7 @@ export function openPlayerChats(
     const {roomId,target,plan,invite}=visit
     retryVisit=visit
     const handoff = directDraft?.target === target ? directDraft : undefined
-    await loadRoom(roomId,invite || initial.connection?.id===target || handoff || plan==='quick'||typeof plan==='object' ? target : undefined)
+    await loadRoom(roomId,invite || initial.connection?.id===target || handoff || planHit || plan==='quick'||typeof plan==='object' ? target : undefined)
     if(!active()||!room)return
     if(!plan&&initial.connection?.id===target)focusConnectionMessage=true
     if(handoff && !draft){
@@ -723,6 +738,7 @@ export function openPlayerChats(
       if(input.action==='revoke_personal'){
         if(shared?.personalId===input.id)shared=null
         if(inbox)inbox.personalInvites=inbox.personalInvites?.filter(item=>item.id!==input.id)
+        if(!initial.browser&&inbox)firstWeek.syncPlayers(owner,inbox.contacts.length>0,!!inbox.personalInvites?.length)
         await inviteNames.set(input.id,'')
         notice='Invitation closed.'
         return
@@ -764,6 +780,10 @@ export function openPlayerChats(
       if(input.action==='partner_again')notice='Invite sent. Waiting for a reply.'
       if (input.action === 'score_check_reply') notice=input.decision==='confirmed'?'Score confirmed.':'Correction sent. The captain can review the score.'
       if (hitChange) {
+        if(!initial.browser&&firstWeek.current(owner)?.goal==='connect'&&
+          (input.action==='hit_propose'||input.action==='hit_suggest'||input.action==='hit_reply'&&input.response==='accepted')){
+          firstWeek.reach(owner,'player','contact','hit')
+        }
         hitDraft=null
         notice=input.action==='hit_propose'?(input.matchedPlayer?'Invitation sent. Waiting for your partner to confirm.':'Proposal sent.'):
           input.action==='hit_suggest'?'Suggestion sent.':
@@ -847,7 +867,9 @@ export function openPlayerChats(
   function nativeInboxMarkup() {
     const contacts=inbox?.contacts??[],firstContact=!!inbox&&!contacts.length&&!shared
     const conversations=inbox?.rooms.filter(item=>!preferences.read().hidden?.includes(playerInboxKey(item.id)))
-    const picker=phoneInvitationButton()
+    const picker=phoneInvitationButton(planHit)
+    const links=activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links:not(.connection-history)')?.open,!!inbox?.connections)
+    if(planHit)return inbox?firstHitMarkup(inbox,hubQuery,picker,links,sharedMarkup(),!!initial.firstHit):''
     return `${connectionAlerts(inbox)}<p class="player-chat-hub-intro">Message a player or plan your next hit.</p>
       <div class="player-chat-hub-start">
         <button class="${firstContact||shared?'secondary':''}" type="button" data-player-new>${chatSheetButtonIcon('plus')}New chat</button>
@@ -857,14 +879,11 @@ export function openPlayerChats(
         <div class="player-chat-hub-section-heading"><h3 id="player-hub-players">My players${inbox?` <span class="player-chat-hub-count">${contacts.length}</span>`:''}</h3>
           ${!picker?`<button class="${firstContact?'':'secondary'}" type="button" data-player-invite>${chatSheetButtonIcon('plus')}Add contact</button>`:''}</div>
         ${picker?`<div class="invite-paths" role="group" aria-label="Invite a player">${picker}<button class="secondary" type="button" data-player-invite>${chatSheetButtonIcon('plane')}Invite by link</button></div>`:''}
-        ${activeInvitesMarkup(inbox?.personalInvites,inviteNames,dialog.querySelector<HTMLDetailsElement>('.personal-links:not(.connection-history)')?.open,!!inbox?.connections)}
+        ${links}
         ${connectionHistory(inbox,inviteNames)}
         ${sharedMarkup()}
         ${firstPartyBuild&&!shared&&!newConnections(inbox).length?quickPlayMarkup(inbox,owner):''}
-        ${contacts.length?`<div class="player-chat-hub-search tool-query"><label class="sr-only" for="player-hub-search">Find a contact</label>
-          <input id="player-hub-search" type="search" maxlength="100" autocomplete="off" enterkeyhint="done" placeholder="Find a contact" value="${html(hubQuery)}">
-          <button class="secondary" type="button" data-hub-clear data-clear-query aria-label="Clear search" hidden>Clear</button></div>
-          <p class="player-chat-hub-search-status" data-hub-search-status aria-live="polite" aria-atomic="true"></p>
+        ${contacts.length?`${contactSearch(hubQuery)}
           <ul class="player-chat-hub-contacts">${contacts.map(contact=>`<li data-hub-contact-name="${html(contact.name)}">
             <button type="button" class="secondary player-chat-hub-person" data-player-direct="${html(contact.id)}" aria-label="Message ${html(contact.name)}">${teamChatAvatarHtml(contact.name)}
              <span><strong>${html(contact.name)}</strong><small>${html(playerSummary(playerCard(contact.id)))}</small></span></button>
@@ -1012,6 +1031,31 @@ export function openPlayerChats(
       ${value.manage&&!initial.browser?simpleButton(chatSheetButtonIcon('members')+'Add people','data-player-people'):''}
       ${value.manage&&initial.browser?simpleButton(shared?'Replace invite link':'Invite players','data-player-group-invite'):''}</div>`
   }
+  function groupAgenda(value: PlayerChatRoom, content: string) {
+    const match=value.exhibitions?.find(game=>game.upcoming)
+    const practice=value.practice
+    if(initial.browser||!firstPartyBuild||!value.group||practiceDraft||exhibitionDraft||
+        value.practicePoll||(!match&&!practice))return content
+    // Only preserve the disclosure for these exact plans in the same open room.
+    const previous=value.id===renderedRoomId?dialog.querySelector<HTMLDetailsElement>('.room-agenda'):null
+    const key=[match?.id,match?.startsAt,practice?.id,practice?.revision,practice?.startsAt,practice?.queue?.mine?.until].join('|')
+    const directed=focusPractice||focusExhibition||!!practice?.queue?.mine?.until
+    const linked=(practice&&initial.practice===practice.id)||(match&&initial.exhibition===match.id)
+    // New or changed plans must surface even in a conversation with messages.
+    const showOnArrival=linked||value.id===renderedRoomId||!value.messages.length
+    const open=directed||(previous?.dataset.planKey===key?previous.open:showOnArrival)
+    const title=practice&&match?'Practice & match':practice?'Practice':'Match'
+    const startsAt=practice?.startsAt??match?.startsAt
+    const time=startsAt&&!(practice&&match)?new Intl.DateTimeFormat(undefined,{
+      weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'
+    }).format(new Date(startsAt)):''
+    return `<details class="room-agenda" data-plan-key="${html(key)}"${open?' open':''}>
+      <summary><span class="chat-plan-icon" aria-hidden="true">${practice?websiteUi.icons.calendar:websiteUi.icons.leagues}</span>
+       <span><strong>${title}</strong>${time?'<small>'+html(time)+'</small>':''}</span>
+       <span class="agenda-chevron" aria-hidden="true">${nativeActionIcon('down')}</span>
+      </summary>${content}</details>`
+  }
+
   function roomMarkup(value: PlayerChatRoom, settingsOpen=false) {
     const managed=firstPartyBuild&&!initial.browser
     const names = value.members.map(member=>`<li><strong>${html(member.name)}</strong><div class="player-chat-actions">
@@ -1047,12 +1091,19 @@ export function openPlayerChats(
     const overview=managed&&value.group&&value.practice&&value.weekly&&!value.practicePoll&&!practiceDraft&&!exhibitionDraft
       ?practiceOverview(value.practice,value.weekly,value.manage):''
     const plans=matches&&practice&&!value.exhibitions?.length&&!value.practice&&!value.practicePoll&&!exhibitionDraft&&!practiceDraft
-      ? '<div class="exhibition-launchers">'+matches+practice+'</div>' : matches+overview+practice
+      ? `<div class="exhibition-launchers" role="group" aria-label="Plan with this group">
+          <button class="secondary" type="button" data-practice-start aria-label="Schedule practice">
+           <span class="chat-plan-icon" aria-hidden="true">${websiteUi.icons.calendar}</span>Practice
+          </button>
+          <button class="secondary" type="button" data-exhibition-start aria-label="Plan a match">
+           <span class="chat-plan-icon" aria-hidden="true">${websiteUi.icons.leagues}</span>Match
+          </button>
+         </div>` : matches+overview+practice
+    const attendance=managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''
     return `${initial.browser?roomActions(value):''}
-      ${plans}
+      ${groupAgenda(value,plans+attendance)}
       ${managed&&value.partnerOffer?partnerPracticeCard(value.partnerOffer,owner,suggestion):''}
       ${managed&&value.partnerSessions?.length?practiceDay.cards(value.partnerSessions,!!value.partnerOffer,value.title):''}
-      ${managed&&value.manage&&value.weekly&&!practiceDraft&&!exhibitionDraft?weeklyAttendance(value.weekly.attendance):''}
       ${value.hit!==undefined&&(value.hit||hitDraft||!value.partnerOffer&&!invitedPlayer)?chatHitCard(value.hit,owner,hitDraft,readSavedCourts(owner),value.confirmedHit,value.canSuggestHit===true,!initial.browser,value.canOfferTimes,chosenStart(value),hitCopies.get(value.id),!!initial.openHitCalendar):''}
       ${sharedMarkup()}
       <details class="player-chat-options"${settingsOpen?' open':''}><summary>${value.group?'Group settings':'Player settings'}</summary>
@@ -1067,8 +1118,8 @@ export function openPlayerChats(
       ${value.more?simpleButton('Load earlier messages','data-player-earlier'):''}
       <ol class="player-chat-messages" role="list" aria-label="Messages" tabindex="0">${messages||'<li>Start the conversation.</li>'}</ol>
       ${invitedPlayer&&practiceInvite?attachedPractice(practiceInvite.share(invitedPlayer,includeClub)):''}
-      <form data-player-send><label for="player-chat-message">Message</label><textarea id="player-chat-message" name="body" required maxlength="2400" rows="2">${html(draft)}</textarea>
-      <button type="submit"${!initial.browser&&!draft.trim()?' disabled':''}>${initial.browser?'':chatSheetButtonIcon('send')}Send</button></form>`
+      <form data-player-send><label for="player-chat-message"${initial.browser?'':' class="sr-only"'}>Message</label><textarea id="player-chat-message" name="body" required maxlength="2400" ${initial.browser?'rows="2"':'rows="1" placeholder="Message…"'}>${html(draft)}</textarea>
+      <button type="submit"${!initial.browser&&!draft.trim()?' disabled':''}>${initial.browser?'Send':chatSheetButtonIcon('send')+'<span class="sr-only">Send</span>'}</button></form>`
   }
 
   function invitationMarkup() {
@@ -1116,7 +1167,7 @@ export function openPlayerChats(
     const showPlayers=room?.id===renderedRoomId&&!!dialog.querySelector('.practice-overview[open] [data-overview-players][aria-expanded=true]')
     const openMatches=new Set(Array.from(dialog.querySelectorAll<HTMLElement>('[data-exhibition-open][open]'),d=>d.dataset.exhibitionOpen))
     const inviteTitle=accepted?accepted.kind==='group'?'Group joined':'Player saved':invitation&&!initial.browser?invitation.group?'Group invitation':'Player invitation':'Chat invitation'
-    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? (practiceInvite?'Invite a partner':'New chat') : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : 'Players & groups'
+    const title = page==='room' ? room?.title ?? 'Conversation' : page==='group' ? 'New group' : page==='new' ? (practiceInvite?'Invite a partner':'New chat') : page==='people' ? 'Add people' : page==='invite' ? inviteTitle : planHit?(initial.firstHit?'Your first hit':'Plan a hit'):'Players & groups'
     const contents = page==='inbox' ? inboxMarkup() : isComposing() ? composerMarkup(page==='group') : page==='people' ? peopleMarkup() : page==='room' && room ? roomMarkup(room,settingsOpen&&room.id===renderedRoomId) :page==='invite'?invitationMarkup():''
     const sourceExit=initial.closeToSource&&page!=='people'&&!(page==='invite'&&inviteReturn)
     const backLabel = page==='inbox'||sourceExit||initial.compose&&page!=='invite'&&page!=='people'?'Close':'Back'
@@ -1131,7 +1182,9 @@ export function openPlayerChats(
     dialog.classList.toggle('player-chat-room-sheet',roomSheet)
     dialog.classList.toggle('native-chat-sheet',composeSheet||hubSheet||roomSheet||inviteSheet)
     dialog.classList.toggle('chat-management-dialog',composeSheet||hubSheet)
-    const heading=composeSheet||hubSheet||roomSheet||inviteSheet?chatSheetHeader(title,inviteSheet&&accepted?.kind==='player'?'MY PLAYERS':roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS','management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
+    const eyebrow=hubSheet&&planHit?(initial.firstHit?'MY FIRST WEEK':'MY LAB'):inviteSheet&&accepted?.kind==='player'?'MY PLAYERS':
+      roomSheet?room?.group?'GROUP CHAT':'PLAYER CHAT':'CHATS'
+    const heading=composeSheet||hubSheet||roomSheet||inviteSheet?chatSheetHeader(title,eyebrow,'management',busy&&!previewing):`<header class="team-invite-heading"><h2 id="player-chats-title" tabindex="-1">${page==='room'&&room?.logo?teamChatAvatarHtml(title,room.logo):''}${html(title)}</h2>
       <div class="player-chat-header-actions">${page==='room'&&room?.manage&&!initial.browser?simpleButton('Add people','data-player-people'):''}
       <button class="secondary" type="button" data-player-back aria-label="${backName}"${busy&&!previewing?' disabled':''}>${backLabel}</button></div></header>`
     const feedback=busy?inviteSheet?invitationStatus():'Working…':notice
@@ -1139,7 +1192,7 @@ export function openPlayerChats(
       ${pending&&!busy?simpleButton('Retry same action','data-player-retry'):''}
       ${retryVisit&&!busy?simpleButton(retryVisit.plan?'Retry opening plan':'Retry opening chat','data-retry-visit'):''}
       <fieldset class="player-chat-content"${busy||pending||retryVisit?' disabled':''}>${contents}
-      ${page==='inbox'||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
+      ${page==='inbox'&&(!planHit||!inbox)||page==='room'&&!roomSheet?simpleButton('Refresh','data-player-refresh'):''}</fieldset>`
     if(composeSheet||hubSheet||roomSheet||inviteSheet){
       dialog.querySelector('h2')!.id='player-chats-title'
       if(inviteSheet&&dialog.querySelector('#invite-identity'))dialog.querySelector('h2')!.setAttribute('aria-describedby','invite-identity')
@@ -1309,7 +1362,7 @@ export function openPlayerChats(
     click('[data-player-new]',()=>{openComposer('new')})
     click('[data-player-group]',()=>{openComposer('group')})
     click('[data-player-mode]',button=>{const next=button.dataset.playerMode;if(next==='new'||next==='group')openComposer(next)})
-    click('[data-player-refresh-contacts]',()=>{void refreshContacts()})
+    click('[data-player-refresh-contacts]',()=>{void refreshContacts(undefined,planHit)})
     click('[data-player-pin]',button=>{
       if (!room || !preferences) return
       const key=playerInboxKey(room.id)
@@ -1329,7 +1382,8 @@ export function openPlayerChats(
         void refreshContacts().then(()=>{
           if(!active())return
           if(isComposing()){contactWatchUntil=Date.now()+90_000;scheduleContactCheck()}
-          dialog.querySelector<HTMLButtonElement>('[data-personal-pick]')?.focus({preventScroll:true})
+          const target=planHit?'[data-player-refresh-contacts], [data-plan-player], [data-personal-pick]':'[data-personal-pick]'
+          dialog.querySelector<HTMLButtonElement>(target)?.focus({preventScroll:!planHit})
         })
       })
     })
@@ -2007,7 +2061,7 @@ export function openPlayerChats(
       focusHit = false
       dialog.querySelector<HTMLElement>('#chat-hit-title')?.focus()
     } else if (focus) {
-      if(inviteSheet)dialog.scrollTop=0
+      if(inviteSheet||hubSheet&&planHit)dialog.scrollTop=0
       dialog.querySelector<HTMLElement>(notice?'[role=status]':'h2')?.focus({preventScroll:true})
     }
   }

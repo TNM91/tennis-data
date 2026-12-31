@@ -42,6 +42,53 @@ it('keeps a completed coach drill available for check-in without claiming anothe
  expect(plan.coach[0].stats).toEqual(work[0].stats)
  expect(plan.suggestions).toEqual([{date:'2026-12-29',drill:other}])
 })
+it('uses a short control round before a match while preserving rest, other bookings and Monday across the week boundary',()=>{
+ const match={...scheduled,kind:'match',practiceFocus:undefined}
+ const nextMonday={...match,date:'2027-01-04'}
+ const times={ [start]:'rest' as const }
+ const plan=practicePlan(start,start,'08:00',7,[],[match,nextMonday],[serve,other],[],[],times)
+ expect(plan.days.map(d=>d.locked||d.time)).toEqual(['rest','quick','Match','full','full','full','quick'])
+ expect(plan.suggestions.map(s=>s.date)).toEqual(['2026-12-29','2026-12-31','2027-01-01','2027-01-02','2027-01-03'])
+ expect(plan.suggestions[0].quick?.target).toMatch(/^5 min · One round\./)
+ expect(plan.suggestions.at(-1)?.quick?.target).toMatch(/^5 min · One round\./)
+ expect(plan.shortfall).toBe(2)
+ expect(practicePlan(start,start,'08:00',7,[],[match,nextMonday],[serve],[],[],{'2026-12-29':'full'}).suggestions[1].quick).toBeUndefined()
+})
+it('leaves full-only drills for full days and reports a shortage when no short round exists',()=>{
+ const game={...serve,id:'30-30-pressure-game'}
+ const quick={ [start]:'quick' as const }
+ const plan=practicePlan(start,start,'08:00',2,[],[],[game,other],[],[],quick)
+ expect(plan.suggestions.map(s=>s.drill)).toEqual([other,game])
+ expect(plan.suggestions[0].quick?.target).toContain('returns')
+ expect(plan.suggestions[1].quick).toBeUndefined()
+ const sunday='2027-01-03'
+ expect(practicePlan(start,sunday,'08:00',1,[],[],[game],[],[],{[sunday]:'quick'}).shortfall).toBe(1)
+})
+it('keeps the assigned drill whole, honors the deadline, and does not shorten or displace saved sessions',()=>{
+ const tasks=weekAssignments({links:[link],assignments:[assignment]},now,'2027-01-03')
+ const times={ [start]:'quick','2026-12-29':'rest','2026-12-30':'quick'} as const
+ const plan=practicePlan(start,start,'08:00',2,[],[],[serve,other],tasks,[],times)
+ expect(plan.coach[0]).toMatchObject({needsTime:true,date:undefined})
+ expect(plan.suggestions.every(s=>s.drill.id!==serve.id)).toBe(true)
+ const fits=practicePlan(start,start,'08:00',2,[],[],[serve,other],tasks,[],{...times,'2026-12-29':'full'})
+ expect(fits.coach[0]).toMatchObject({date:'2026-12-29',needsTime:false,drill:serve})
+ expect(fits.suggestions[0].date).toBe(start)
+ const booked=practicePlan(start,start,'08:00',1,[],[scheduled],[serve],tasks,[],times)
+ expect(booked.coach[0].booking).toBe(scheduled)
+ expect(booked.suggestions).toHaveLength(0)
+})
+it('respects calendar availability and separates confirmed competition matches from pending, declined and cancelled events',()=>{
+ const item={...scheduled,practiceFocus:undefined}
+ const plan=practicePlan(start,start,'08:00',7,[],[
+  {...item,date:start,kind:'availability',availabilityStatus:'available'},
+  {...item,date:'2026-12-29',kind:'availability',availabilityStatus:'unavailable'},
+  {...item,kind:'match',source:'team',readiness:'Out'},
+  {...item,date:'2026-12-31',kind:'match',teamStatus:'cancelled'},
+  {...item,date:'2027-01-01',kind:'match',matchNeedsReply:true},
+  {...item,date:'2027-01-03',source:'competition',kind:'league',competitionMatch:{opponent:'Test'}}
+ ],[serve])
+ expect(plan.days.map(d=>d.locked||d.time)).toEqual(['full','Busy','full','full','Pending','quick','Match'])
+})
 it('includes only actionable work from active coaches through Sunday',()=>{
  const work=weekAssignments({links:[link,{...link,id:'paused',status:'paused'}],assignments:[assignment,
   {...assignment,id:'paused',studentLinkId:'paused'},{...assignment,id:'done',status:'completed'},

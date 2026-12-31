@@ -6,6 +6,8 @@ import {challengeStore} from './weekly-challenge'
 import {clearMonthlyGoal} from './monthly-goal'
 import {clearPracticeAwards} from './practice-awards'
 import {nativeActionIcon} from './native-action-icons'
+import websiteUi from '../generated/website-ui.json'
+import {focusSection} from './section-focus'
 import {clearCoachDeviceData} from './coach-device-cleanup'
 import {clearMoreShortcuts} from './more-tools'
 import {mountStoreMemberships,storeMembershipLabel,storeCancellationNotice} from './store-memberships'
@@ -28,6 +30,12 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  host.className='account-settings-body';dialog.className='account-settings-dialog';dialog.setAttribute('aria-label','Account settings');close.type='button';close.className='secondary account-dialog-close';close.textContent='Done';close.setAttribute('aria-label','Close account settings');const toolbar=document.createElement('div'),logout=document.createElement('button'),logoutError=document.createElement('p');toolbar.className='account-settings-toolbar';logout.type='button';logout.className='secondary';logout.textContent='Log out';logout.dataset.accountLogout='';logoutError.setAttribute('role','alert');logoutError.dataset.accountLogoutError='';toolbar.append(close,logout);dialog.append(toolbar,logoutError,host)
  const sectionPrefix='account-'+crypto.randomUUID()
  let requestedSection=managementOnly?undefined:opener?.dataset.moreSection
+ const sections=document.createElement('button')
+ sections.type='button';sections.className='secondary account-back-to-sections'
+ sections.setAttribute('aria-label','Back to account sections')
+ sections.innerHTML=nativeActionIcon('down')+'<span>Sections</span>'
+ sections.hidden=true
+ logout.before(sections)
  let disposed=false,signingOut=false,request=0,pane='settings',data:AccountSettings|null=null,child:ReturnType<typeof showEmailAuth>|ReturnType<typeof showPasswordRecovery>|null=null
  let accessPanel:ReturnType<typeof mountAccountAccess>|null=null
  let applePanel:ReturnType<typeof mountStoreMemberships>|null=null
@@ -41,7 +49,7 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  const signOut=async()=>{if(!valid()||signingOut)return;signingOut=true;logout.disabled=true;logout.textContent='Logging out…';logoutError.textContent='';host.inert=true;host.setAttribute('aria-busy','true');try{await logOut();dispose()}catch{if(valid()){logoutError.textContent='Couldn’t log out. Check your connection and try again.';logoutError.focus({preventScroll:true})}}finally{if(valid()){signingOut=false;logout.disabled=false;logout.textContent='Log out';host.inert=false;host.removeAttribute('aria-busy')}}}
  logoutError.tabIndex=-1;logout.onclick=()=>{void signOut()}
  let stopWorkspaces:(()=>void)|undefined
- const clearChild=()=>{stopWorkspaces?.();stopWorkspaces=undefined;closeFamily?.();closeFamily=undefined;child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
+ const clearChild=()=>{host.onscroll=null;sections.onclick=null;sections.hidden=true;stopWorkspaces?.();stopWorkspaces=undefined;closeFamily?.();closeFamily=undefined;child?.dispose();child=null;accessPanel?.dispose();accessPanel=null;applePanel?.dispose();applePanel=null;lockPanel?.dispose();lockPanel=null;openingPanel?.dispose();openingPanel=null;notificationsPanel?.dispose();notificationsPanel=null}
  const dispose=()=>{if(disposed)return;disposed=true;request++;clearChild();dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const back=()=>{if(disposed)return false;if(signingOut){dispose();return true}if(pane!=='settings'){void load();return true}dispose();return true}
  close.onclick=dispose;dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal()
@@ -101,13 +109,31 @@ export function openAccountSettings(client:SupabaseClient,owner:string,current:(
  }
  function bindSections(){
   const nav=host.querySelector<HTMLElement>('.account-section-links')!
-  let direct:HTMLButtonElement|undefined
+  let direct:HTMLButtonElement|undefined,previousLink:HTMLButtonElement|undefined
+  const icons:Record<string,keyof typeof websiteUi.icons>={tools:'lab',notifications:'alerts',opening:'explore',signin:'account',controls:'catalog',membership:'progress'}
+  host.onscroll=()=>{
+   if(nav.isConnected)sections.hidden=nav.getBoundingClientRect().bottom>=host.getBoundingClientRect().top
+  }
+  sections.onclick=event=>{
+   if(!valid()||signingOut||pane!=='settings'||!nav.isConnected)return
+   const link=previousLink??nav.querySelector('button')
+   if(link)focusSection(link,event)
+   host.scrollTop=0
+   sections.hidden=true
+  }
   for(const [key,label]of [['tools','Your tools'],['notifications','Notifications'],['membership','Membership'],['opening','Opening screen'],['signin','Saved sign-in'],['controls','Account controls']]){
    const section=host.querySelector<HTMLElement>(`[data-account-section="${key}"]`)
    if(!section||section.hidden)continue
    section.id=sectionPrefix+'-'+key;section.tabIndex=-1
-   const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent=label;button.setAttribute('aria-controls',section.id)
-   button.onclick=()=>{if(!valid()||signingOut||pane!=='settings'||!section.isConnected)return;section.focus({preventScroll:true});section.scrollIntoView({block:'start',behavior:'instant'})}
+   const button=document.createElement('button');button.type='button';button.className='secondary';button.setAttribute('aria-controls',section.id)
+   button.innerHTML='<span class="account-shortcut-icon" aria-hidden="true">'+websiteUi.icons[icons[key]]+'</span><span>'+html(label)+'</span>'
+   button.onclick=event=>{
+    if(!valid()||signingOut||pane!=='settings'||!section.isConnected)return
+    previousLink=button
+    focusSection(section,event)
+    section.scrollIntoView({block:'start',behavior:'instant'})
+    sections.hidden=false
+   }
    nav.append(button)
    if(requestedSection===key){
     // Keep the target above panels that can grow while the account loads.

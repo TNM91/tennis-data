@@ -28,7 +28,33 @@ body[data-screen=lab] #app .lab-today button[data-my-week] {
 body[data-screen=lab] #app .lab-today [data-week-progress]:not([hidden]){
  display:block;margin-top:2px;font-size:.75rem;line-height:1.25;color:var(--premium-lime);font-variant-numeric:tabular-nums
 }
-body[data-screen=lab] #app .lab-today:has([data-today-replies]:not([hidden])) [data-week-progress]{display:none}
+body[data-screen=lab] #app .lab-today :is([data-today-state],[data-next-details],.next-venue) {text-wrap:balance}
+/* The primary event doubles as its reply action. Keep a second invitation compact. */
+body[data-screen=lab] #app .lab-today .app-tool[data-today-replies] {
+ border-color:#6d925e;background:radial-gradient(ellipse at 0 0,#225293,#102d52 57%,#0c2241);
+ box-shadow:inset 0 1px #c9f7ad35,0 6px 18px #010c201e
+}
+body[data-screen=lab] #app .lab-today [data-today-replies] [data-next-kicker] {color:var(--premium-lime)}
+body[data-screen=lab] #app .lab-today [data-today-replies] [data-next-action] {
+ display:inline-flex;align-self:flex-start;max-width:100%;padding:6px 12px;
+ font-size:.875rem;line-height:1.3;letter-spacing:0;margin-top:4px;
+ background:var(--premium-lime);color:#071b30;border-radius:11px;box-sizing:border-box
+}
+body[data-screen=lab] #app .lab-today button[data-agenda-preview]:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr) 20px;align-items:center;gap:12px;
+ width:100%;margin:0 0 10px;padding:12px 16px;min-height:52px;border-radius:17px;
+ border:1px solid #385a83;background:linear-gradient(110deg,#102e53,#0a1e39);text-align:left;
+ line-height:1.35;white-space:normal;overflow-wrap:anywhere
+}
+.lab-today [data-agenda-preview]>span:first-child {display:grid;gap:4px;min-width:0;color:#c6ddf8;font-size:.84rem;font-weight:500}
+.lab-today [data-agenda-preview] small {color:var(--premium-lime);font-size:.72rem;font-weight:720;letter-spacing:.085em;text-transform:uppercase}
+.lab-today [data-agenda-preview] strong {font-size:1rem;color:#f6faff;letter-spacing:-.015em}
+.lab-today [data-agenda-preview]>span:last-child {font-size:1.5rem;text-align:center;color:#b5d6f8}
+.lab-today [data-agenda-preview] .reply-timing {color:#ffd08a;font-weight:650}
+body[data-screen=lab] #app .lab-today .daily-actions[data-open-day] button {grid-column:auto}
+body[data-screen=lab] #app .lab-today :is([data-agenda-preview],[data-today-replies],.daily-actions button):focus-visible {
+ outline:2px solid var(--premium-ice);outline-offset:2px
+}
 body[data-screen=lab] #app .lab-today h2#lab-today-title {font-size:1.125rem;line-height:1.25;text-wrap:balance}
 body[data-screen=lab] #app .lab-today .today-heading {margin-bottom:10px}
 body[data-screen=lab] #app .lab-recent-heading {margin-bottom:12px;align-items:center;gap:8px}
@@ -41,15 +67,39 @@ body[data-screen=lab] #app [data-personal-status][data-first-look]:not(:empty,[h
 }
 body[data-screen=lab] #app [data-personal-status][data-first-look]>span {display:grid;place-items:center;flex:none;width:28px;height:28px}
 body[data-screen=lab] #app [data-personal-status][data-first-look] :is(.tiq-feature-icon,.tiq-feature-icon__glyph) {width:26px;height:26px}
-#app .lab-trophy-case>summary {padding-inline-end:40%}
+body[data-screen=lab] #app :is(#personal-matches-title,#starter-tiq-title,.lab-trophy-case>summary)[data-tap-arrival]:focus,
+.account-settings-dialog [data-account-section][data-tap-arrival]:focus {outline:none}
+#app .lab-trophy-case>summary {padding-inline-end:40%;list-style:none}
+#app .lab-trophy-case>summary::-webkit-details-marker {display:none}
+#app .lab-trophy-case>summary strong::after {
+ content:"";display:inline-block;width:7px;height:7px;margin:0 0 4px 10px;
+ border:solid var(--premium-ice);border-width:0 2px 2px 0;transform:rotate(45deg)
+}
+#app .lab-trophy-case[open]>summary strong::after {transform:rotate(225deg);margin-bottom:0}
+#app .lab-trophy-case>summary:focus-visible {outline:2px solid #9bdbff;outline-offset:2px}
 @container trophy-case (width < 15rem) {
  #app .lab-trophy-case>summary strong {font-size:.94rem}
  #app .lab-trophy-case>summary span {max-inline-size:92%;text-wrap:balance}
 }
-#app .lab-trophy-case>[data-player-profile-card] {margin:10px 0 0}
-#app .lab-trophy-case>[data-player-profile-card]>button:first-child {margin:0}
-#app .lab-trophy-case>section.personal-medals {padding:8px 0 0;border:0}
-#app .lab-trophy-case>section.personal-medals>button {margin:0}
+#app .lab-trophy-case>:is([data-player-profile-card],section.personal-medals,.partner-week,[data-season-recap]) {
+ margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:none
+}
+#app .lab-trophy-case :is(button.trophy-action,.partner-week>summary) {
+ display:grid;grid-template-columns:32px minmax(0,1fr) 10px;align-items:center;gap:10px;
+ box-sizing:border-box;margin:0;padding:11px 8px 11px 2px;width:100%;min-height:56px;
+ color:var(--premium-white);font-size:.96rem;line-height:1.32;font-weight:675;text-align:left;white-space:normal;
+ background:none;box-shadow:none;border:0;border-bottom:1px solid #345074;border-radius:0
+}
+#app .lab-trophy-case button.trophy-action>[aria-hidden] {display:grid;place-items:center;color:#bce1ff}
+#app .lab-trophy-case button.trophy-action .tiq-feature-icon {width:25px;height:25px}
+#app .lab-trophy-case>.partner-week>summary>span:last-child {color:inherit;font-size:inherit}
+#app .lab-trophy-case button.trophy-action::after {
+ content:"";width:7px;height:7px;transform:rotate(45deg);border:solid #a7cff7;border-width:2px 2px 0 0
+}
+#app .lab-trophy-case button.trophy-action[aria-expanded=true]::after {transform:rotate(135deg)}
+#app .lab-trophy-case :is(button.trophy-action,.partner-week>summary):focus-visible {
+ outline:2px solid #9bdbff;outline-offset:-2px;border-radius:12px
+}
 #app .lab-trophy-case>[data-setup-status]:empty {display:none}
 
 /* Narrow layouts with larger text need the full width for dates and times. */

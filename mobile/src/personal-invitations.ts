@@ -18,8 +18,8 @@ function invitationChannels(person:Person,sms:boolean){
  return [...phones.map(value=>({kind:'text',value})),...emails.map(value=>({kind:'email',value})),{kind:'share',value:''}]
 }
 
-export function phoneInvitationButton(){
- return canPickPlayers()?`<button type="button" class="secondary" data-personal-pick>${chatSheetButtonIcon('plus')}Invite from contacts</button>`:''
+export function phoneInvitationButton(primary=false){
+ return canPickPlayers()?`<button type="button" ${primary?'':'class="secondary"'} data-personal-pick>${chatSheetButtonIcon('plus')}Invite from contacts</button>`:''
 }
 
 function recipientMarkup(link:PersonalInvite,names:PersonalInviteNames,renew=false){

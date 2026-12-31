@@ -1,6 +1,6 @@
 import {clearMatchFocus} from './tiq-match-focus'
 import {clearSkillMonths} from './skill-month'
-import {developmentKey,syncKey,reviewKey,takeawayKey,hitPlansKey} from './tiq-progress-keys'
+import {developmentKey,syncKey,partnerNoteKey,reviewKey,takeawayKey,hitPlansKey} from './tiq-progress-keys'
 import {localCalendarDate} from './calendar-data'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml} from './practice-awards'
@@ -42,7 +42,7 @@ export function clearMonthlyGoal(owner:string){
   for(let i=localStorage.length-1;i>=0;i--){
    const k=localStorage.key(i)
    if(k?.startsWith('tiq:active-days:'+owner+':')||k?.startsWith(takeawayKey(owner,''))||
-     k?.startsWith(reviewKey(owner,'')))localStorage.removeItem(k)
+     k?.startsWith(partnerNoteKey(owner,''))||k?.startsWith(reviewKey(owner,'')))localStorage.removeItem(k)
   }
  }catch{ /* Storage unavailable. */ }
 }

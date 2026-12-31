@@ -20,13 +20,15 @@ export const cue:Record<TiqSkillId,string>={
 // Carry the existing training mode in the editable target, just as calendar
 // practices do. Match answers and personal history stay out of the saved plan.
 export const pressurePrefix='Add pressure · '
-export function developmentWeek(drillId:string,reason:string,practices:CountedPractice[],today:string){
+export function developmentWeek(drillId:string,reason:string,practices:CountedPractice[],today:string,exercise?:string){
  const skill=tiqSkills.find(s=>s.drill.id===drillId)
  const book=drillPlaybook(drillId)
  if(!skill||!book)return
- const {latest,advice}=weeklyCoaching(skill.id,book,practices,today)
+ const {latest,advice:trend}=weeklyCoaching(skill.id,book,practices,today)
+ // An explicit debrief exercise starts in control mode, as on the scorecard.
+ const advice=exercise?undefined:trend
  const original=latest?.result.version??'control'
- const recommended=advice?.kind==='advance'?'pressure':advice?.kind==='reset'?'control':original
+ const recommended=exercise?'control':advice?.kind==='advance'?'pressure':advice?.kind==='reset'?'control':original
  const drafts=book.versions.map(mode=>{
   const fresh=mode.id!==original||advice?.kind==='simplify'
   const reps=mode.rounds*mode.reps,previous=fresh?undefined:latest?.result.clean
@@ -38,19 +40,19 @@ export function developmentWeek(drillId:string,reason:string,practices:CountedPr
     'Aim for '+target+' of '+reps+' in the same setting.'
   const easier=advice?.kind==='simplify'||(advice?.kind==='reset'&&mode.id==='control')
   const block:PracticeBlock={version:1,skill:skill.id,sessions:3,reviewDate:shiftCalendarDay(today,7),
-   target:(mode.id==='pressure'?pressurePrefix:'')+book.countLabel+'. '+objective+' '+(easier?'Start with the easier setup.':cue[skill.id])}
+   target:exercise??((mode.id==='pressure'?pressurePrefix:'')+book.countLabel+'. '+objective+' '+(easier?'Start with the easier setup.':cue[skill.id]))}
   const players=mode.requiresPartner&&book.players===1?2:book.players
   return {block,mode:mode.label,players,previous,target,reps,
    steps:[
     {day:today,title:easier?'Reset the pattern':'Find your rhythm',copy:easier?book.easier:mode.rounds+' rounds of '+mode.reps+'. '+mode.focus},
-    {day:shiftCalendarDay(today,3),title:'Repeat the pattern',copy:cue[skill.id]},
+    {day:shiftCalendarDay(today,3),title:'Repeat the pattern',copy:exercise??cue[skill.id]},
     {day:shiftCalendarDay(today,6),title:'Check your progress',copy:target===undefined?'Match or beat your first score out of '+reps+'.':objective}
    ]}
  })
  const index=recommended==='pressure'?1:0
  return {skill,reason,advice,setting:latest?trainingContextLabel(latest.context):null,
   metric:book.countLabel,...drafts[index],
-  alternative:original===recommended?undefined:drafts[1-index],usingOriginal:false}
+  alternative:exercise||original===recommended?undefined:drafts[1-index],usingOriginal:false}
 }
 export type DevelopmentWeek=NonNullable<ReturnType<typeof developmentWeek>>
 

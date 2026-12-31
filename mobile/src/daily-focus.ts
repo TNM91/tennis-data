@@ -1,19 +1,30 @@
-import {clearReview,scorecardRecommendation,type ReviewCard as Card} from './tiq-match-review'
+import {clearReview,readReview,scorecardFocus,scorecardRecommendation,type ReviewCard as Card} from './tiq-match-review'
 import {scorecardDrills,type ScorecardDrill} from './scorecard-drills'
 import {html} from './html'
+import {formatCalendarDay} from '../../lib/calendar-date'
+import {plays} from './match-tactics'
+import {readTakeaway} from './tiq-match-focus'
 import {takeawayKey as key} from './tiq-progress-keys'
 import {drillWeek,saveWeeklyGoal,weeklyGoalChoice,weeklyGoalOptions} from './weekly-drill-goal'
 import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
-import {drillHistoryKey,readDrillEvidence,weeklyHighlights,weeklyPracticePick} from './drill-progress'
+import {drillHistoryKey,readDrillEvidence,weeklyHighlights} from './drill-progress'
+import {dailyProgression} from './daily-progression'
 import type {TrainingSession} from './level-up-data'
 import {medalHtml,weeklyStreak,weeklyStreakHtml} from './practice-awards'
 import {openDayDrill,type AssessmentFocus} from './tiq-daily-link'
+import type {TiqCoach} from '../../lib/tiq-self-assessment'
+import type {TrainingCoachWork} from './training-inbox-data'
+import {matchPracticeCue,type PracticeForMatch} from './tiq-coach-loop'
+import {dailyCoachingCue} from './daily-coaching-cue'
+import {competitionWindow,eventBrief,playerProfile} from './player-intelligence'
 import {mountMatchPrep} from './match-prep'
-import {countedPractices,progressMatches} from './tiq-practice-progress'
+import {practiceReminder,revisitTiming,weeklyMatchPlan} from './weekly-match-focus'
+import {courtReplay,scorecardPractices} from './tiq-practice-impact'
+import {countedPractices,fitsPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
 import type {GamePlan} from './tiq-game-plan'
 import type {CoachLoopOptions} from './tiq-coach-loop-view'
-import {scheduleSummary,type ScheduleWarning} from './calendar-planner'
-import {eventCalendarStart} from '../../lib/calendar-date'
+import {needsCalendarReply,scheduleSummary,type ScheduleWarning} from './calendar-planner'
+import {agendaStart,declinedDate} from './lab-priorities'
 import {highlightDateDetails} from './lab-calendar'
 import {scorecardFocusOptions} from '../../lib/level-up/scorecard-practice'
 import {localCalendarDate,shiftCalendarDay,type CalendarOccurrence} from './calendar-data'
@@ -26,9 +37,7 @@ const tactics=[
  'Start crosscourt. Change direction on a short ball.',
  'Call the middle with your partner before the return.'
 ]
-export function readTakeaway(owner:string,id:string){
- try{return localStorage.getItem(key(owner,id))}catch{return null}
-}
+export {readTakeaway}
 export function forgetTakeaway(owner:string,id:string){
  clearReview(owner,id)
  try{localStorage.removeItem(key(owner,id))}catch{/* Storage disabled. */}
@@ -43,19 +52,26 @@ export function resultInsight(match:Card){
 }
 export function bindTakeaway(host:HTMLElement,owner:string,match:Card,active:()=>boolean,changed:()=>void){
  const choices=scorecardFocusOptions.filter(item=>!('doublesOnly' in item)||match.format==='doubles')
- host.insertAdjacentHTML('beforeend',`<label>Next warm-up
-  <select data-warmup><option value="">No focus selected</option>
+ const review=host.querySelector<HTMLDetailsElement>('.tiq-check')!
+ const summary=review.querySelector('summary')!
+ const pick=document.createElement('small')
+ pick.hidden=true
+ summary.append(pick)
+ review.insertAdjacentHTML('beforeend',`<label>Next warm-up
+  <span><select data-warmup><option value="">Use suggestion</option>
    ${choices.map(c=>`<option value="${c.cardId}">${c.title}</option>`).join('')}
-  </select></label><small role="status" data-warmup-status></small>`)
+  </select></span></label><small role="status" data-warmup-status></small>`)
  const select=host.querySelector<HTMLSelectElement>('[data-warmup]')!,status=host.querySelector<HTMLElement>('[data-warmup-status]')!
  const detail=host.parentElement?.querySelector('#match-practice-detail')
- const original=detail?.textContent??''
+ const original='Explore other drills and practice targets'
  const saved=readTakeaway(owner,match.id)
  if(choices.some(c=>c.cardId===saved))select.value=saved!
  const describe=()=>{
   const index=scorecardFocusOptions.findIndex(c=>c.cardId===select.value)
   if(detail)detail.textContent=index<0?original:scorecardFocusOptions[index].target
-  status.textContent=index<0?'Private · On this device':tactics[index]+' · Saved on this device'
+  pick.hidden=index<0
+  pick.textContent=index<0?'':'Next warm-up · '+scorecardFocusOptions[index].title
+  status.textContent=index<0?'Optional · Pick a different warm-up for My Lab.':tactics[index]+' · Saved on this device'
  }
  describe()
  select.onchange=()=>{
@@ -80,10 +96,10 @@ export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,f
   if(match&&match.match_date!==completed[1]?.match_date){
    // Only the match that prompts today's drill must be recent. Compare it
    // with the same five-match window the player sees on the scorecard.
-   const {next,reason,fromReview}=scorecardRecommendation(owner,match,cards)
+   const {next,target,reason,fromReview,debrief}=scorecardRecommendation(owner,match,cards)
    const date=new Date(match.match_date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
-   if(next)return {label:match.format+' follow-up · '+date,cue:next.target,cardId:next.drill.id,
-    followUp:{format:match.format,title:next.drill.title,reason,fromReview}}
+   if(next)return {label:match.format+' follow-up · '+date,cue:target??next.target,cardId:next.drill.id,
+    followUp:{format:match.format,title:next.drill.title,reason,fromReview,day:match.match_date,detail:debrief?.selected?.label}}
   }
  }
  if(form.suggestion)return {label:'Recent results',cue:form.suggestion.reason,cardId:form.suggestion.id}
@@ -92,15 +108,22 @@ export function dailyFocus(cards:readonly Card[],today:string,matchDay:boolean,f
  return {label:'Rally rhythm',cue:'Build a steady rally. Aim for ten clean hits in a row.',cardId:'wall-rally-rhythm'}
 }
 
+// A single invitation to finish a recent plan. Date alone can't tell us
+// which match the player meant after a doubleheader or a partial download.
+export function pendingDebrief(owner:string,rows:readonly Card[],today:string,cutoff='',practices:readonly CountedPractice[]=[]){
+ const [match]=progressMatches(rows,today)
+ if(!match||match.match_date<shiftCalendarDay(today,-6)||match.match_date<=cutoff)return
+ const review=readReview(owner,match)
+ if(review?.best||review?.work)return
+ const focus=scorecardFocus(owner,match,rows,today)??scorecardPractices(owner,rows,practices,match,today)
+  .find(c=>c.replay&&c.before&&c.before.date>cutoff)?.practice.skill
+ if(focus)return {match,focus}
+}
+
 export function dailyActivities(day:CalendarOccurrence[]){
- const stamp=(e:CalendarOccurrence)=>{
-  if(!e.time)return Infinity
-  const time=e.time.slice(0,5)
-  return (e.timeZone?eventCalendarStart(e.date,time,e.timeZone):new Date(e.date+'T'+time))?.getTime()??Infinity
- }
- return day.filter(e=>((e.kind==='match'||e.source==='competition')&&!e.matchNeedsReply)||
+ return day.filter(e=>((e.kind==='match'||e.source==='competition')&&!needsCalendarReply(e)&&!declinedDate(e)&&e.readiness!=='Maybe')||
   (e.source==='personal'&&e.kind==='practice'&&!e.recurring&&e.practiceFocus&&!e.practiceCompletion))
-  .map(event=>({event,start:stamp(event)})).sort((a,b)=>a.start-b.start).map(row=>row.event)
+  .map(event=>({event,start:agendaStart(event)})).sort((a,b)=>a.start-b.start).map(row=>row.event)
 }
 
 export function todayTraining(owner:string,history:TrainingSession[],now:Date){
@@ -116,12 +139,11 @@ export function todayTraining(owner:string,history:TrainingSession[],now:Date){
  })
  const dates=new Set(sessions.map(session=>session.day))
  sessions.sort((a,b)=>b.time-a.time)
- const pick=weeklyPracticePick(owner,history,now)
- const card=pick&&LEVEL_UP_CARDS.find(c=>c.id===pick.id)
- const drill=card&&pick?{id:card.id,title:card.title,pressure:pick.version==='pressure',cue:pick.target,reason:pick.reason,evidence:pick.recentEvidence,trend:pick.trend,context:pick.context}:null
+ const practices=countedPractices(owner,history,now)
+ const drill=dailyProgression(owner,history,now,practices)
  const weekly={suggested,reason,gain:sessions.length?weeklyHighlights(owner,history,now).top:undefined}
  const recap=recapTraining(owner,history,now,logged,weekly.gain)
- return {start,dates,sessions,weekly,recap,drill,goals:scorecardDrills(owner,history,now),practices:countedPractices(owner,history,now),streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
+ return {start,dates,sessions,weekly,recap,drill,goals:scorecardDrills(owner,history,now),practices,streak:weeklyStreak(owner,history,now),today:localCalendarDate(now)}
 }
 
 function dailyGoalHtml(goal:ScorecardDrill){
@@ -140,17 +162,28 @@ function dailyGoalHtml(goal:ScorecardDrill){
  </div>`
 }
 
-export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:Pick<ScorecardDrill,'pressure'|'medalTarget'>)=>void,plan:(button:HTMLButtonElement,weekAhead?:boolean)=>void,coach?:CoachLoopOptions){
+export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean,drill:(button:HTMLButtonElement,id:string,quick?:Pick<ScorecardDrill,'pressure'|'medalTarget'>&{cue?:string})=>void,plan:(button:HTMLButtonElement,weekAhead?:boolean)=>void,coach?:CoachLoopOptions,planHit?:(button:HTMLButtonElement)=>void,profile?:(trigger:HTMLButtonElement,prep:boolean)=>void,viewWeek?:(trigger:HTMLButtonElement)=>void,reviewMatch?:(card:Card,trigger:HTMLButtonElement,sessionId?:string)=>boolean){
+ let ahead:CalendarOccurrence[]=[]
+ let leadMatch:{key:string;button:HTMLButtonElement}|undefined
+ let openDay=false
  let assessment:AssessmentFocus|undefined
  let training:ReturnType<typeof todayTraining>|undefined
+ let coachWork:TrainingCoachWork|undefined,coaches:readonly TiqCoach[]=[],scoreCutoff=''
+ const practiceForMatch:PracticeForMatch=(date,format)=>{
+  if(!active()||!host.isConnected)return
+  return matchPracticeCue(owner,rows,localCalendarDate(),format,date,coachWork,coaches,scoreCutoff)
+ }
  let openMatch:((button:HTMLButtonElement,event:CalendarOccurrence)=>void)|undefined
  let warnings=new Map<string,ScheduleWarning>()
+ let dismissed:string|undefined
  let rows:readonly Card[]=[],ready=false,events:CalendarOccurrence[]=[],selected=''
- host.innerHTML=`<div class="daily-switch" hidden>
+ host.innerHTML=`<button type="button" class="secondary pi-daily" hidden></button>
+ <div class="daily-switch" hidden>
   <button type="button" class="secondary" aria-label="Previous activity">‹</button>
   <b></b><button type="button" class="secondary" aria-label="Next activity">›</button>
- </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><p></p><div class="daily-goal"></div></div>
+ </div><div class="daily-copy" aria-live="polite"><small></small><strong></strong><span></span><div class="tiq-game daily-format" hidden></div><div class="daily-match-focus" hidden></div><p></p><div class="daily-goal"></div></div>
  <div class="daily-actions"><button type="button" class="secondary" hidden>View match</button><button type="button" class="secondary"></button></div>
+ <button type="button" class="secondary daily-variation" hidden aria-haspopup="dialog"><span><small></small><b></b></span></button>
  <details class="training-why" hidden><summary></summary><div></div></details>
  <aside class="daily-warning" hidden><b></b><div></div><button type="button" class="secondary">Review event</button></aside>
  <details class="daily-game-plan" hidden><summary>Game plan</summary><div class="tiq-game"></div></details>
@@ -170,14 +203,22 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   <div data-weekly-streak></div><div id="daily-log" class="daily-log" hidden></div>
   <button type="button" class="secondary daily-plan">Plan this week</button></div>
  <div data-daily-notice role="status"></div>`
- let gamePlan:GamePlan|undefined
+ let gamePlan:GamePlan|undefined,featuredTeam:string|undefined
  let defaultCue=''
+ const formatHost=host.querySelector<HTMLElement>('.daily-format')!
  const prep=mountMatchPrep(host.querySelector<HTMLDetailsElement>('.match-prep')!,host.querySelector<HTMLDetailsElement>('.daily-game-plan')!,owner,active,selectedPlan=>{
   gamePlan=selectedPlan
+  const focus=host.querySelector<HTMLElement>('.daily-match-focus')!
+  const result=gamePlan?.weeklyResult
+  focus.hidden=!gamePlan
+  focus.innerHTML=gamePlan?`<b>${html(gamePlan.skill.skill)} · ${gamePlan.format}</b>${gamePlan.replay?`<em>${html(gamePlan.replay.detail.label)}</em>`:result?
+   `<em>My Week · ${result.clean}/${result.attempts}</em>`:gamePlan.saved===gamePlan.skill.id?'<em>Saved focus</em>':gamePlan.carry?'<em>After practice</em>':''}`:''
   host.querySelector<HTMLElement>('.daily-copy p')!.textContent=gamePlan?.priorities[0].cue??defaultCue
- },(id,trigger)=>drill(trigger,id),coach)
+ },(id,trigger)=>drill(trigger,id),coach,formatHost,()=>paint())
  const controls=host.querySelector<HTMLElement>('.daily-switch')!
  const [previous,next]=Array.from(controls.querySelectorAll('button'))
+ const summary=host.querySelector<HTMLButtonElement>('.pi-daily')!
+ const variation=host.querySelector<HTMLButtonElement>('.daily-variation')!
  const [view,button]=Array.from(host.querySelectorAll<HTMLButtonElement>('.daily-actions button'))
  const alertBox=host.querySelector<HTMLElement>('.daily-warning')!
  const review=alertBox.querySelector('button')!
@@ -301,6 +342,9 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   }else review.onclick=null
   const practice=item?.practiceFocus?item:undefined
   const match=practice?undefined:item
+  // Let Up Next handle the logistics only when the same match is
+  // directly above us. Switched activities keep their own details and link.
+  const featured=!!match&&events.length===1&&(featuredTeam===match.key||leadMatch?.key===match.key)
   controls.hidden=events.length<2
   controls.querySelector('b')!.textContent='Today · '+(index+1)+' of '+events.length
   const move=(step:number)=>{
@@ -314,66 +358,115 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   const today=localCalendarDate(new Date())
   const last=rows.find(c=>c.match_date<=today)
   const pick=dailyFocus(rows,today,!!match,last?readTakeaway(owner,last.id):null,owner)
+  const dayPlan=competitionWindow(ahead,today)[0]
+  const stats=training?.today===today?training:undefined
+  const pending=reviewMatch&&!item&&!dayPlan?pendingDebrief(owner,rows,today,scoreCutoff,stats?.practices):undefined
+  const debrief=pending?.match.id===dismissed?undefined:pending
   const planned=!match&&practice?.practiceFocus
   let goal=''
   try{
    const target=localStorage.getItem('tiq:active-days:'+owner+':'+today.slice(0,8)+'01')
    if(target&&/^(?:[1-9]|[12][0-9]|3[01])$/.test(target))goal='Goal · '+target+' active day'+(target==='1'?'':'s')
   }catch{/* Device preferences are optional. */}
-  const stats=training?.today===today?training:undefined
   weekProgress(stats)
   const report=sundayRecap(today,stats?.recap,rows)
   recap.hidden=!report
   recap.innerHTML=report
   // A saved focus wins over weekly training. A suggestion inferred from
   // sets alone should never displace the player's current weekly drill.
-  const suggested=!item&&pick.label!=='Your last takeaway'&&!pick.followUp?.fromReview?stats?.drill:undefined
-  const followUp=!item&&!suggested?pick.followUp:undefined
-  const target=followUp?stats?.goals.get(followUp.format+'/'+pick.cardId):undefined
+  const reviewed=pick.followUp
+  const replay=!item&&!dayPlan&&reviewed?.detail&&reviewed.day>scoreCutoff&&stats
+   ?courtReplay(owner,rows,stats.practices,today,reviewed.format):undefined
+  const result=replay?.proof.practice.result
+  const tailored=!item&&reviewed?.detail&&reviewed.day>=shiftCalendarDay(today,-6)&&
+   !stats?.practices.some(p=>p.skill.drill.id===pick.cardId&&p.day>reviewed.day&&fitsPractice(p,reviewed.format))
+  const repeat=!replay&&!tailored&&!item&&stats&&pick.label!=='Your last takeaway'
+   ?practiceReminder(weeklyMatchPlan(owner,rows,stats.practices,today)):undefined
+  const readyForMatch=repeat?.step==='play'
+  const suggested=!item&&!repeat&&pick.label!=='Your last takeaway'&&!pick.followUp?.fromReview?stats?.drill:undefined
+  // Keep the saved play beside its question instead of guessing a drill
+  // from the score. Preserve existing plans and explicit drill selections.
+  const opener=debrief&&!repeat&&!suggested&&pick.label!=='Your last takeaway'?debrief.focus:undefined
+  const followUp=!item&&!suggested&&!opener?reviewed:undefined
+  const target=!replay&&!tailored&&followUp&&!repeat?stats?.goals.get(followUp.format+'/'+pick.cardId):undefined
   const personal=!item&&!suggested&&pick.label==='Rally rhythm'?openDayDrill(owner,today,rows,stats?.practices??[],assessment):undefined
-  const headline=match?'Match day':planned?'Planned drill':suggested?"Today's drill":personal?.label??pick.label
-  const cue=planned?planned.target:suggested?.cue??personal?.cue??pick.cue
-  const id=planned?planned.cardId:suggested?.id??personal?.id??pick.cardId
+  const headline=replay?'Next '+replay.format+' match':opener?'Revisit your first play':repeat?(readyForMatch?'Ready for '+repeat.format:repeat.revisit.due?'Time to revisit':'Practice priority'):
+   match?'Match day':planned?'Planned drill':suggested?"Today's drill"+(suggested.mode?' · '+suggested.mode:''):personal?.label??pick.label
+  formatHost.hidden=!match||!!match.scorecardFormat
+  const cue=replay?replay.detail.court:opener?plays[opener.id].warm:match&&!match.scorecardFormat?'Choose singles or doubles to see your tactic.':
+   planned?planned.target:repeat?.revisit.cue??suggested?.cue??personal?.cue??pick.cue
+  const id=opener?.drill.id??(planned?planned.cardId:repeat?.skill.drill.id??suggested?.id??personal?.id??pick.cardId)
   host.dataset.mode=match?'match':planned?'planned':'training'
   const copy=host.querySelector<HTMLElement>('.daily-copy')!
+  copy.toggleAttribute('data-court-cue',!!replay)
   copy.querySelector('small')!.textContent=headline
   const title=copy.querySelector('strong')!
-  title.textContent=match?.title||(planned?practice?.title:suggested?.title??personal?.title??followUp?.title)||''
+  title.textContent=replay?replay.skill.skill+' · '+replay.detail.label:opener?opener.drill.title:featured?'Your opening play':match?.title||(planned?practice?.title:repeat?.skill.drill.title??suggested?.title??personal?.title??followUp?.title)||''
   title.hidden=!title.textContent
   // Keep the next drill above long coaching cues without separating match
   // actions from the date and venue. Don't move a focused control on refresh.
   const actions=button.parentElement!
-  const anchor=!item&&!title.hidden?title:copy
+  const anchor=!item&&!replay&&!title.hidden?title:copy
   if(anchor.nextElementSibling!==actions&&!actions.contains(document.activeElement))anchor.after(actions)
   const context=copy.querySelector('span')!
-  context.textContent=item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:followUp?.reason??personal?.reason??goal
+  context.textContent=opener?'':tailored&&followUp?'Match debrief · '+followUp.detail:repeat?(readyForMatch?repeat.result.clean+'/'+repeat.result.attempts+' in practice.':repeat.revisit.reason)+' '+revisitTiming(repeat):
+   featured?'':item?highlightDateDetails(item,new Date()):suggested?suggested.reason+' · '+suggested.evidence:followUp?.reason??personal?.reason??goal
+  copy.toggleAttribute('data-progression',!!suggested?.mode)
+  if(suggested?.mode){
+   const reason=document.createElement('b')
+   reason.textContent=suggested.reason
+   context.replaceChildren(reason,document.createTextNode(suggested.evidence))
+  }
+  if(replay&&result){
+   const tally=document.createElement('b')
+   tally.textContent=result.clean+'/'+result.attempts
+   context.replaceChildren(replay.skill.drill.title+' ',tally)
+  }
   context.hidden=!context.textContent
   copy.querySelector('.daily-goal')!.innerHTML=target?dailyGoalHtml(target):''
   defaultCue=cue
+  const change=suggested?.variation
+  variation.hidden=!change
+  variation.onclick=null
+  if(change){
+   variation.querySelector('small')!.textContent='Change the pattern · '+change.setup
+   variation.querySelector('b')!.textContent='Try '+change.title
+   variation.onclick=()=>{
+    if(!active()||!variation.isConnected||variation.hidden)return
+    drill(variation,change.id,{pressure:false,cue:change.cue})
+   }
+  }
   const why=host.querySelector<HTMLDetailsElement>('.training-why')!
   why.hidden=!suggested
   const insight=why.querySelector('div')!
   insight.replaceChildren()
   if(suggested){
    const {trend}=suggested
-   const delta=trend?trend.totals[2]-trend.totals[0]:0
-   why.querySelector('summary')!.textContent=trend?'TiQ insight · '+(trend.weak>=0?'Round '+(trend.weak+1):delta?(delta>0?'+':'')+delta+(Math.abs(delta)===1?' rep':' reps'):'Same total'):'Why this drill?'
+   why.querySelector('summary')!.textContent=trend&&suggested.mode?'Why this drill? · '+trend.totals.length+' days':'Why this drill?'
    if(trend){
     const bars=document.createElement('div')
     bars.className='training-bars'
+    bars.style.setProperty('--days',String(trend.totals.length))
     for(const total of trend.totals){
      const point=document.createElement('b')
      point.textContent=total+'/'+trend.attempts
      point.style.setProperty('--fill',100*total/trend.attempts+'%')
      bars.append(point)
     }
-    insight.append('Last three · '+trend.mode+' · oldest first',bars)
+    insight.append(trend.mode+' · oldest first',bars)
    }
    insight.append(trend?.goal??suggested.context)
   }else why.open=false
-  prep(match,{owner,cards:rows,today,practices:stats?.practices,takeaway:key=>readTakeaway(owner,key)},cue)
-  view.hidden=!match
-  view.onclick=()=>{if(active()&&view.isConnected&&match)openMatch?.(view,match)}
+  prep(match,{owner,cards:rows,today,practiceForMatch,practices:stats?.practices,takeaway:key=>readTakeaway(owner,key)},cue)
+  const invite=!!(openDay&&planHit&&!item&&(assessment||rows.length||stats?.sessions.length))
+  view.hidden=featured||(!match&&!invite)
+  view.textContent=invite?'Plan a hit':'View match'
+  actions.toggleAttribute('data-open-day',invite)
+  view.onclick=()=>{
+   if(!active()||!view.isConnected||view.hidden)return
+   if(match)openMatch?.(view,match)
+   else if(invite)planHit?.(view)
+  }
   progress.hidden=!stats||!!item||(!stats.dates.size&&!suggested&&!stats.streak.count&&weeklyGoalChoice(owner)==='auto')
   if(progress.hidden||displayed!==stats){
    if(progress.hidden)goals.open=false
@@ -394,22 +487,79 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
    }).join('')
    track.querySelectorAll<HTMLButtonElement>('button').forEach(day=>day.onclick=()=>showDay(day.dataset.day!))
   }
-  const quick=suggested?{pressure:suggested.pressure}:target
-  button.textContent=match?'Warm up':planned?'Start planned drill':target?'Start drill · '+target.mode:suggested?'Start drill':'Open drill'
+  const quick=replay||tailored?{pressure:false,cue:pick.cue}:repeat?.step==='practice'?{pressure:false,cue:repeat.revisit.cue}:suggested?{pressure:suggested.pressure,cue:suggested.mode?suggested.cue:undefined}:target
+  button.textContent=replay?'Repeat drill':readyForMatch&&viewWeek?'View My Week':repeat?.step==='practice'?'Start control drill':match?'Warm up':planned?'Start planned drill':tailored?'Start drill':target?'Start drill · '+target.mode:suggested?'Start drill':'Open drill'
   button.onclick=()=>{
    if(!active()||!button.isConnected)return
-   if(planned&&practice)openMatch?.(button,practice)
+   if(readyForMatch&&viewWeek)viewWeek(button)
+   else if(planned&&practice)openMatch?.(button,practice)
    else drill(button,match&&gamePlan?gamePlan.drillId:id,quick)
+  }
+  // The opening play belongs to its own fixture, never to a different RSVP
+  // that the calendar has promoted to the top of the day.
+  const beside=leadMatch?.button.isConnected&&leadMatch.key===dayPlan?.key?leadMatch.button:undefined
+  if(beside){
+   if(summary.previousElementSibling!==beside)beside.after(summary)
+  }else if(summary.parentElement!==host)host.prepend(summary)
+  if(beside&&dayPlan)summary.setAttribute('aria-label','Warm-up and first play for '+dayPlan.title+(dayPlan.scorecardFormat?' · '+dayPlan.scorecardFormat:''))
+  else summary.removeAttribute('aria-label')
+  const side=match?.scorecardFormat??dayPlan?.scorecardFormat??last?.format
+  const brief=dayPlan?.scorecardFormat&&profile?eventBrief(owner,rows,today,dayPlan,dayPlan.scorecardFormat,stats?.practices??[],practiceForMatch):undefined
+  const perspective=!debrief&&!dayPlan&&side&&profile?playerProfile(owner,rows,today,side,stats?.practices??[],assessment?.id):undefined
+  const coachingCue=perspective&&!item&&stats&&!pending&&pick.label!=='Your last takeaway'?
+   dailyCoachingCue(owner,perspective,rows,stats.practices,today,scoreCutoff):undefined
+  const coaching=coachingCue?.check?
+   reviewMatch&&coachingCue.check.card.id!==dismissed?coachingCue:undefined:
+   perspective?.skill?.drill.id===id&&!tailored&&!replay?coachingCue:undefined
+  if(coaching&&!coaching.check&&followUp&&!repeat&&followUp.fromReview&&
+   (followUp.reason==='Keep it sharp'||followUp.reason==='Work on '+perspective?.skill?.skill.toLowerCase()))context.hidden=true
+  summary.toggleAttribute('data-coaching',!!coaching)
+  if(beside&&brief?.carry)summary.setAttribute('aria-label',summary.getAttribute('aria-label')+' · '+brief.focus.skill+' · '+brief.carry.summary)
+  summary.hidden=!debrief&&(!profile||(!dayPlan&&!perspective?.skill))
+  summary.innerHTML=debrief?
+   `<span><small>Match debrief · ${html(new Date(debrief.match.match_date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))}</small>
+    <b>How did your ${html(debrief.focus.skill.toLowerCase())} hold up?</b><span class="pi-hint">Review ${debrief.match.format} play</span></span>`:beside?
+   brief?.carry?`<span><b>Warm-up &amp; first play</b><small><em>${html(brief.focus.skill)}</em> · ${html(brief.carry.summary)}</small></span>`:
+   `<b>Warm-up &amp; first play</b>${brief?`<span class="pi-hint">${html(brief.focus.skill)}</span>`:''}`:dayPlan?
+   `<span><small>${html(brief?dayPlan.title:'Match prep · '+(dayPlan.date===today?'Today':formatCalendarDay(dayPlan.date,false)))}</small>
+    <b>${brief?'First play · '+html(brief.focus.skill):html(dayPlan.title)}</b>
+    <span class="pi-hint">${brief?.carry?html(brief.carry.summary)+' · Warm-up &amp; first play':'View warm-up &amp; opening play'}</span></span>`:
+   coaching&&perspective?.skill?`<span><small><em>TiQ</em> · ${side} · ${html(perspective.skill.skill)}</small>
+    <b>${html(coaching.title)}</b><span class="pi-tip">${html(coaching.tip)}</span>
+    <span class="pi-hint">${coaching.check?'Review '+html(new Date(coaching.check.card.match_date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}))+' match':'View my profile'}</span></span>`:
+   perspective?.skill?'<span><small>Player profile · '+side+'</small><b>'+html(perspective.skill.skill)+' · '+html(perspective.source)+'</b><span class="pi-hint">View my profile</span></span>':''
+  summary.onclick=()=>{
+   if(!active()||summary.hidden)return
+   if(coaching?.check){
+    const {card,sessionId}=coaching.check
+    const answer=readReview(owner,card)
+    if(localCalendarDate()!==today||answer?.best||answer?.work){paint();return}
+    if(!reviewMatch?.(card,summary,sessionId))notice.textContent='Finish any open edits, then reopen the match log.'
+    return
+   }
+   if(!debrief){profile?.(summary,!!dayPlan);return}
+   const current=pendingDebrief(owner,rows,localCalendarDate(),scoreCutoff,stats?.practices)
+   if(current?.match!==debrief.match||current.focus!==debrief.focus){paint();return}
+   if(!reviewMatch?.(debrief.match,summary))notice.textContent='Finish any open edits, then reopen the match log.'
   }
   host.hidden=false
  }
  return {
-  assessment:(focus?:AssessmentFocus)=>{assessment=focus;paint()},
+  // A second, unconfirmed match on the same day can make a saved focus ambiguous.
+  upcoming:()=>ahead,
+  practiceForMatch,
+  coachWork:(work:TrainingCoachWork|null)=>{coachWork=work??undefined;paint()},
+  assessment:(focus?:AssessmentFocus,links?:readonly TiqCoach[])=>{assessment=focus;coaches=links??[];paint()},
   training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
   refreshGoal:()=>{if(displayed){weekProgress(displayed);paintGoal()}else paint()},
   refreshGamePlan:paint,
-  scores:(cards:readonly Card[])=>{rows=cards;paint()},
-  schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void)=>{
+  skipDebrief:(id:string)=>{dismissed=id;paint()},
+  scores:(cards:readonly Card[],cutoff='')=>{rows=cards;scoreCutoff=cutoff;paint()},
+  schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void,free=false,teamKey?:string,upcoming:CalendarOccurrence[]=[],lead?:{key:string;button:HTMLButtonElement})=>{
+   ahead=upcoming
+   leadMatch=lead
+   featuredTeam=teamKey
+   openDay=free
    openMatch=open
    warnings=scheduleSummary(day).warnings
    events=dailyActivities(day)

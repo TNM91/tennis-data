@@ -6,6 +6,8 @@ import type {SupabaseClient} from '@supabase/supabase-js'
 import {Browser} from './native-browser'
 import {Haptics,NotificationType} from '@capacitor/haptics'
 import {kickoff,matchPass,readiness} from './team-day-insights'
+import {bindCourtFocus} from './court-focus'
+import {firstPartyBuild} from './build-scope'
 import {courtLabels} from './team-match-lineup'
 import type {TeamMatchReplies} from '../../lib/team-match-replies-contract'
 import {courtArrivalLabels,isCourtArrival,type CourtCheckInChange,type CourtCheckInSnapshot,type CourtCheckInTarget} from '../../lib/native-team-court-check-in'
@@ -153,6 +155,9 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
    <p role="status" tabindex="-1">${html(notice)}</p>
    ${postedRevision&&results?'<button type="button" data-posted-result>View result &amp; recap</button>':''}
    <button type="button" class="secondary" data-reload ${busy?'disabled':''}>Reload check-ins</button></div>`
+  if(firstPartyBuild&&snapshot&&match&&mine>=0&&!busy&&!pending&&myScore?.phase!=='finished'){
+   bindCourtFocus(dialog,client,owner,active,match,snapshot.lineup)
+  }
   dialog.querySelector('[data-posted-result]')?.addEventListener('click',()=>{
    if(!active()||busy||!postedRevision||!results)return
    const revision=postedRevision

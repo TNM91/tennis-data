@@ -28,7 +28,11 @@ export function monthSkillResults(owner:string,history:TrainingSession[],now:Dat
   const before=rating(assessments?.find(a=>a.date<day&&a.date>=cutoff))
   const after=rating(assessments?.find(a=>a.date>day&&a.date<=today))
   const snapshot=(p:CountedPractice)=>({day:p.day,clean:p.result.clean,attempts:p.result.attempts})
-  return [{skill,context,mode:result.label,version:result.version,latest:snapshot(latest),coaching,
+  // A monthly best needs a completed comparison day in this exact setup.
+  const sameSetup=practices.filter(p=>p.day>=start&&p.skill.id===skill.id&&p.context===context&&
+   p.result.version===result.version&&p.result.attempts===result.attempts&&p!==latest)
+  const monthBest=sameSetup.some(p=>p.day<day)&&sameSetup.every(p=>p.time<latest.time&&p.result.clean<result.clean)
+  return [{skill,context,mode:result.label,version:result.version,latest:snapshot(latest),coaching,monthBest,
    prior:prior&&snapshot(prior),third:third&&coaching.plateau?snapshot(third):undefined,
    before,after,current:rating(assessments?.[0]),ratingsAvailable:assessments!==null}]
  })

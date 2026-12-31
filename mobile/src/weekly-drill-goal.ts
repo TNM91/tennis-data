@@ -24,7 +24,7 @@ export function drillWeek(owner:string,history:TrainingSession[],now:Date,upcomi
  const usePace=previous>0&&prior>0&&(loaded<80||hasOlder)
  const suggested=usePace?Math.min(7,Math.round((previous+prior)/2)):2
  const reason=usePace?'Based on '+sessionCount(previous)+(upcoming?' this week so far and '+prior+' last week.':' last week and '+prior+' the week before.'):
-  'Auto starts at two sessions and adapts after two active weeks in a row.'
+  'Auto adjusts after two active weeks in a row.'
  return {start,sessions,suggested,reason}
 }
 

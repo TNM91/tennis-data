@@ -5,6 +5,7 @@ import { GET as room, POST as write } from '../../app/api/mobile/first-party/tea
 import { POST as brand } from '../../app/api/mobile/first-party/team-rooms/branding/route'
 import { POST as brandGroup } from '../../app/api/mobile/first-party/player-chats/branding/route'
 
+const manualMatch=vi.hoisted(()=>vi.fn())
 const scorePush=vi.hoisted(()=>vi.fn())
 vi.mock('@/lib/native-match-score-push',()=>({scheduleMatchScorePush:scorePush}))
 const { auth, from, rpc, act, read, save, access, manage, schedule, saveLogo, loadLogos } = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ vi.mock('@/lib/team-branding-storage', async importOriginal => ({
   loadTeamLogoUrls: loadLogos,
 }))
 vi.mock('@/lib/first-party-team-schedule', async importOriginal => ({
- ...await importOriginal<typeof import('@/lib/first-party-team-schedule')>(), loadReviewedTeamNextMatch: schedule,
+ ...await importOriginal<typeof import('@/lib/first-party-team-schedule')>(), loadReviewedTeamNextMatch: schedule, loadManualTeamNextMatch:manualMatch,
 }))
 vi.mock('@/lib/first-party-team-chat', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/first-party-team-chat')>(),
@@ -81,6 +82,30 @@ beforeEach(() => {
     for (const method of [q.select, q.eq, q.is, q.in]) method.mockReturnValue(q)
     return q
   })
+})
+
+it('binds private strength changes to an upcoming accessible match and the signed-in player',async()=>{
+  const revision=crypto.randomUUID()
+  const change={reply:crypto.randomUUID(),id:crypto.randomUUID(),expected:null,skill:'net'}
+  const body={...approved,action:'share_match_strength',revision,change}
+  manualMatch.mockResolvedValue({revision,nextMatch:{date:'2099-12-30',time:'18:00',timeZone:'America/Chicago'}})
+  expect((await write(post({...body,owner:'someone else'}))).status).toBe(400)
+  expect((await write(post({...body,change:{...change,coachNote:'private'}}))).status).toBe(400)
+  expect((await write(post({...body,revision:crypto.randomUUID()}))).status).toBe(409)
+  expect(rpc).not.toHaveBeenCalled()
+  const retry=vi.fn().mockResolvedValue({data:{status:200,version:change.id,skill:'net'}})
+  rpc.mockReturnValue({retry})
+  const response=await write(post(body))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({releaseScope:'first-party',owner,roomId,revision,
+    strength:{skill:'net',reply:change.reply,version:change.id}})
+  expect(rpc).toHaveBeenCalledWith('native_match_strengths',{p_owner:owner,p_manager:false,p_room:roomId,
+    p_team:scope.teamName,p_league:scope.leagueName,p_flight:scope.flight,p_revision:revision,p_change:change})
+  retry.mockResolvedValueOnce({data:{status:403}})
+  expect((await write(post(body))).status).toBe(403)
+  removed=true
+  expect((await write(post(body))).status).toBe(403)
+  expect(retry).toHaveBeenCalledTimes(2)
 })
 
 it('restricts paged history to authorized captains and the selected team',async()=>{

@@ -11,6 +11,9 @@ import {fillLineup,movePlayer,partnerOptions} from './lineup-moves'
 import type {PracticePair} from '../../lib/practice-season'
 import './lineup-board.css'
 
+import {pairStrategy} from './player-intelligence'
+import {tiqSkills} from '../../lib/tiq-assessment-skills'
+
 export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCourt[],roster:TeamLineupPlayer[],
  load:(needsCover:boolean)=>Promise<CoverDetails>,apply:(next:MatchLineupCourt[])=>void,plans:MatchLineupCourt[][]=[],loadPractice?:()=>Promise<PracticePair[]>,fixtureId?:string){
  const board=document.createElement('dialog')
@@ -112,6 +115,17 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    if(focused)list.querySelector<HTMLElement>('[data-substitute="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true})
   })
  }
+ function sharedPlay(ids:readonly string[]){
+  const partners=ids.map(id=>roster.find(p=>p.id===id&&p.choice==='in'&&p.strength))
+  const shared=partners.flatMap(p=>{
+   const skill=tiqSkills.find(s=>s.id===p?.strength)
+   return p&&skill?[`<span>${html(name(p.id))} · <b>${html(skill.skill)}</b></span>`]:[]
+  })
+  if(!shared.length)return ''
+  const [a,b]=partners
+  return `<aside class="pi-pair"><strong>Shared for this match</strong>
+   <div>${shared.join('')}</div>${a?.strength&&b?.strength?`<p>${html(pairStrategy(a.strength,b.strength))}</p>`:''}</aside>`
+ }
  function recommendations(){
   if(!board.isConnected)return
   refreshComparison()
@@ -124,6 +138,7 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    const i=Number(box.dataset.pair),ids=courts[i].players
    if(!stats){
     box.innerHTML=failed?'<button type="button" data-retry>Retry partnership history</button>':'<span class="md-loading">Checking partnerships…</span>'
+    box.insertAdjacentHTML('beforeend',sharedPlay(ids))
     return
    }
    const together=stats.pairs.find(p=>p.ids.every(id=>ids.includes(id)))
@@ -131,6 +146,7 @@ export function openLineupBoard(parent:HTMLDialogElement,initial:MatchLineupCour
    const [suggestion,alternate]=partnerOptions(courts,i,roster,stats.pairs)
    box.innerHTML=suggestion?`<button type="button" data-suggest="${i}"><small>Suggested pair · both In</small>${suggestion.ids.map(id=>html(name(id))).join(' &amp; ')}<span>${record(suggestion)}</span><b>Use pair</b></button>`:
     together?record(together):ids.every(Boolean)?'No shared results recorded.':'No available pair with a recorded win.'
+   box.insertAdjacentHTML('beforeend',sharedPlay(suggestion?.ids??ids))
    if(suggestion)box.insertAdjacentHTML('beforeend',`<details class="tiq-advice"><summary>Why this pair?</summary>
     <p>Both replied In and are free for this court. Small samples count closer to even. ${suggestion.played<3?'Early read · fewer than three matches.':'Ranked by adjusted win rate together.'}</p>
     ${alternate?`<button type="button" class="secondary" data-alternate="${i}">Try ${alternate.ids.map(id=>html(name(id))).join(' &amp; ')}<span>${record(alternate)}</span></button>`:''}</details>`)

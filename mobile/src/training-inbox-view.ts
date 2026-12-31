@@ -200,10 +200,11 @@ function assignmentCard(a:CoachAssignment,work:TrainingCoachWork,now:Date,featur
   ${feedbackState?`<p class="training-assignment-feedback-status" data-coach-review="${feedbackState}">${feedbackState==='reviewed'?'Coach feedback available':'Awaiting coach feedback'}</p>`:''}
   ${a.dueDate||link?.status==='paused'?`<p class="training-assignment-date">${a.dueDate?`<time datetime="${html(a.dueDate)}">${html(formatWeekdayDate(a.dueDate))}</time>`:''}${link?.status==='paused'?`${a.dueDate?' · ':''}Coach connection paused`:''}</p>`:''}
   ${a.focus?`<p>${html(a.focus)}</p>`:''}
+  ${card&&!done?`<div class="coach-drill-link"><small>Drill${card.durationMinutes?' · '+card.durationMinutes+'&nbsp;min':''}</small>${card.title===a.title?'':'<strong>'+html(card.title)+'</strong>'}</div>`:''}
   ${pack?assignmentPackHtml(a,pack,done):''}
   ${summary.detail?`<p>${html(summary.detail)}</p>`:''}${summary.volume?`<p>${html(summary.volume)}</p>`:''}
   ${tracker.length?`<ul>${tracker.map(t=>`<li>${html(t)}</li>`).join('')}</ul>`:''}
-  ${summary.expectedEvidence?`<p class="training-assignment-proof"><strong>Proof to bring</strong> ${html(summary.expectedEvidence)}</p>`:''}
+  ${summary.expectedEvidence?`<p class="training-assignment-proof"><strong>For your check-in</strong> ${html(summary.expectedEvidence)}</p>`:''}
   ${summary.prompt?`<p>${html(summary.prompt)}</p>`:''}
   ${review?`<h3>Coach feedback</h3>${coachMedalHtml(review.medal)}<p>${html(review.note)}</p><p><strong>Next focus:</strong> ${html(review.nextFocus)}</p>`:''}
   ${checkIn?`<h3>Your recorded check-in</h3><p>${html(checkIn.recap)}</p><p>${html(checkIn.evidence)}</p>`:''}

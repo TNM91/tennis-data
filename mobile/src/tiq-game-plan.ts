@@ -3,82 +3,26 @@ import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import {localCalendarDate,shiftCalendarDay} from './calendar-data'
 import {html} from './html'
 import {tennisDna} from './tiq-dna'
+import {alternatives,plays} from './match-tactics'
+import {matchWarmup} from './match-warmup'
+import {bindMatchTools,matchToolsHtml} from './match-warmup-view'
+import {matchPriorities} from './match-priorities'
+import {eventBrief} from './player-intelligence'
+import {weeklyMatchPlan} from './weekly-match-focus'
 import {matchInsights,readReview,type ReviewCard} from './tiq-match-review'
-import {readMatchFocus,saveMatchFocus,type GameFormat} from './tiq-match-focus'
+import {readMatchFocus,saveMatchFocus,takeawaySkill,type GameFormat} from './tiq-match-focus'
 import {fitsPractice,progressMatches,type CountedPractice} from './tiq-practice-progress'
-import {practiceOutings} from './tiq-practice-impact'
+import {courtReplay,practiceProof} from './tiq-practice-impact'
+import {practiceProofHtml,matchCueHtml} from './match-practice-proof'
 import {mountCoachLoop,type CoachLoopOptions} from './tiq-coach-loop-view'
 
-const plays:Record<TiqSkillId,{warm:string;singles:string;doubles:string;next:string;pair:string;reset:string}>={
- serve:{warm:'Call wide or body. Hit two serves to each side, then two second serves.',
-  singles:'Serve to the body and look for a forehand into the open court.',
-  doubles:'Tell your partner the serve target and agree on a poach or stay.',
-  next:'Recover inside the baseline on a short return. Stay back on a deep one.',
-  pair:'If your partner crosses, cover the open half of the court.',
-  reset:'At 30–30, pick your most reliable serve before you bounce the ball.'},
- return:{warm:'Block four returns deep, two off each wing. Split as the server hits.',
-  singles:'Return through the middle with depth. Recover before the next shot.',
-  doubles:'Return low crosscourt past the net player. Recover with your partner.',
-  next:'Step in on a short second serve, then split as the server hits again.',
-  pair:'Agree on a lob signal if the net player starts crossing early.',
-  reset:'On a big return, shorten the backswing and aim well inside the lines.'},
- rally:{warm:'Build two crosscourt rallies of eight balls. Leave room above the net.',
-  singles:'Build crosscourt. Change direction when a short ball lets you step in.',
-  doubles:'Keep the ball low crosscourt until you can attack the middle together.',
-  next:'Recover toward the open angle. Step up when the next ball lands short.',
-  pair:'Follow a deep crosscourt ball forward together. Split before the reply.',
-  reset:'When stretched, lift the ball deep and give yourself time to recover.'},
- movement:{warm:'Trade six gentle feeds. Split at contact and recover after each ball.',
-  singles:'Recover toward the middle of the likely angles after each shot.',
-  doubles:'Shift together toward the ball. Split as the opponent strikes it.',
-  next:'Use small adjustment steps to make room for a full swing.',
-  pair:'Call the switch on a lob and move across to cover the open side.',
-  reset:'If you feel late, watch contact and time your split before chasing pace.'},
- net:{warm:'Trade four forehand and four backhand volleys with a compact stroke.',
-  singles:'Approach down the line on a short ball and split before the pass.',
-  doubles:'Close the middle together. Aim your first volley low at the feet.',
-  next:'Follow your approach toward the line. Stay balanced for a lob.',
-  pair:'Call the middle before the point. Cover the lob when your partner closes.',
-  reset:'On a low volley, lift it deep and get balanced for the next ball.'},
- points:{warm:'Play two points from 30–30. Call your first two shots before each point.',
-  singles:'Choose the serve or return target and where you want the next ball.',
-  doubles:'Call the opening pattern with your partner before the first point.',
-  next:'If the return takes away your planned shot, reset with depth.',
-  pair:'Agree on a safe middle target if the first play breaks down.',
-  reset:'At deuce, pause and name one reliable pattern before you step up.'}
-}
-const takeawaySkills:Record<string,TiqSkillId>={
- 'serve-target-ladder':'serve','return-depth-lane':'return','crosscourt-consistency':'rally','doubles-return-first-move':'return'
-}
-// A player who wants a different opening can work on the same skill with
-// a second, concrete pattern. Keep doubles calls distinct from singles.
-const alternatives:Record<TiqSkillId,Record<GameFormat,string>>={
- serve:{
-  singles:'Serve wide, then play behind your opponent as they recover.',
-  doubles:'Serve down the T. Have your partner look for the first volley in the middle.'},
- return:{
-  singles:'Send the first two returns deep crosscourt. Aim well inside the sideline.',
-  doubles:'If the net player crowds the net, lob the return over their backhand.'},
- rally:{
-  singles:'Play deep through the middle to take away angles. Step in on the short ball.',
-  doubles:'Dip the ball at the closer player’s feet. Move in together on a high reply.'},
- movement:{
-  singles:'Recover with one crossover step after a wide ball, then split at contact.',
-  doubles:'Move up with your partner on a deep ball. Stop and split before the reply.'},
- net:{
-  singles:'Approach deep through the middle. Cover the easier pass down the line.',
-  doubles:'Start one step off the net and look to cut off a floating crosscourt return.'},
- points:{
-  singles:'Give yourself two crosscourt shots before looking for a change of direction.',
-  doubles:'Pick one target between the opponents. Agree who takes the middle ball.'},
-}
 export function drillGamePlan(id:string,format:GameFormat,alternate=false){
- const key=tiqSkills.find(s=>s.drill.id===id)?.id??(Object.hasOwn(takeawaySkills,id)?takeawaySkills[id]:undefined)
+ const key=tiqSkills.find(s=>s.drill.id===id)?.id??takeawaySkill(id,format)
  if(!key||id==='doubles-return-first-move'&&format!=='doubles')return
  const play=plays[key]
  return {skill:key,warm:play.warm,first:alternate?alternatives[key][format]:play[format],reset:format==='doubles'?play.pair:play.reset}
 }
-type PlanSource={owner:string;cards:readonly ReviewCard[];today:string;practices?:readonly CountedPractice[];
+type PlanSource={practiceGain?:TiqSkillId;practiceForMatch?:import('./tiq-coach-loop').PracticeForMatch;competition?:import('./calendar-data').CalendarOccurrence;owner:string;cards:readonly ReviewCard[];today:string;matchDate?:string;practices?:readonly CountedPractice[];
  takeaway:(id:string)=>string|null}
 
 export function matchDayPlan(source:PlanSource,format:GameFormat,choice?:TiqSkillId){
@@ -92,32 +36,44 @@ export function matchDayPlan(source:PlanSource,format:GameFormat,choice?:TiqSkil
  const weapon=dna.rows.find(row=>row.skill===dna.style)
  const advantage=weapon?{skill:weapon.skill,hits:weapon.held,total:dna.held,cue:plays[weapon.skill.id][format]}:undefined
  const key=latest&&takeaway(latest.id)
- const selected=key&&Object.hasOwn(takeawaySkills,key)&&(format==='doubles'||key!=='doubles-return-first-move')?takeawaySkills[key]:undefined
- const saved=readMatchFocus(owner,today,format)
+ const selected=takeawaySkill(key,format)
+ // A focus saved for today's doubles must not pin tomorrow's assignment.
+ const date=source.matchDate??today
+ const saved=readMatchFocus(owner,date,format)
+ const week=!saved&&!selected&&date>=today&&date<=shiftCalendarDay(today,6)&&practices.length
+  ?weeklyMatchPlan(owner,cards,practices,today):undefined
+ const practiced=week?.step==='play'&&week.format===format?week:undefined
  const recent=practices.filter(p=>p.day>=start&&p.day<=today&&fitsPractice(p,format))
- const recommended=selected??pick?.skill.id??dna.priority?.id??recent[0]?.skill.id??dna.style?.id??'return'
+ const brief=source.competition&&eventBrief(owner,cards,today,source.competition,format,[...practices],source.practiceForMatch)
+ const rematch=brief?.record?brief:undefined
+ const attempt=source.competition?brief?.replay:!selected?courtReplay(owner,cards,practices,today,format,date):undefined
+ const recommended=brief?.focus.id??selected??attempt?.skill.id??practiced?.skill.id??pick?.skill.id??dna.priority?.id??source.practiceGain??recent[0]?.skill.id??dna.style?.id??'return'
  const original=saved?.id??recommended
  const skill=tiqSkills.find(s=>s.id===(choice??original))!
- const reason=skill.id!==original?'Your choice':saved?'Your saved focus':
-  selected?'Your last warm-up choice':pick?.title??(dna.priority?'Recurring focus in Tennis DNA':
-   recent.length?'From your latest drill':dna.style?'Build on your strength':'Start with the return')
- const play=plays[skill.id]
+ const replay=attempt?.skill.id===skill.id?attempt:undefined
+ const carry=brief?.carry?.skill.id===skill.id?brief.carry:undefined
+ const weeklyResult=practiced?.skill.id===skill.id?practiced.result:undefined
+ const personalized=!!(choice||saved||selected||rematch||weeklyResult||carry||pick||dna.priority||recent.length||dna.style)
+ const reason=skill.id!==original?'Your choice':replay?(saved?'Your saved focus':'From practice')+' · '+replay.detail.label:saved?'Your saved focus':
+  brief?brief.basis:selected?'Your last warm-up choice':weeklyResult?'From My Week · '+skill.drill.title:carry?'From your match reviews':pick?.title??(dna.priority?'Recurring focus in Tennis DNA':
+   source.practiceGain===skill.id?'From your weekly practice gain':recent.length?'From your latest drill':dna.style?'Build on your strength':'Start with the return')
  const drillId=selected===skill.id&&key?key:skill.drill.id
  const drillTitle=LEVEL_UP_CARDS.find(c=>c.id===drillId)?.title??skill.drill.title
  // A custom scorecard warm-up may exercise the same skill with a different drill.
- const practice=recent.find(p=>p.skill.drill.id===drillId)
+ const proof=replay?.proof??practiceProof(owner,cards,practices,today,format,drillId,date)
+ const practice=proof?.practice
  const review=latest&&matches[1]?.match_date!==latest.match_date?readReview(owner,latest):undefined
- const takeawaySkill=review?.work??review?.best
- const lastLook=latest&&takeawaySkill?{
-  day:latest.match_date,skill:takeawaySkill.skill,aim:review?.work?'Needs work':'Held up',
-  rep:recent.find(p=>p.day>latest.match_date&&p.skill.id===takeawaySkill.id),
+ const reviewSkill=review?.work??review?.best
+ const lastLook=latest&&reviewSkill?{
+  day:latest.match_date,skill:reviewSkill.skill,aim:review?.work?'Needs work':'Held up',
+  rep:recent.find(p=>p.day>latest.match_date&&p.skill.id===reviewSkill.id),
  }:undefined
- const outing=practice&&practiceOutings(owner,matches,[practice],today,format)[0]
- const followUp=outing?.match&&(outing.state==='Held up'||outing.state==='Needs work')
-  ?{day:outing.match.match_date,answer:outing.state}:undefined
- const priorities=[{label:'First game',cue:play[format]},format==='doubles'?{label:'With your partner',cue:play.pair}:{label:'Next ball',cue:play.next},
-  {label:'Under pressure',cue:play.reset}]
- return {skill,format,drillId,drillTitle,reason,practice,followUp,advantage,lastLook,priorities,warm:play.warm,saved:saved?.id,original}
+ const followUp=proof?.day&&(proof.answer==='Held up'||proof.answer==='Needs work')
+  ?{day:proof.day,answer:proof.answer}:undefined
+ const {priorities,warm}=brief?.focus.id===skill.id?brief:matchPriorities(owner,cards,today,format,skill.id,replay?.detail)
+ const routine=brief?.focus.id===skill.id?brief.routine:
+  matchWarmup({format,skill,warm,first:priorities[0].cue,follow:priorities[1],reset:priorities[2].cue,rival:brief?.rival})
+ return {routine,rematch,carry,replay,skill,format,drillId,drillTitle,reason,personalized,weeklyResult,proof,practice,followUp,advantage,lastLook,priorities,warm,saved:saved?.id,original}
 }
 export type GamePlan=ReturnType<typeof matchDayPlan>
 
@@ -137,7 +93,8 @@ function advantageHtml({advantage,skill,format}:GamePlan){
 
 export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
  onChange?:(plan?:GamePlan)=>void;openDrill?:(id:string,trigger:HTMLButtonElement)=>void;focusChanged?:()=>void
- coach?:CoachLoopOptions
+ review?:(card:ReviewCard,button:HTMLButtonElement,sessionId:string)=>void
+ coach?:CoachLoopOptions;formatHost?:HTMLElement
 }){
  let format:GameFormat|undefined,choice:TiqSkillId|undefined,identity=''
  let source:PlanSource|undefined,stored:TiqSkillId|undefined
@@ -151,10 +108,11 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
  const container=host.closest('details')
  container?.addEventListener('toggle',()=>{if(!container.open)closeCoach?.()})
  const group=host.querySelector<HTMLElement>('.tiq-game-switch')!
+ options.formatHost?.append(group)
  const body=host.querySelector<HTMLElement>('[data-game-body]')!
  const status=host.querySelector<HTMLElement>('[data-game-status]')!
  const sides=group.querySelectorAll<HTMLButtonElement>('button')
- function paint(){
+ function paint(previewSkill?:TiqSkillId){
   if(!source||!valid())return
   status.textContent=''
   for(const side of sides)side.setAttribute('aria-pressed',String(side.dataset.side===format))
@@ -177,12 +135,13 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
    return
   }
   const savedChoice=readMatchFocus(source.owner,source.today,format)?.id
-  if(stored!==savedChoice)choice=undefined
+  if(previewSkill)choice=previewSkill
+  else if(stored!==savedChoice)choice=undefined
   stored=savedChoice
   const plan=matchDayPlan(source,format,choice)
-  const {skill,priorities,reason,practice,saved,followUp,advantage,lastLook}=plan
+  const {skill,priorities,reason,proof,saved,advantage,lastLook}=plan
   const pinned=saved===skill.id
-  body.innerHTML=`${lastLook?`<div class="last-match-brief">
+  body.innerHTML=`${plan.rematch?.record?`<div class="pi-rematch"><small>Previous meetings · Matching name</small><strong>${html(plan.rematch.label)}</strong><p>${plan.rematch.record.wins}W · ${plan.rematch.record.losses}L in your ${format} log. Lineups can change.</p></div>`:''}${!plan.carry&&lastLook&&(!proof||lastLook.rep!==proof.practice)&&lastLook.day!==proof?.day?`<div class="last-match-brief">
     <small>Last ${format} · ${shortDay(lastLook.day)}</small><strong>${lastLook.skill} · ${lastLook.aim}</strong>
     <span>${lastLook.rep?`${shortDay(lastLook.rep.day)} · ${lastLook.rep.skill.drill.title} · ${lastLook.rep.result.clean}/${lastLook.rep.result.attempts}`:'Try it in the warm-up before your first point.'}</span>
    </div>`:''}<div class="tiq-game-heading">${advantageHtml(plan)}
@@ -190,14 +149,15 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
     <label><select aria-label="Match focus">${tiqSkills.map(s=>`<option value="${s.id}" ${s.id===skill.id?'selected':''}>${s.skill}</option>`).join('')}</select></label>
     <p>${html(reason)}</p>
     ${skill.id===plan.original?'':`<button type="button" class="secondary" data-restore-plan>${saved?'Back to saved focus':'Back to suggestion'}</button>`}</div>
-   <div class="tiq-game-warm"><strong>On-court warm-up</strong>${plan.warm}
-    ${practice&&(practice!==lastLook?.rep||followUp)?`<div class="prep-history">${shortDay(practice.day)} drill · ${practice.result.clean}/${practice.result.attempts}
-     ${followUp?`<br>${shortDay(followUp.day)} match · ${followUp.answer}`:''}</div>`:''}
+   ${plan.carry?matchCueHtml(plan.carry):''}
+   <div class="tiq-game-warm"><strong>On-court warm-up</strong>${html(plan.warm)}${matchToolsHtml}
+    ${proof?practiceProofHtml(proof,!!options.review,!!plan.replay):''}
     ${options.openDrill?`<button class="secondary" type="button" data-game-drill>Open ${html(plan.drillTitle)}</button>`:''}</div>
    <ol aria-label="Three priorities">${priorities.map((p,i)=>`<li><b aria-hidden="true">0${i+1}</b><div><strong>${p.label}</strong>${p.cue}</div></li>`).join('')}</ol>
    <button type="button" class="${pinned?'secondary':''}" data-keep-focus>${pinned?'Clear today’s focus':saved?'Replace today’s focus':'Use for today’s '+format}</button>
    <p>${pinned?'Saved on this device. Review this focus on today’s '+format+' scorecards.':'Save a private prompt for today’s '+format+' scorecards on this device.'}</p>
    ${advantage?'':`<p class="prep-hint">Pick what held up in your ${format} reviews. A recurring strength across match days will appear here.</p>`}`
+  bindMatchTools(body,plan.routine,valid)
   const select=body.querySelector('select')!
   const preview=(value?:TiqSkillId)=>{
    if(!valid()||!select.isConnected)return
@@ -221,6 +181,11 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
    paint();body.querySelector<HTMLButtonElement>('[data-keep-focus]')?.focus({preventScroll:true})
    status.textContent=pinned?'Focus cleared.':skill.skill+' saved for today’s '+plan.format+'.'
   }
+  const review=body.querySelector<HTMLButtonElement>('[data-practice-review]')
+  if(review&&proof?.reviewCard){
+   const card=proof.reviewCard
+   review.onclick=()=>{if(valid()&&review.isConnected)options.review?.(card,review,proof.practice.sessionId)}
+  }
   const drill=body.querySelector<HTMLButtonElement>('[data-game-drill]')
   if(drill)drill.onclick=()=>{if(valid()&&drill.isConnected)options.openDrill?.(plan.drillId,drill)}
   options.onChange?.(plan)
@@ -229,9 +194,9 @@ export function mountGamePlan(host:HTMLElement,active:()=>boolean,options:{
   if(!valid()||group.hidden||side.dataset.side===format)return
   format=side.dataset.side==='singles'?'singles':'doubles';choice=undefined;paint()
  }
- return (data:PlanSource,id:string,known?:GameFormat)=>{
+ return (data:PlanSource,id:string,known?:GameFormat,previewSkill?:TiqSkillId)=>{
   const next=JSON.stringify([data.owner,data.today,id,known])
   if(next!==identity){identity=next;format=known;choice=undefined}
-  group.hidden=!!known;source=data;paint()
+  group.hidden=!!known;source=data;paint(previewSkill)
  }
 }

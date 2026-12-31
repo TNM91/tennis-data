@@ -1,7 +1,7 @@
 import type {Format} from '../../lib/tiq-performance'
 import {isValidCalendarDate} from '../../lib/calendar-date'
 import {shiftCalendarDay} from './calendar-data'
-import {readReview,reviewFingerprint,type ReviewCard} from './tiq-match-review'
+import {readReview,scorecardRecommendation,reviewFingerprint,type ReviewCard} from './tiq-match-review'
 import {courtStory} from './court-recap'
 import {progressMatches,fitsPractice,type CountedPractice} from './tiq-practice-progress'
 
@@ -55,6 +55,27 @@ function previousResult(owner:string,matches:ReviewCard[],index:number,practice:
  return recapResult(owner,prior,practice.skill)
 }
 
+// Only the player's own recent choice can turn a drill result into a cue.
+// A counted round establishes practice, never success on a match point.
+function courtChoice(owner:string,match:ReviewCard,date:string){
+ if(match.match_date<shiftCalendarDay(date,-27))return
+ const review=readReview(owner,match)
+ if(!review?.detail)return
+ const {next,debrief}=scorecardRecommendation(owner,match,[match],review)
+ if(next&&debrief?.selected)return {skill:next,detail:debrief.selected}
+}
+
+export function courtReplay(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],today:string,format:Format,date=today){
+ if(!practices.length||date<today)return
+ const [last,prior]=progressMatches(cards,today).filter(m=>m.format===format)
+ if(!last||last.match_date===prior?.match_date)return
+ const choice=courtChoice(owner,last,date)
+ if(!choice)return
+ const proof=practiceProof(owner,cards,practices,today,format,choice.skill.drill.id,date)
+ if(!proof||proof.day||proof.practice.day<=last.match_date)return
+ return {...choice,proof,format}
+}
+
 // Reuse the weekly report's first match rule. For each skill, show the
 // latest completed session before this match, regardless of its score.
 export function scorecardPractices(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],match:ReviewCard,today:string){
@@ -75,10 +96,35 @@ export function scorecardPractices(owner:string,cards:readonly ReviewCard[],prac
    if(!after)return []
    seen.add(skill.id)
    const before=previousResult(owner,matches,index,practice)
-   return [{practice,before,after}]
+   const choice=before&&courtChoice(owner,matches[index-1],match.match_date)
+   const replay=choice?.skill===skill?choice.detail:undefined
+   return [{practice,before,after,...(replay?{replay}:{})}]
   })
 }
 export type ScorecardPracticeCheck=ReturnType<typeof scorecardPractices>[number]
+
+// Keep the preparation card and the private scorecard on the same drill.
+// A newer, unreviewed session takes precedence over an older verdict.
+export function practiceProof(owner:string,cards:readonly ReviewCard[],practices:readonly CountedPractice[],today:string,format:Format,drillId:string,date=today){
+ if(date<today||!practices.length)return
+ const start=shiftCalendarDay(date,-27)
+ const practice=practices.filter(p=>p.skill.drill.id===drillId&&p.day>=start&&p.day<=today&&fitsPractice(p,format))
+  .sort((a,b)=>b.time-a.time)[0]
+ if(!practice)return
+ const outing=practiceOutings(owner,cards,[practice],today,format)[0]
+ if(!outing||outing.state==='Same day'||outing.state==='No match')return
+ const match=outing.match
+ const check=match&&scorecardPractices(owner,cards,practices,match,today)
+  .find(c=>c.practice.sessionId===practice.sessionId)
+ if(match&&!check)return
+ const prior=check?.before?.state
+ const answer=check?.after.state
+ const review=match&&readReview(owner,match)
+ return {practice,format,day:match?.match_date,answer,
+  prior:prior==='Held up'||prior==='Needs work'?prior:undefined,
+  reviewCard:answer==='To review'&&!review?.best&&!review?.work?match:undefined}
+}
+export type PracticeProof=NonNullable<ReturnType<typeof practiceProof>>
 
 export function practiceImpact(outings:readonly Outing[],selected:Outing,today:string){
  const cutoff=shiftCalendarDay(today,-89)

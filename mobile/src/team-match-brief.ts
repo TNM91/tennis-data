@@ -156,7 +156,7 @@ export function createTeamMatchBrief(client:SupabaseClient,owner:string,current:
    if(nextKey!==key)reset()
    pinned=summaryText
    key=nextKey;room={...selected};locked=isLocked;openMatch=onOpen
-   host.innerHTML=`<details class="chat-match-brief"><summary><span class="chat-match-brief-icon" aria-hidden="true">${websiteUi.icons.leagues}</span><span class="chat-match-brief-heading"><strong>Match brief</strong><small>Time, court &amp; lineup</small></span><span class="chat-match-brief-chevron" aria-hidden="true">${websiteUi.actionIcons.down}</span></summary>
+   host.innerHTML=`<details class="chat-match-brief"><summary><span class="chat-match-brief-icon" aria-hidden="true">${websiteUi.icons.leagues}</span><span class="chat-match-brief-heading"><strong><span class="brief-prefix">Match </span><span class="brief-name">brief</span></strong><small>Time, court &amp; lineup</small></span><span class="chat-match-brief-chevron" aria-hidden="true">${websiteUi.actionIcons.down}</span></summary>
     <div class="chat-match-brief-content" role="region" aria-label="Team match brief"><div data-match-brief-body role="group" aria-label="Match details" tabindex="0"></div><div class="chat-match-brief-actions">
      <button type="button" class="secondary" data-match-brief-open aria-haspopup="dialog">Open match</button>
      ${onLive?'<button type="button" class="secondary" data-brief-live>Check-in &amp; live scores</button>':''}

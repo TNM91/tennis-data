@@ -1,4 +1,5 @@
 import './build-website-ui.mjs'
+import {compactPalette,poolStrings} from './native-compact.mjs'
 import {inlineSchoolBrand,inlineSchoolScenes} from './school-brand.mjs'
 import {scopeNativeStyles} from './style-scope.mjs'
 import {nativeWebsiteAdapters} from './native-website-adapters.mjs'
@@ -18,11 +19,12 @@ const schoolsPilot = process.argv.includes('--schools-pilot')
 const schoolsDemo = schoolsBeta || (fullApp && !android && distribution === 'internal')
 if (schoolsPilot && !preview) throw Error('Schools requires --first-party-preview')
 const output = new URL(schoolsPilot ? '../.next/mobile-schools-preview/' : preview ? '../.next/mobile-first-party-preview/' : 'bundled/', root)
+const compact = firstParty && !android && (preview || distribution==='internal')
 const result = await build({
   entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
   outfile: fileURLToPath(new URL('app.js', output)),
   loader:{'.module.css':'local-css'}, jsx:'automatic',
-  bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true,
+  bundle: true, platform: 'browser', format: 'esm', target: 'es2022', minify: true, charset:compact?'utf8':'ascii',
   define:{TIQ_SCHOOLS_PILOT:String(schoolsPilot||schoolsBeta),TIQ_SCHOOLS_DEMO:String(schoolsDemo),TIQ_SCHOOLS_BETA:String(schoolsBeta),TIQ_FIRST_PARTY_BUILD:String(firstParty),TIQ_TOURNAMENT_PRACTICE:String(tournamentPractice)},
   metafile:firstParty,
   write:!firstParty,
@@ -45,7 +47,10 @@ if (firstParty) {
   const appleEvents=inputs.some(([name,input])=>/(?:^|\/)competition-publish\.ts$/.test(name)&&input.bytesInOutput>0)
   if(googleEvents!==android||appleEvents===android)throw Error('Event checkout does not match the native platform.')
   await mkdir(output,{recursive:true})
-  for(const file of result.outputFiles)await writeFile(file.path,file.contents)
+  for(const file of result.outputFiles){
+    const bytes=compact&&file.path.endsWith('app.js')?poolStrings(file.text):file.contents
+    await writeFile(file.path,bytes)
+  }
 }
 // An installed ES module works offline with the existing script-src 'self' policy.
 const gifs=JSON.parse(await readFile(new URL('src/chat-gif-library.json',root),'utf8'))
@@ -90,7 +95,8 @@ await writeFile(new URL('premium-surfaces.css',output),'\n'+shellCss.replace(/\r
 const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8')).replace(/\r\n/g,'\n')
 for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
 const theme=new URL('premium-surfaces.css',output)
-const compactTheme=await transform(await readFile(theme,'utf8'),{loader:'css',minifyWhitespace:true,legalComments:'inline'})
+const sourceCss=await readFile(theme,'utf8')
+const compactTheme=await transform(compact?compactPalette(sourceCss):sourceCss,{loader:'css',minifyWhitespace:true,legalComments:'inline'})
 if(compactTheme.warnings.length)throw Error(compactTheme.warnings[0].text)
 // Offline entry size is deterministic, unlike a CI runner's wall time.
 // Leave room for small features but catch a return to the expanded 488 payload.

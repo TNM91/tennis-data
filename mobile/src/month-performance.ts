@@ -1,3 +1,5 @@
+import {monthMoment,monthPriorities,monthSkillEvidence,type MonthPriority} from './month-story'
+import type {MonthImpact} from './month-impact'
 import {tiqSkills,tiqSkillLevels} from '../../lib/tiq-assessment-skills'
 import type {TiqHistory} from '../../lib/tiq-self-assessment'
 import {localCalendarDate} from './calendar-data'
@@ -33,10 +35,10 @@ export function monthPerformance(owner:string,history:TrainingSession[],now:Date
   return {...skill,value,delta:base?value-base.answers[skill.id]:0,played:attempts.get(skill.drill.id)??0}
  }):[]
  const improved=skills.filter(skill=>skill.delta>0).sort((a,b)=>b.delta-a.delta)[0]
- const focus=skills.sort((a,b)=>a.value-b.value||a.delta-b.delta||a.played-b.played)[0]
+ const focus=skills.slice().sort((a,b)=>a.value-b.value||a.delta-b.delta||a.played-b.played)[0]
  const gain=fullSessionGains(owner,history,now).filter(item=>item.day>=start).sort((a,b)=>b.gain-a.gain||b.time-a.time)[0]
  const results=monthSkillResults(owner,history,now,personal?assessments:null)
- return {trend,improved,focus,gain,results}
+ return {today,trend,skills,improved,focus,gain,results}
 }
 
 function scoreTrend(trend:ReturnType<typeof monthPerformance>['trend']){
@@ -57,24 +59,69 @@ function scoreTrend(trend:ReturnType<typeof monthPerformance>['trend']){
   <span>${caption}</span>`
 }
 
-export function monthlyDrill(report:ReturnType<typeof monthPerformance>,court?:MonthCourtReport){
- const pattern=court&&!court.partialMatches?court.form.suggestion:null
- const skill=pattern?tiqSkills.find(s=>s.drill.id===pattern.id):report.focus
- if(!skill)return
- // Keep the private match analysis separate from the target saved to Calendar.
- return {...skill.drill,target:skill.target,reason:pattern?.reason??skill.target,
-  label:pattern?'From your matches':'Next focus · '+skill.skill}
+type Report=ReturnType<typeof monthPerformance>
+export function monthlyDrill(report:Report,court?:MonthCourtReport){
+ const pick=monthPriorities(report,court)[0]
+ if(!pick)return
+ return {...pick.skill.drill,target:pick.skill.target,reason:pick.reason,
+  label:court?.form.suggestion&&!court.partialMatches?'From your matches':'Next focus · '+pick.skill.skill}
 }
 
-export function monthPerformanceHtml(report:ReturnType<typeof monthPerformance>,court?:MonthCourtReport){
- const {trend,improved,focus,results}=report
+function ratingDetails(report:Report){
+ const rows=monthSkillEvidence(report)
+ if(!rows.length)return ''
+ const missing=rows.filter(r=>!r.scored)
+ return `<details class="ms-rating"><summary>What shapes my TiQ?</summary>
+  <p>Your six core answers count equally toward this 1–10 self-rating. Matches and drills help you check your answers. They don’t change the score.</p>
+  <dl>${rows.map(r=>`<div><dt>${html(r.skill)}</dt><dd>${r.before?html(r.before)+' → ':''}<b>${html(r.level)}</b></dd></div>`).join('')}</dl>
+  <p>${missing.length?'No full drill score this month for '+html(missing.map(r=>r.skill.toLowerCase()).join(', '))+'.':'You have a full drill score for all six skills this month.'}</p>
+ </details>`
+}
+
+export const monthKey=(pick:MonthPriority)=>'week-pick-month-'+pick.skill.id
+
+export function monthActions(pick:MonthPriority,canAsk:boolean){
+ const {skill,reason}=pick
+ return `<span class="ms-reason">${html(reason)}</span>
+  <button type="button" data-progress-control="${monthKey(pick)}" data-card="${skill.drill.id}" data-skill-cue="${html(skill.target)}">Open drill</button>
+  <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule practice</button>
+  <div data-week-receipt role="status"></div>
+  <button type="button" class="secondary" data-recap-reminder hidden>Add 30-minute reminder</button>
+  <div data-reminder-message role="status"></div>
+  ${canAsk?`<details class="ms-ask"><summary>Ask my coach</summary>
+    <p>Ask for this drill and choose which highlights to include. Your notes and opponents stay private.</p>
+    ${pick.format?`<small>${pick.format==='doubles'?'Doubles':'Singles'} · ${html(skill.skill)}</small>`:
+     `<label>Match format<select aria-label="Coach request format"><option value="singles">Singles</option><option value="doubles">Doubles</option></select></label>`}
+    <div data-month-request></div>
+   </details>`:''}`
+}
+
+export function monthPerformanceHtml(report:Report,court?:MonthCourtReport,options?:{
+ picks:MonthPriority[];impact:MonthImpact;streak:number;canAsk:boolean;returnKey:string
+}){
+ const {trend,improved,focus,results,today}=report
  const gain=results.some(row=>row.skill.drill.title===report.gain?.title)?undefined:report.gain
- if(!focus&&!gain&&!results.length&&!court?.totals.days&&!court?.feedback&&!court?.missingMatches&&!court?.missingCoach)return ''
- const drill=monthlyDrill(report,court)
+ const picks=options?.picks??monthPriorities(report,court)
+ const pick=picks.find(p=>monthKey(p)===options?.returnKey)??picks[0]
+ if(!focus&&!gain&&!results.length&&!court?.totals.days&&!court?.feedback&&!court?.missingMatches&&!court?.missingCoach&&!pick&&!options?.impact.length)return ''
  const added=gain?gain.after-gain.before:0
+ const moment=monthMoment(report,court,options?.impact,options?.streak)
+ const next=new Date(today+'T12:00:00Z')
+ next.setUTCMonth(next.getUTCMonth()+1,1)
+ const month=next.toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})
  return `<section class="month-performance" aria-label="Your monthly progress">
-  ${scoreTrend(trend)}
+  <div class="ms-title"><h3>Your month in tennis</h3></div>
   ${court?monthActivityHtml(court):''}
+  ${moment?`<div class="ms-moment"><div><small>Monthly highlight</small><strong>${html(moment.title)}</strong></div>
+   <img src="brand/web/home-watermark.png" alt=""><span>${html(moment.detail)}</span></div>`:''}
+  ${pick?`<button type="button" class="secondary" data-show-priorities hidden aria-expanded="false">Practice priorities · ${month}</button>
+  <div class="month-priority"><small>Practice priorities · ${month}</small>
+   ${picks.length>1?`<select data-month-priority aria-label="Practice priority for ${month}">${picks.map((p,i)=>`<option value="${p.skill.id}"${p===pick?' selected':''}>${i+1} · ${html(p.skill.skill)}</option>`).join('')}</select>`:''}
+   <b data-month-title aria-live="polite">${html(pick.skill.drill.title)}</b>
+   <div data-month-actions>${monthActions(pick,!!options?.canAsk)}</div>
+  </div>`:''}
+  ${scoreTrend(trend)}
+  ${ratingDetails(report)}
   ${court?monthMatchHtml(court):''}
   ${improved?`<div class="month-rise"><small>Skill progress · Self-rated</small><b>${html(improved.skill)}</b>
    <span>${tiqSkillLevels[improved.value-improved.delta]} → ${tiqSkillLevels[improved.value]}</span></div>`:''}
@@ -82,13 +129,5 @@ export function monthPerformanceHtml(report:ReturnType<typeof monthPerformance>,
    <span>${html(gain.mode)} · ${html(gain.setting)} · ${gain.before}/${gain.attempts} → ${gain.after}/${gain.attempts}</span></div>`:''}
   ${monthSkillsHtml(results)}
   ${court?monthFeedbackHtml(court):''}
-  ${drill?`<div class="month-priority"><small>${html(drill.label)}</small>
-   <b>${html(drill.title)}</b><span>${html(drill.reason)}</span>
-   <button type="button" data-progress-control="week-pick-month" data-card="${drill.id}">Open drill</button>
-   <button type="button" class="secondary" data-recap-book aria-haspopup="dialog">Schedule practice</button>
-   <div data-week-receipt role="status"></div>
-   <button type="button" class="secondary" data-recap-reminder hidden>Add 30-minute reminder</button>
-   <div data-reminder-message role="status"></div>
-  </div>`:''}
  </section>`
 }

@@ -11,7 +11,7 @@ import {matchAdjustment} from './weekly-match-adjustment'
 import {adjustmentReviews,adjustmentSource} from './weekly-adjustment-review'
 
 type Log={matches:readonly ReviewCard[];more:boolean}
-export type WeekMatchSource={review:(match:ReviewCard)=>boolean;posted:()=>readonly ReviewCard[]}
+export type WeekMatchSource={weeklyReport?:()=>void;compose?:import('./tiq-coach-draft').CoachDraftAction;review:(match:ReviewCard)=>boolean;posted:()=>readonly ReviewCard[]}
 const date=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})
 
 // Resolve the latest practice per skill on the original scorecard first. Picking

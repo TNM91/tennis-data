@@ -1,4 +1,8 @@
 /* Shared surfaces for the five native tabs and their detail views. */
+.lab-starter-tiq {--tiq-kit:url("./brand/tennis/playerkit-v1.webp")}
+.coach-workspace-dialog {--student-scene:url("./brand/tennis/coach-v4.webp")}
+.competitions-dialog {--detail-scene:url("./brand/tennis/leagues-v4.webp")}
+.tournaments-dialog {--detail-scene:url("./brand/tennis/tournaments-v4.webp")}
 body[data-screen] {
  --shell-edge:#80b4ef42;
  --shell-rule:#99c6ff2e;
@@ -227,10 +231,12 @@ body .training-dialog .training-catalog-controls details.training-filters {
  margin:0;border:0;background:none;box-shadow:none;border-radius:0;padding:0;
 }
 body .training-dialog .training-filters>summary {
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;
  font-size:.94rem;font-weight:700;padding:12px 0;line-height:1.4;min-height:46px;color:#ebf6ff;overflow-wrap:anywhere;
 }
+.training-filters>summary::after {grid-column:3;grid-row:1}
 .training-filters [data-filter-summary] {
- margin-inline-start:10px;font-size:.8125rem;line-height:1.5;color:var(--shell-sky);font-weight:500;
+ margin-inline-start:0;font-size:.8125rem;line-height:1.5;color:var(--shell-sky);font-weight:500;
 }
 .training-filters[data-filtered] [data-filter-summary] {color:var(--premium-lime)}
 .training-filters[open] [data-filter-summary] {display:none}
@@ -238,7 +244,7 @@ body .training-dialog .training-filters>summary {
 body .training-dialog .training-catalog-controls:not(:has(details[open])) {padding-bottom:0;border-bottom:0}
 @media(max-width:360px) {
  body[data-screen=compete] .compete-teams .compete-teams-loading {min-block-size:calc(84px + 2.8rem)}
- .training-filters:not([open]) [data-filter-summary] {display:block;margin-inline:18px 0}
+ .training-filters:not([open]) [data-filter-summary] {display:block;grid-column:1/-1}
 }
 body .training-dialog .training-catalog-controls button.secondary[aria-pressed=true] {
  background:#1a416c;border-color:#8dd9ff;color:white;box-shadow:inset 0 -3px var(--premium-lime);
@@ -266,6 +272,9 @@ body :is(.app-tools-empty,.cal-empty,.captain-invite-empty,.competition-empty,.p
  grid-column:1 / -1;min-height:44px;width:100%;margin:0;padding:8px 12px;
 }
 .captain-practice-dialog .captain-practice-header [data-practice-season]+[data-create] {margin-top:0}
+.account-settings-dialog .account-access-panel[data-account-section=notifications] section:has(>[data-coach-alerts]) {
+ margin:0;padding:0;border:0;background:none;box-shadow:none
+}
 .account-settings-dialog .account-access-panel[data-account-section=notifications] [data-coach-alerts] {
  margin:18px 0 0;padding:18px 0 0;background:none;border:0;border-top:1px solid var(--shell-rule);border-radius:0;box-shadow:none;
 }

@@ -138,14 +138,24 @@ export function mountDevelopmentPlan(body:HTMLElement,owner:string,history:Train
   const recommended=skillGoal?'Your monthly goal':matchFocus?'From your match reviews':focus?'From your self-rating':'Suggested starting point'
   const selected=weeklyGoalChoice(owner)
   const days=Math.min(3,selected==='auto'?pace:Number(selected))
-  const date=body.querySelector('[data-month-only] > .stat-eyebrow')!
-  // The Month tab opens on the report. The plan shortcut scrolls directly here.
-  const anchor=report??date
-  anchor.after(panel)
+  // Without a report, leave the plan in its original position after the month snapshot.
+  if(report)report.after(panel)
   const priority=report?.querySelector<HTMLElement>('.month-priority')
   const impactButton=body.querySelector<HTMLButtonElement>('[data-impact-plan]')
   if(impactButton)impactButton.textContent=plan?'Open my 30-day plan':'Preview 30-day plan'
-  if(priority)priority.hidden=!!progress?.next
+  const more=report?.querySelector<HTMLButtonElement>('[data-show-priorities]')
+  if(priority&&more){
+   const active=!!progress?.next
+   more.hidden=!active
+   const toggle=(show:boolean)=>{
+    priority.hidden=!show
+    more.setAttribute('aria-expanded',String(show))
+    const request=priority.querySelector('details')
+    if(request&&!show)request.open=false
+   }
+   toggle(!active)
+   more.onclick=()=>{if(host.current()&&more.isConnected)toggle(priority.hidden)}
+  }
   const title=progress?progress.skill.skill+' · '+(progress.day>30?'Final review':progress.day<1?'Upcoming':'Day '+progress.day+' of 30'):'Build a 30-day plan'
   shortcut.hidden=!progress&&!suggestions.length
   shortcut.textContent=progress||!suggestions.length?title:suggestions.length===1?'Coach suggestion · '+offers[0].skill.skill:'Coach suggestions · '+suggestions.length

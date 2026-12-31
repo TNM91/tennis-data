@@ -2,7 +2,7 @@ import type {SupportedStorage} from '@supabase/auth-js'
 import {getNativeAuthStorage} from '../../lib/native-auth-storage'
 
 const roles = ['player','teams','coach','compete','guardian'] as const
-const facts = ['practice','team','invite','student','assignment','league','tournament','contact'] as const
+const facts = ['practice','team','invite','student','assignment','league','tournament','contact','link','hit'] as const
 export const goals = ['rate','connect','match'] as const
 export type PlayerGoal = typeof goals[number]
 export const isPlayerGoal=(value:unknown):value is PlayerGoal=>goals.some(goal=>goal===value)
@@ -36,9 +36,16 @@ export function nextWeekStep(week:FirstWeek,context:WeekContext):WeekStep|null{
  }
  switch(week.role){
   case 'player':{
+   if(week.goal==='connect'){
+    const progress=[has('contact')||has('hit'),has('hit')]
+    if(has('hit'))return step('Player',progress,'First plan shared','Check Chats for replies. Once you both agree, the hit appears on both calendars.','chats','Open Chats')
+    if(has('contact'))return step('Player',progress,'Pick a time to play','Choose a partner and offer up to three times at one club. You’ll review the plan before sending.','contacts','Plan a hit')
+    if(has('link'))return step('Player',progress,'Check your invitation','See who’s connected. Once a friend accepts, you can plan a hit together.','contacts','Check invitations')
+    return step('Player',progress,'Invite a hitting partner','Share a private link with a friend. They can connect with a free account.','contacts','Invite a friend')
+   }
    if(week.goal){
     const progress=[context.rated,has('contact'),!!context.matched]
-    const order=week.goal==='match'?[2,0,1]:week.goal==='connect'?[1,2,0]:[0,1,2]
+    const order=week.goal==='match'?[2,0,1]:[0,1,2]
     const next=order.find(i=>!progress[i])
     if(next===0)return step('Player',progress,'Find your TiQ','Rate six skills and get a drill picked for your game.','assess','Start assessment')
     if(next===1)return step('Player',progress,'Line up a hitting partner','Open Contacts to invite someone you know or pick a player you’ve already added.','contacts','Open contacts')
@@ -116,6 +123,20 @@ export function firstWeekStore(storage:()=>SupportedStorage,now:()=>number=Date.
    const prior=current(id)
    const selected=role==='player'&&isPlayerGoal(goal)?goal:undefined
    if(prior?.role!==role||prior.goal!==selected)update(id,{role,started:prior?.started??now(),done:prior?.done??[],...(selected?{goal:selected}:{})})
+  },
+  // Only the current account’s verified inbox can advance or clear these hints.
+  syncPlayers(id:string,connected:boolean,link:boolean){
+   const prior=current(id)
+   if(prior?.role!=='player'||!prior.goal||prior.done.includes('hit'))return
+   if(prior.goal!=='connect'){
+    if(connected&&!prior.done.includes('contact'))update(id,{...prior,done:[...prior.done,'contact']})
+    return
+   }
+   if(prior.done.includes('contact')===connected&&prior.done.includes('link')===link)return
+   const done:WeekFact[]=prior.done.filter(fact=>fact!=='contact'&&fact!=='link')
+   if(connected)done.push('contact')
+   if(link)done.push('link')
+   update(id,{...prior,done})
   },
   reach(id:string,role:WeekRole,...progress:WeekFact[]){
    const prior=current(id)

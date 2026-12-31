@@ -18,6 +18,7 @@ import { privateTeamLeagueKey, privateTeamRoomId, readPrivateTeamInput } from '@
 import { supabaseKey } from '@/lib/supabase-public-config'
 import { fixtureId, readTeamNextMatchChange } from '@/lib/team-fixtures-contract'
 import { readSavedTeamLineup, readTeamLineupChange, readTeamLineupReplyChange } from '@/lib/team-match-lineup-contract'
+import {strengthChange,strengthHeader} from '@/lib/match-strengths'
 import { readTeamMatchReplyChange } from '@/lib/team-match-replies-contract'
 import { lineupAccessHeader, readLineupAccess, readLineupAccessChange } from '@/lib/match-lineup-access'
 import { readBackupChange, readCaptainBackups } from '@/lib/match-lineup-backups'
@@ -179,7 +180,7 @@ export async function GET(request: Request) {
       const schedule = await loadManualTeamNextMatch(service, selected, true)
       if (!schedule.nextMatch || !schedule.revision || schedule.revision !== arrivalRevision) return denied(409)
       const [replies, confirmations, checkIn, permission] = await Promise.all([
-        loadTeamMatchReplies(service, selected, owner, schedule.revision, captain),
+        loadTeamMatchReplies(service, selected, owner, schedule.revision, captain, request.headers.get(strengthHeader)==='1' && upcomingTeamMatch(schedule.nextMatch)),
         loadTeamLineupReplies(service, selected, owner, schedule.revision, schedule.publishedLineup, captain),
         params.has('arrivals') && schedule.publishedLineup ? teamCourtCheckIn(service, owner, selected, captain,
           { revision: schedule.revision, lineupVersion: schedule.publishedLineup.version }) : null,
@@ -567,6 +568,23 @@ export async function POST(request: Request) {
         score: { revision: change.revision, won: change.won, lost: change.lost,
           ...(change.courtScores === undefined ? {} : { courtScores: change.courtScores }),
           ...(change.courtPlayerIds === undefined ? {} : { courtPlayerIds: change.courtPlayerIds }) } })
+    }
+    if (body.action === 'share_match_strength') {
+      if(selected.scheduleLeagueId||body.roomId!==selected.roomId||body.chatRoomId!==undefined)return denied(403)
+      const change=strengthChange(body.change)
+      if(!change||Object.keys(body).length!==7||!fixtureId(body.revision))return denied(400)
+      const access=await checkTeamChatAccess(service,owner,selected.roomId,false)
+      if(!access.ok)return denied(access.status)
+      const schedule=await loadManualTeamNextMatch(service,selected)
+      if(schedule.revision!==body.revision||!schedule.nextMatch||!upcomingTeamMatch(schedule.nextMatch))return denied(409)
+      const {data,error}=await service.rpc('native_match_strengths',{p_owner:owner,p_room:selected.roomId,
+        p_team:selected.teamName,p_league:selected.leagueName,p_flight:selected.flight,p_revision:body.revision,
+        p_manager:false,p_change:change}).retry(false)
+      if(error)return denied(503)
+      if([400,403,409].includes(data?.status))return denied(data.status)
+      if(data?.status!==200||data.version!==change.id||data.skill!==change.skill)return denied(503)
+      return json({ok:true,owner,roomId:selected.roomId,revision:body.revision,
+        strength:{reply:change.reply,version:change.id,skill:change.skill}})
     }
     if (body.action === 'reply_next_match') {
       if (selected.scheduleLeagueId || selected.roomId !== body.roomId) return denied(403)

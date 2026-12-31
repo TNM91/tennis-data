@@ -1,0 +1,214 @@
+/* The score and the player's next action share one reading order on phones. */
+body[data-screen=lab] #app .lab-scorecard-personal {
+ --recap-line:#375c89;
+ gap:10px;container-type:inline-size;overflow-wrap:anywhere;
+}
+.lab-scorecard-personal .recap-heading {
+ display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:6px;
+ padding:16px 32% 16px 16px;box-sizing:border-box;min-height:33.34cqi;
+ margin:0;width:100%;align-self:stretch;
+ position:relative;isolation:isolate;background:#07192f;overflow:hidden;
+ border:1px solid var(--recap-line);border-bottom:none;border-radius:20px 20px 0 0;
+}
+.lab-scorecard-personal .recap-heading>img {
+ position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:contain;object-position:right center
+}
+body .lab-scorecard-personal .recap-heading h3 {
+ margin:0;color:#fff;font-size:clamp(1.25rem,7.2cqi,1.7rem);font-weight:780;letter-spacing:-.035em;
+ line-height:1.12;text-wrap:pretty;scroll-margin-block:calc(env(safe-area-inset-top) + 52px) 96px;
+}
+.lab-scorecard-personal .recap-heading small {
+ color:#b2dcff;font-weight:680;font-size:.795rem;line-height:1.35;font-variant-numeric:tabular-nums;
+}
+body .lab-scorecard-personal .recap-heading p{margin:0;font-size:.84rem;color:#c9dff6;line-height:1.35}
+body .lab-scorecard-personal>.lab-scorecard-result,body .lab-scorecard-personal>.hit-recap .hit-recap-score{
+ padding:12px 16px 14px;gap:9px;margin:-10px 0 0;border:1px solid var(--recap-line);
+ background:linear-gradient(120deg,#12345f,#0b2242);border-radius:0 0 20px 20px
+}
+body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets {align-items:flex-end}
+body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets>span {
+ font-size:clamp(1.125rem,7.2cqi,1.6rem);min-inline-size:0;flex:1 1 auto;
+ font-variant-numeric:tabular-nums;letter-spacing:-.025em;line-height:1.15;
+ padding:0 4px;border:0;border-radius:0;background:none
+}
+body .lab-scorecard-personal .scorecard-sets>span+span{border-left:1px solid #5076a2}
+body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets>span:before{margin-bottom:4px;font-size:.68rem}
+body .lab-scorecard-personal [data-match-breaker] .scorecard-sets>span:nth-child(3)::before{content:"Match TB"}
+
+.recap-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.recap-tools>details{min-width:0;flex:1 1 5rem}
+.recap-tools>details[open]{flex-basis:100%}
+body .lab-scorecard-personal .recap-tools summary {
+ display:flex;gap:9px;justify-content:center;align-items:center;cursor:pointer;color:#deedff;
+ background:#0c2140;border:1px solid var(--recap-line);border-radius:14px;
+ min-height:46px;box-sizing:border-box;padding:8px;font-size:.9rem;font-weight:690;
+ list-style:none;text-align:center;line-height:1.3
+}
+.recap-tools summary::-webkit-details-marker{display:none}
+.recap-tools summary::after{
+ content:"";width:7px;height:7px;flex:none;transform:rotate(45deg);border:solid #9ad8ff;
+ border-width:0 2px 2px 0;margin-bottom:4px
+}
+.recap-tools details[open]>summary::after{transform:rotate(225deg);margin:4px 0 0}
+body .lab-scorecard-personal .recap-tools details[open]>summary{border-color:#7cb8fa;background:#143a65}
+body .lab-scorecard-personal .recap-tools [data-win] button {width:100%;margin:0 0 6px}
+.recap-tools .court-recap{margin-top:8px}
+.recap-tools [data-by-set]>small{display:block;color:#b8cee7;line-height:1.4;margin-top:6px}
+body #app .lab-scorecard-personal .match-takeaway {
+ margin:0;padding:6px 0 0;gap:8px;
+ background:none;border:none;box-shadow:none
+}
+body #app .lab-scorecard-personal .match-takeaway>p{font-size:.94rem;font-weight:530}
+.recap-games{display:grid;gap:6px;font-variant-numeric:tabular-nums}
+.recap-games>div{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.recap-games>div span{font-size:.89rem;color:#cde3ff;font-weight:620}
+.recap-games>div strong{font-size:1.2rem;letter-spacing:-.02em;color:#fff}
+.recap-games progress{display:block;width:100%;height:6px;border:0;appearance:none;accent-color:#85d3ff}
+.recap-games progress,.recap-games progress::-webkit-progress-bar{border-radius:6px;background:#294665}
+.recap-games progress::-webkit-progress-value{border-radius:6px;background:linear-gradient(90deg,#257bec,#86dcff)}
+.recap-games progress::-moz-progress-bar{border-radius:6px;background:#86dcff}
+body #app .lab-scorecard-personal .match-takeaway>b{color:var(--premium-lime);font-size:.95rem;letter-spacing:-.012em;text-transform:none}
+/* One question at a time. The play takes precedence over the generic score prompt. */
+.lab-scorecard-view .match-takeaway:has(.tiq-game-reflect:not([hidden])) .tiq-check [data-recap-question]{display:none}
+body .lab-scorecard-view .match-takeaway .tiq-game-reflect:not([hidden]){
+ display:grid;gap:8px;margin:4px 0;padding:14px 15px 12px;scroll-margin-top:72px;
+ border:1px solid #466fa3;border-radius:19px;box-shadow:inset 0 1px #97cfff24;
+ background:radial-gradient(ellipse at 95% 0%,#224d9d9c,transparent 65%),linear-gradient(135deg,#123463,#081b35 86%)
+}
+body .lab-scorecard-view .tiq-game-reflect strong{margin:0;font-size:1.13rem;line-height:1.24;letter-spacing:-.02em}
+body .lab-scorecard-view .tiq-game-reflect [data-first-play]{color:#d6eaff;font-size:.96rem;line-height:1.46}
+.tiq-game-reflect [data-first-play]:empty{display:none}
+.tiq-game-reflect [role=group]{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+body .lab-scorecard-view .tiq-game-reflect button.secondary{
+ min-height:46px;min-width:0;width:auto;flex:1 1 7rem;margin:0;
+ border-radius:14px;padding:9px 6px;font-size:.93rem;line-height:1.28;
+ border:1px solid #668cbc;color:#eef7ff;background:#122e53;white-space:normal
+}
+body .lab-scorecard-view .tiq-game-reflect button[data-reflect=best]{background:#193b48;border-color:#91c963;color:var(--premium-lime)}
+body .lab-scorecard-view .tiq-game-reflect button[data-skip-play]{
+ width:100%;color:#c0daf5;background:transparent;border-color:transparent;box-shadow:none;font-size:.88rem
+}
+body .lab-scorecard-view .tiq-game-reflect button:focus-visible{outline:2px solid #b9f650;outline-offset:2px}
+body .lab-scorecard-view .match-takeaway .tiq-check>summary{
+ min-height:48px;display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;gap:2px 8px;
+ font-size:.98rem;list-style:none;line-height:1.3;padding:12px 2px
+}
+.lab-scorecard-view .tiq-check>summary::-webkit-details-marker{display:none}
+body .lab-scorecard-view .match-takeaway [data-tip] button[data-review-week]:not([hidden]){
+ display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-height:44px;margin:0;
+ border:0;border-top:1px solid #6797d34d;border-radius:0;padding:9px 2px 2px;background:none;color:#b4ddff;font-size:.91rem
+}
+body .lab-scorecard-view .match-takeaway [data-review-week] span{color:var(--premium-lime);font-size:1.4rem}
+.lab-scorecard-view .tiq-check>summary small{grid-column:1;color:#b4cce9;font-size:.84rem;font-weight:500}
+.lab-scorecard-view .tiq-check>summary::after{
+ content:"";width:8px;height:8px;grid-area:1/2/3/3;transform:rotate(45deg);border:solid #94d3ff;
+ border-width:0 2px 2px 0
+}
+.lab-scorecard-view .tiq-check[open]>summary::after{transform:rotate(225deg)}
+body .lab-scorecard-view .match-takeaway [data-tip] small.recap-next{
+ color:var(--premium-lime);font-weight:770;font-size:.73rem;letter-spacing:.09em;text-transform:uppercase
+}
+body #app .lab-scorecard-view [data-copy-scorecard]{display:grid;align-content:center;justify-items:center;gap:2px}
+.lab-scorecard-view [data-copy-scorecard] small{font-size:.74rem;font-weight:500;color:#b4cce9}
+body .lab-scorecard-personal .match-takeaway [data-tip]>strong{font-size:1.24rem;line-height:1.2}
+body .lab-scorecard-personal .match-takeaway [data-tip] [data-drill-reason]>small{color:#b8dcff;font-weight:620}
+body #app .lab-scorecard-personal :is([data-log-rematch],[data-copy-scorecard],[data-edit-match],[data-remove-match]){
+ min-height:46px;line-height:1.3;overflow-wrap:anywhere
+}
+body #app .lab-scorecard-personal :is(summary,button):focus-visible{outline:2px solid var(--premium-ice);outline-offset:2px}
+
+body .lab-scorecard-view .match-takeaway .tiq-game-reflect:focus-visible{
+ outline:2px solid #93d6ff;outline-offset:2px
+}
+body .lab-scorecard-view .match-takeaway .recap-practice[data-awaiting-play]{display:none}
+body .lab-scorecard-view .recap-practice [data-quick-focus][hidden]+[data-tip]{border-top:0}
+/* Refine a recorded answer inside the same practice card. */
+body .lab-scorecard-view .recap-practice [data-debrief]:not([hidden]){
+ display:grid;gap:7px;min-width:0;padding-block:0 13px;margin-block:0 13px;
+ border-bottom:1px solid #5882b277;scroll-margin-block:75px 115px
+}
+body .lab-scorecard-view .recap-practice [data-debrief] small{
+ color:#9ddcff;font-size:.79rem;font-weight:740;letter-spacing:.07em;text-transform:uppercase
+}
+body .lab-scorecard-view .recap-practice [data-debrief] b{color:#f7fbff;font-size:1.04rem;line-height:1.3}
+body .lab-scorecard-view .recap-practice [data-debrief]>div{
+ display:flex;flex-wrap:wrap;gap:8px;min-width:0;margin:2px 0
+}
+body .lab-scorecard-view .recap-practice [data-debrief] button.secondary{
+ flex:1 1 7.3rem;min-width:0;max-width:100%;width:auto;min-height:46px;margin:0;padding:9px 7px;
+ color:#e5f3ff;background:#0a203c;border:1px solid #5b82b3;border-radius:13px;box-shadow:none;
+ font-size:.94rem;white-space:normal;line-height:1.22;text-wrap:balance
+}
+body .lab-scorecard-view .recap-practice [data-debrief] button[aria-pressed=true]{
+ background:linear-gradient(120deg,#193e71,#112949);color:#d0fa7e;border-color:var(--premium-lime)
+}
+body .lab-scorecard-view .recap-practice [data-debrief] button[aria-pressed=true]::before{content:"✓";margin-right:.32em}
+body .lab-scorecard-view .recap-practice [data-debrief] button:focus-visible{outline:2px solid #91dfff;outline-offset:2px}
+body .lab-scorecard-view .recap-practice [data-debrief]>span{color:#bfd8f3;font-size:.84rem;line-height:1.35}
+/* One practice choice, shared with the detailed match review. */
+.lab-scorecard-view .recap-practice{
+ min-width:0;container-type:inline-size;overflow-wrap:anywhere;padding:0;margin:2px 0;
+ background:radial-gradient(ellipse at 100% 0,#23539d66,transparent 64%),linear-gradient(145deg,#113463,#081b34 82%);
+ border:1px solid #456c99;border-radius:19px;box-shadow:inset 0 1px #9ed2ff24
+}
+.lab-scorecard-view .recap-practice:has([data-quick-focus]:empty):has([data-tip]:empty){display:none}
+body .lab-scorecard-view [data-quick-focus] label{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.07fr);align-items:center;gap:7px 10px;
+ margin:0;padding:10px 13px;background:none;font-size:.94rem;line-height:1.26
+}
+.lab-scorecard-view [data-quick-focus] label>strong{min-width:0;font-weight:700}
+@container (min-width:17.01rem){
+ body .lab-scorecard-view [data-quick-focus] label:has(option:is([value=points],[value=rally]):checked){
+  grid-template-columns:minmax(0,1fr) 10.75rem
+ }
+}
+.lab-scorecard-view [data-quick-focus] small{display:block;color:#bad5f2;font-size:.79rem;font-weight:500;margin-top:3px}
+.lab-scorecard-view [data-quick-focus] label>span:last-child{position:relative;min-width:0;max-width:100%}
+.lab-scorecard-view [data-quick-focus] label>span:last-child::after{
+ content:"";position:absolute;right:14px;top:calc(50% - 6px);width:8px;height:8px;
+ border:solid #abdaff;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none
+}
+body .lab-scorecard-view [data-quick-focus] select{
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;min-width:0;max-width:100%;width:100%;min-height:44px;
+ border-radius:13px;background:#091d39;border:1px solid #6594cc;color:#f1f8ff;
+ font:inherit;font-size:1rem;padding:9px 29px 9px 11px;margin:0;text-overflow:ellipsis
+}
+body .lab-scorecard-view [data-quick-focus][data-picked] select{color:var(--premium-lime)}
+body .lab-scorecard-view [data-quick-focus] select:focus-visible{outline:2px solid #b9f650;outline-offset:2px}
+body .lab-scorecard-view .recap-practice [data-tip]:not(:empty){
+ background:none;border:0;box-shadow:none;border-radius:0;padding:13px 14px 14px
+}
+body .lab-scorecard-view .recap-practice [data-quick-focus]:not(:empty)+[data-tip]:not(:empty){border-top:1px solid #5681b37a}
+body .lab-scorecard-view .recap-practice [data-tip] small.recap-next{margin-bottom:3px}
+body .lab-scorecard-view .recap-practice [data-drill-reason]>small{font-weight:550;font-size:.86rem}
+body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] button{min-height:46px;flex:1 1 7rem}
+body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] button[data-recap-book]{flex-grow:2}
+body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] [data-open-drill]{
+ color:#071931;border:1px solid #b6ef44;background:linear-gradient(#d1fa76,#ade83e)
+}
+body .lab-scorecard-view [data-open-drill] span{font-size:1.15em;color:inherit;line-height:1;margin-inline-start:4px}
+body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] [data-recap-book]{
+ color:#eef6ff;background:#0e2646;border:1px solid #547eb1
+}
+body .lab-scorecard-view .recap-practice [data-drill-goal]:not(:empty){margin:13px 0 0}
+body .lab-scorecard-view .recap-practice [data-tip] button[data-review-week]:not([hidden]){margin-top:11px}
+body .lab-scorecard-view .match-takeaway .tiq-check{margin:0;border-top:0;border-bottom:1px solid #395978}
+body .lab-scorecard-view .match-takeaway .tiq-check summary{padding-block:8px}
+.lab-scorecard-view .tiq-check [data-focus-hint]{display:none}
+body .lab-scorecard-view .tiq-check [data-warmup-status]{display:block;margin:0 0 12px}
+body .lab-scorecard-view .tiq-check summary small+small:not([hidden]){color:var(--premium-ice);font-weight:650}
+body .lab-scorecard-view .tiq-check:has(summary small+small:not([hidden])) [data-review-prompt]{display:none}
+.lab-scorecard-view .tiq-check [data-recap-question]{margin:4px 0 10px;color:#d8e9fa;font-size:.96rem}
+@container (max-width:17rem){
+ body .lab-scorecard-view .recap-practice [data-quick-focus] label{grid-template-columns:minmax(0,1fr)}
+ body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] button{flex-basis:100%}
+}
+@container (max-width:270px){
+ body .lab-scorecard-personal [data-match-breaker] .scorecard-sets>span:nth-child(3)::before{content:"TB"}
+ .lab-scorecard-personal .recap-heading{padding:0 12px 14px;gap:8px}
+ .lab-scorecard-personal .recap-heading img{object-position:right top}
+ .lab-scorecard-personal .recap-heading small{display:grid;align-content:center;min-height:33.34cqi;width:69%}
+ body .lab-scorecard-personal .recap-heading h3{font-size:1.2rem}
+ body .lab-scorecard-personal>.lab-scorecard-result{padding-inline:10px}
+ body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets:has(>span:nth-child(3))>span {font-size:1.08rem;flex-basis:3em}
+}

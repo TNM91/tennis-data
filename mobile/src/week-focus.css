@@ -1,0 +1,120 @@
+/* Keep the review private to My Week, in the same card as the next drill. */
+body .player-week :is(.week-match-focus,.week-next:has(.week-path)){
+ min-width:0;margin:18px 0 12px;padding:14px;border-radius:20px;overflow-wrap:anywhere;
+ border:1px solid #426fa8;background:radial-gradient(ellipse at 93% 0,#204eb7aa,transparent 58%),linear-gradient(145deg,#102f58,#08192f 84%);
+ box-shadow:inset 0 1px 0 #b6e4ff18;
+}
+.player-week .week-path{display:grid;gap:7px;min-width:0;container-type:inline-size}
+body .player-week .week-match-focus{scroll-margin-block-start:12px}
+body .player-week .week-path .week-review-count{
+ display:flex;align-items:center;gap:8px;color:#d6ecff;font-size:.9rem;font-weight:600;line-height:1.4
+}
+.player-week .week-review-count::before{
+ content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--premium-lime);box-shadow:0 0 0 3px #bcf14716
+}
+.player-week .week-path-title{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.player-week .week-path-title>div:first-child{display:grid;gap:5px}
+.player-week .week-path-title>div[aria-hidden]{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#091e4180;border:1px solid #84bdfa61}
+@container (max-width:225px){.player-week .week-path-title>div[aria-hidden]{display:none}}
+.player-week .week-next .week-path{padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid #8bbaff44}
+body .player-week .week-path small{font-size:.73rem;line-height:1.35;font-weight:780;letter-spacing:.11em;text-transform:uppercase;color:var(--premium-lime)}
+body .player-week .week-path strong{font-size:1.25rem;line-height:1.2;letter-spacing:-.025em;color:white}
+body .player-week .week-path ol{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
+ margin:4px 0 2px;padding:0;list-style:none;text-align:center;font-variant-numeric:tabular-nums;
+}
+body .player-week .week-path li{padding:0;display:grid;align-content:start;gap:2px;margin:0;color:#ebf4ff;font-size:.81rem;line-height:1.35}
+body .player-week .week-path li b{color:#b9d3f2;font-weight:580;font-size:.75rem}
+body .player-week .week-path li[aria-current] b{font-weight:750;color:#9de4ff}
+.week-path li::before{content:"";height:4px;margin-bottom:5px;background:#7294c269;border-radius:4px}
+.week-path li:first-child::before,.week-path:not([data-focus-stage="practice"]) li:nth-child(2)::before,
+.week-path[data-focus-stage="held"] li:last-child::before{background:var(--premium-lime)}
+.week-path[data-focus-stage="practice"] li:nth-child(2)::before,
+.week-path:is([data-focus-stage="review"],[data-focus-stage="play"]) li:last-child::before{background:#80d8ff}
+body .player-week .week-path>span{font-size:.85rem;font-weight:680;color:#9ddcff}
+body .player-week .week-path p{font-size:.92rem;line-height:1.4;color:#e1edff;margin:0}
+body .player-week .week-path [role="status"]:empty{display:none}
+body .player-week .week-path button,body .player-week .week-next:has(.week-path) button[data-card]{
+ min-height:46px;margin:3px 0 0;border:0;border-radius:14px;min-width:0;white-space:normal;
+ background:linear-gradient(175deg,#d4fc79,#aff038);color:#081c32;font-weight:750
+}
+body .player-week :is(.week-match-focus,.week-next) button:focus-visible{outline:2px solid #a2deff;outline-offset:3px}
+
+body .player-week .week-next:has([data-swap-undo])+.week-request{display:none}
+body .player-week .week-request{
+ min-width:0;margin:0 0 14px;border:1px solid #36577e;border-radius:18px;
+ background:linear-gradient(135deg,#102849,#091a30);padding:0 14px;overflow-wrap:anywhere;
+}
+body .player-week .week-request summary{
+ display:flex;align-items:center;justify-content:space-between;color:#edf6ff;font-weight:700;
+ min-height:48px;padding:6px 0;cursor:pointer;list-style:none;
+}
+body .player-week .week-request summary::-webkit-details-marker{display:none}
+body .player-week .week-request summary::after{
+ content:"";width:8px;height:8px;border:solid #bcee56;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 6px 4px;
+}
+body .player-week .week-request[open] summary::after{transform:rotate(225deg);margin-top:7px}
+body .player-week .week-request[open]{padding-bottom:14px}
+body .player-week .week-request p{font-size:.93rem;color:#c1d5ec;margin:0 0 10px;line-height:1.45}
+body .player-week .week-request :is(.pi-recipient,[data-preview]:not([hidden])){display:grid;gap:4px;margin:12px 0}
+body .player-week .week-request :is(.pi-recipient,[data-preview]) small{color:#93d9ff;font-weight:700;font-size:.75rem;text-transform:uppercase;letter-spacing:.09em}
+body .player-week .week-request fieldset{min-width:0;margin:10px 0 0;padding:6px 0 0;border:0}
+body .player-week .week-request legend{font-size:.95rem;font-weight:650;padding:0}
+body .player-week .week-request fieldset label{
+ display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;min-height:44px;
+ align-items:center;padding:6px 0;margin:0;font-size:.94rem;line-height:1.4;color:#e5f2ff;
+}
+body .player-week .week-request input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0;accent-color:#c4f45c}
+body .player-week .week-request [data-preview] p{white-space:pre-line;color:white;margin:0}
+body .player-week .week-request [data-preview]{padding:12px;border-radius:13px;background:#06182e}
+body .player-week .week-request :is(button,select){width:100%;min-width:0;min-height:46px;white-space:normal}
+body .player-week .week-request :focus-visible{outline:2px solid #a2deff;outline-offset:2px}
+
+/* Private drill and scorecard evidence inside the existing match focus. */
+body .player-week .impact-path .impact-track{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:4px;gap:5px;
+ font-variant-numeric:tabular-nums
+}
+body .player-week .impact-track>div{
+ display:grid;gap:4px;align-content:start;padding-top:9px;position:relative;
+ min-width:0;line-height:1.3;overflow-wrap:anywhere
+}
+body .player-week .impact-track>div::before{
+ position:absolute;content:"";inset:0 0 auto;height:4px;background:#86caff;border-radius:4px
+}
+body .player-week .impact-track>div+div::before{background:#ffd085}
+body .player-week [data-focus-stage="held"] .impact-track>div+div::before{background:var(--premium-lime)}
+body .player-week .impact-track time{font-size:.8rem;color:#c2dafa;font-weight:550}
+body .player-week .impact-track b{color:#fff;font-size:1.02rem;line-height:1.35}
+body .player-week .impact-path .impact-reviews{
+ margin:0;min-width:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none
+}
+body .player-week .impact-reviews summary{
+ display:flex;justify-content:space-between;align-items:center;min-height:44px;gap:10px;
+ color:#c5e3ff;font-size:.93rem;line-height:1.35;font-weight:680;cursor:pointer;
+ list-style:none;margin:0;padding:4px 2px
+}
+body .player-week .impact-reviews summary::-webkit-details-marker{display:none}
+body .player-week .impact-reviews summary::after{
+ content:"";width:8px;height:8px;flex:none;transform:rotate(45deg);
+ border:solid currentColor;border-width:0 2px 2px 0;margin:0 4px 4px 0
+}
+body .player-week .impact-reviews[open] summary::after{transform:rotate(225deg);margin-block:4px 0}
+body .player-week .impact-reviews summary:focus-visible{outline:2px solid #aae4ff;outline-offset:2px;border-radius:7px}
+body .player-week .impact-reviews div:not([role]){
+ display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;
+ font-size:.91rem;color:#d3e6fc;border-top:1px solid #456892;padding:9px 0
+}
+body .player-week .impact-reviews div b{color:white}
+body .player-week .impact-reviews [data-impact-scorecard]{
+ width:100%;padding:10px 12px;background:#0a2141;color:#e5f1ff;border:1px solid #638dbd;border-radius:14px;
+ font-size:.94rem;line-height:1.35;box-shadow:none
+}
+body .player-week .impact-path .week-path-title strong{text-wrap:balance}
+body .player-week .impact-reviews p{font-size:.87rem;color:#c7ddf6;margin-bottom:7px}
+body .player-week .impact-reviews p:first-of-type{color:white;font-size:.96rem;font-weight:700}
+@container (max-width:245px){
+ body .player-week .impact-path .impact-track{grid-template-columns:minmax(0,1fr);gap:9px}
+ body .player-week .impact-track>div{padding:0 0 0 12px}
+ body .player-week .impact-track>div::before{inset:0 auto 0 0;width:4px;height:auto}
+}

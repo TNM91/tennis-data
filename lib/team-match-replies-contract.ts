@@ -1,3 +1,4 @@
+import {isStrength,readStrength,type StrengthNote} from './match-strengths'
 import { fixtureId } from './team-fixtures-contract'
 import { readSavedTeamLineup, type SavedTeamLineup } from './team-match-lineup-contract'
 import { readTeamLineupReply, type TeamLineupReply } from './team-match-lineup-contract'
@@ -7,8 +8,9 @@ export const teamReplyLabels = { in: 'In', maybe: 'Maybe', out: 'Out' } as const
 export type TeamMatchChoice = keyof typeof teamReplyLabels
 export type TeamMatchReply = { id: string; choice: TeamMatchChoice }
 export type TeamMatchReplyChange = TeamMatchReply & { revision: string; expected: string | null }
-export type TeamLineupPlayer = { id: string; name: string; choice: TeamMatchChoice | null }
+export type TeamLineupPlayer = { strength?: NonNullable<StrengthNote['skill']>; id: string; name: string; choice: TeamMatchChoice | null }
 export type TeamMatchReplies = {
+  strength?: StrengthNote
   own: TeamMatchReply | null
   team?: { name: string; choice: TeamMatchChoice }[]
   awaiting?: string[]
@@ -51,7 +53,9 @@ export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchR
   if (!row || typeof row !== 'object') throw Error('Invalid availability')
   const own = row.own === null ? null : readReply(row.own)
   const sharedLineup = readSavedTeamLineup(row.sharedLineup)
-  const publication: Pick<TeamMatchReplies, 'sharedLineup' | 'lineupReply' | 'lineupReplies' | 'arrivals'> = sharedLineup ? { sharedLineup } : {}
+  const publication: Pick<TeamMatchReplies, 'strength' | 'sharedLineup' | 'lineupReply' | 'lineupReplies' | 'arrivals'> = sharedLineup ? { sharedLineup } : {}
+  const strength=own?.choice==='in'?readStrength(row.strength,own.id):undefined
+  if(strength)publication.strength=strength
   if (row.arrivals !== undefined) {
     if (!sharedLineup || !owner) throw Error('Invalid match check-ins')
     publication.arrivals = readCourtCheckIns(row.arrivals, sharedLineup, owner)
@@ -84,6 +88,11 @@ export function readTeamMatchReplies(value: unknown, owner?: string): TeamMatchR
   if (row.lineupRoster !== undefined) {
     const roster = row.lineupRoster
     lineupRoster = readLineupRoster(roster)
+    // Keep the delegated editor's readLineupRoster path free of private choices.
+    lineupRoster.forEach((player,i)=>{
+      const skill=roster[i].strength
+      if(player.choice==='in'&&isStrength(skill))player.strength=skill
+    })
     if (lineupRoster.length !== team.length + row.awaiting.length) throw Error('Invalid lineup roster')
   }
   const savedLineup = readSavedTeamLineup(row.savedLineup)

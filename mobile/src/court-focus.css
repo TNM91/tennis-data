@@ -1,0 +1,53 @@
+/* Reserve the watch face above the format controls, including at large type. */
+.daily-copy:has(:is(.daily-format,.daily-match-focus):not([hidden])){container-type:inline-size}
+.daily-copy:has(.daily-match-focus:not([hidden]))>strong,
+.daily-copy:has(.daily-match-focus:not([hidden]))>span{max-width:68%;text-wrap:balance}
+.daily-copy:has(>span[hidden])>.daily-match-focus:not([hidden]){
+ max-width:68%;min-height:clamp(1.4em,calc(32cqi - 3.75rem),4.25rem);align-content:start
+}
+body[data-screen=lab] .daily-copy[data-court-cue]>span{
+ display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-variant-numeric:tabular-nums
+}
+body[data-screen=lab] .daily-copy[data-court-cue]>span b{
+ color:#def8ff;font-size:.94rem;padding:2px 9px;border:1px solid #407399;border-radius:24px;background:#0d2f4e
+}
+body[data-screen=lab] .daily-copy[data-court-cue]>p{
+ padding-left:12px;border-left:3px solid var(--premium-lime);color:#f0f6ff;line-height:1.45
+}
+body[data-screen=lab] .lab-today .daily-copy[data-court-cue]+.daily-actions[data-open-day] button:first-child{
+ color:#07182e;background:var(--premium-lime);border-color:transparent
+}
+body[data-screen=lab] .lab-today .daily-copy[data-court-cue]+.daily-actions[data-open-day] button:last-child{
+ color:#ecf5ff;background:#123566;border-color:#5984c4
+}
+.daily-copy:has(.daily-format:not([hidden]))>strong{
+ max-width:70%;min-height:clamp(1.25em,calc(29cqi - 3rem),7rem);text-wrap:balance
+}
+.daily-copy .daily-format:not([hidden]){margin:12px 0 0;min-width:0}
+.team-next-match-dialog .md-plan .md-warmup label span{font-size:.92rem;line-height:1.45}
+.daily-copy .daily-match-focus:not([hidden]){
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0 2px;
+ color:var(--premium-lime);font-size:.86rem;line-height:1.4;overflow-wrap:anywhere
+}
+.daily-copy .daily-match-focus em{
+ color:#b9e5ff;font-style:normal;font-weight:650;font-variant-numeric:tabular-nums
+}
+.team-next-match-dialog .md-plan .court-focus{
+ display:grid;min-width:0;gap:8px;margin:12px 0 16px;padding:clamp(12px,4vw,18px);
+ border-radius:19px;border:1px solid #416aa3;box-shadow:inset 0 1px #90c9ff24;
+ background:radial-gradient(ellipse at 98% 0%,#224daf99,transparent 58%),linear-gradient(145deg,#102f58,#08192f 80%);
+ color:#eff7ff;line-height:1.42;overflow-wrap:anywhere
+}
+.team-next-match-dialog .md-plan .court-focus small{
+ color:var(--premium-lime);font-size:.73rem;font-weight:760;text-transform:uppercase;letter-spacing:.1em
+}
+.team-next-match-dialog .md-plan .court-focus h4{margin:0;font-size:1.28rem;line-height:1.15;color:white;letter-spacing:-.02em}
+.court-focus .court-proof{font-size:.85rem;color:#b9dfff}
+.court-focus .court-proof b{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--premium-lime)}
+.court-focus .court-play{display:grid;gap:2px;padding-top:8px;font-size:.95rem;border-top:1px solid #6186b657}
+.court-focus .court-play b{font-size:.83rem;color:#9fdbff}
+.team-next-match-dialog .md-plan .court-focus details{margin:0;padding:0;background:none;border:none}
+.team-next-match-dialog .md-plan .court-focus summary{
+ min-height:44px;box-sizing:border-box;cursor:pointer;padding:10px 0;color:#c0e2ff;font-size:.9rem;line-height:1.4
+}
+.team-next-match-dialog .md-plan .court-focus summary:focus-visible{outline:2px solid var(--premium-ice);outline-offset:3px}

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {weeklyDrill,activeDayChallenge,matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
+import {weeklyDrill,activeDayChallenge,remainingActiveDays,matchPatterns,monthBests,monthlyMilestones,periodTotals} from '../../mobile/src/player-performance'
 
 const lost={match_date:'2026-11-01',score:'6-3 6-2',outcome:'Lost',format:'singles'} as const
 describe('Personal tennis report',()=>{
@@ -37,6 +37,10 @@ describe('Personal tennis report',()=>{
   expect(monthlyMilestones(dates,results,'2027-01-04','2026-12-10')[1].target).toBe(0)
  })
  it('offers reachable goals across short months and leap days',()=>{
+  expect(remainingActiveDays('2026-12-30',false)).toBe(2)
+  expect(remainingActiveDays('2026-12-30',true)).toBe(1)
+  expect(remainingActiveDays('2028-02-28',true)).toBe(1)
+  expect(remainingActiveDays('2027-02-28',true)).toBe(0)
   expect(activeDayChallenge('2028-02-28',5,true,5)?.target).toBe(6)
   expect(activeDayChallenge('2027-02-28',5,true,5)).toBeNull()
   expect(activeDayChallenge('2026-12-31',2,false,20)?.target).toBe(3)

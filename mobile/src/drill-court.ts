@@ -12,7 +12,7 @@ export function moveDrillGuide(card:LevelUpCard,practice:DrillPractice|null,posi
  const page=drillGuidePage(card,practice,position)
  return page&&[-1,1].includes(direction)?Math.max(0,Math.min(page.total-1,page.index+direction)):page?.index??0
 }
-export function drillCourtGuideHtml(card:LevelUpCard,practice:DrillPractice|null,position:number){
+export function drillCourtGuideHtml(card:LevelUpCard,practice:DrillPractice|null,position:number,showDefaultCue=true){
  const page=drillGuidePage(card,practice,position)
  if(!page)return ''
  return `<section class="training-court-guide" aria-label="On-court instructions">
@@ -25,6 +25,6 @@ export function drillCourtGuideHtml(card:LevelUpCard,practice:DrillPractice|null
    <button type="button" class="secondary" data-court-step="-1" data-session-control="court-previous" aria-label="Previous instruction" aria-controls="training-court-page" aria-disabled="${!page.previous}">Previous</button>
    <button type="button" class="secondary" data-court-step="1" data-session-control="court-next" aria-label="Next instruction" aria-controls="training-court-page" aria-disabled="${!page.next}">Next</button>
   </div>
-  <p class="training-court-cue"><strong>On-court cue</strong> ${html(card.cue)}</p>
+  ${showDefaultCue?`<p class="training-court-cue"><strong>On-court cue</strong> ${html(card.cue)}</p>`:''}
  </section>`
 }

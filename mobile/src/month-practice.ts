@@ -14,7 +14,7 @@ const weekend=(date:string)=>[0,6].includes(weekday(date))
 
 // Count distinct practice days, not rounds saved back to back. Session start
 // times are estimates, so only suggest a half-hour window seen at least twice.
-function recentRoutine(owner:string,history:Session[],now:Date){
+export function recentRoutine(owner:string,history:Session[],now:Date){
  const days=new Map<string,Set<string>>()
  const cutoff=shiftCalendarDay(localCalendarDate(now),-56)
  for(const row of history){

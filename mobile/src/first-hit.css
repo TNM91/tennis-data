@@ -1,0 +1,43 @@
+.player-chat-hub-sheet .first-hit {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-inline-size:0;overflow-wrap:anywhere;
+}
+.native-chat-sheet .first-hit .chat-invite-art {margin:0}
+.native-chat-sheet.player-chat-hub-sheet:has(.first-hit) .player-chat-feedback:empty {display:none}
+.native-chat-sheet .first-hit-copy small {
+ display:block;font-size:.72rem;font-weight:750;line-height:1.5;letter-spacing:.13em;color:var(--premium-lime)
+}
+.native-chat-sheet .first-hit-copy h3 {margin:4px 0 8px;font-size:1.4rem;line-height:1.18;letter-spacing:-.03em}
+.native-chat-sheet .first-hit-copy p {margin:0;color:var(--premium-copy);font-size:.93rem;line-height:1.5}
+.first-hit-invite,.first-hit-players {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;list-style:none;padding:0}
+.native-chat-sheet .first-hit-invite button,.native-chat-sheet .first-hit button[data-player-refresh-contacts] {
+ display:flex;align-items:center;justify-content:center;gap:8px;margin:0;min-block-size:50px;inline-size:100%;white-space:normal;
+}
+.native-chat-sheet .first-hit-invite [data-personal-pick] .chat-sheet-button-icon {color:inherit}
+.player-chat-hub-sheet .first-hit .personal-links .invite-recipient+.invite-name-actions {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5.2rem),1fr));gap:8px;margin:12px 0 6px
+}
+.native-chat-sheet .first-hit .invite-name-actions button.secondary {
+ background:#112849;border:1px solid #3c597d;border-radius:12px;min-block-size:44px;padding:6px!important
+}
+.native-chat-sheet .first-hit .invite-name-actions button[data-personal-revoke] {background:#241e30;border-color:#754257}
+.native-chat-sheet .first-hit-players button.secondary {
+ display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;inline-size:100%;margin:0;
+ padding:12px!important;text-align:start;white-space:normal;border-radius:17px;border:1px solid #44648d;
+ background:linear-gradient(115deg,#193962,#0b203e);line-height:1.35
+}
+.first-hit-players li[hidden] {display:none}
+.first-hit-players .chats-team-avatar {width:40px;height:40px}
+.first-hit-players strong {display:block;color:var(--premium-white);font-size:1rem;font-weight:720;overflow-wrap:anywhere}
+.first-hit-players small {display:block;color:var(--premium-ice);font-size:.8rem;font-weight:550;margin-top:3px}
+.first-hit-players button>span:last-child {display:flex;align-items:center;gap:5px;font-size:.85rem;color:var(--premium-lime);font-weight:720}
+.first-hit-players button>span:last-child span {font-size:1.25rem;line-height:1}
+.first-hit-more summary {min-block-size:44px;padding:12px 0;box-sizing:border-box;color:var(--premium-ice);font-weight:650}
+.native-chat-sheet .first-hit :is(summary,button):focus-visible {outline:2px solid var(--premium-ice);outline-offset:2px}
+@media(max-width:23rem){
+ .native-chat-sheet .first-hit-players button.secondary {grid-template-columns:40px minmax(0,1fr);row-gap:4px}
+ .first-hit-players button>span:last-child {grid-column:2}
+}
+@media(forced-colors:active){
+ .native-chat-sheet .first-hit .invite-name-actions button.secondary,
+ .native-chat-sheet .first-hit-players button.secondary {background:ButtonFace;color:ButtonText;border-color:ButtonText}
+}

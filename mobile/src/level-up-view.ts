@@ -193,12 +193,12 @@ type TrainingStart='catalog'|'progress'|'inbox'
  |{view:'scorecard';matchDate:string|null;doubles:boolean;outcome?:'won'|'lost';results?:MatchFormRow[];takeaway?:string|null}
  |{view:'scheduled-focus';startNow?:boolean;focus:ScorecardPractice;scheduled?:ScheduledPracticeContext;fromCalendar?:boolean;fromPartner?:import('./partner-next').PartnerContext;editDate?:()=>void;onClose?:()=>void}
 
-type TrainingLaunch={startNow?:boolean;medalTarget?:MedalTarget;cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
+type TrainingLaunch={startNow?:boolean;practiceCue?:string;medalTarget?:MedalTarget;cardId:string;identitySlug:string;pressure?:boolean;onSaved?:()=>void;onClose?:()=>void;starterWarmup?:{onFinish:(title:string,elapsedSeconds:number)=>void};
  returnTo?:{context?:'assessment';label:string;target:string;onReturn:(practice:TrainingSession|null)=>void}}
 
-export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'|'planner'|'week-ahead'|({view:'recap'}&WeekMatchSource)='catalog',launch?:TrainingLaunch){
- const matchSource=typeof initial==='object'&&initial.view==='recap'?initial:undefined
- if(typeof initial==='object'&&initial.view==='recap')initial='recap'
+export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boolean,initial:TrainingStart|'recap'|'planner'|'week-ahead'|({view:'recap'|'week-ahead'}&WeekMatchSource)='catalog',launch?:TrainingLaunch){
+ const matchSource=typeof initial==='object'&&(initial.view==='recap'||initial.view==='week-ahead')?initial:undefined
+ if(matchSource)initial=matchSource.view
  const weekAhead=initial==='week-ahead'
  let jumpToWeek=initial==='recap'||weekAhead
  const openPlanner=initial==='planner'
@@ -342,6 +342,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  const returnToLaunch=()=>{if(disposed)return;const practice=returnPractice;dispose();if(current())launch?.returnTo?.onReturn(practice)}
  const restoreSession=()=>{dialog.scrollTop=sessionScroll;const body=dialog.querySelector('[data-court-body]');if(body)body.scrollTop=sessionBodyScroll;restoreSessionField()}
  const requestClose=()=>{
+  const review=dialog.querySelector<HTMLButtonElement>('.week-booking[open] [data-week-dismiss]')
+  if(review){review.click();return}
   if(partnerChat?.isOpen()){partnerChat.back();return}
   if(practiceCompletion?.isOpen()){practiceCompletion.back();return}
   if(practiceDirections?.isOpen()){practiceDirections.dispose();return}
@@ -466,7 +468,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     <button type="button" class="secondary" data-clear-query aria-label="Clear drill search" hidden>Clear</button>
    </div></div>
   <details class="training-filters" ${filtersExpanded?'open':''}>
-  <summary>Drill filters <span data-filter-summary></span></summary>
+  <summary><span>Drill filters</span> <span data-filter-summary></span></summary>
   <div class="training-setup-filter" role="group" aria-label="Practice setup">
    <span>Practice setup</span><div class="training-setup-options">${trainingFormats.map(format=>`<button type="button" class="secondary" data-training-format="${format.id}" aria-pressed="${format.id===catalogFormat}">${format.label}</button>`).join('')}</div>
   </div>
@@ -526,12 +528,15 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   </section>`
  }
  const progressScreenHtml=()=>`<header class="training-inbox-header">
-  <h1 tabindex="-1" data-progress-control="title">Training progress</h1><button type="button" class="secondary" data-close data-progress-control="close" aria-label="Close Level Up">Close</button>
+  <h1 tabindex="-1" data-progress-control="title">Training progress</h1>
+  <button type="button" class="secondary" data-history data-progress-control="refresh" aria-label="Refresh account progress" aria-disabled="${historyBusy}">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8.2 8.2 0 1 0 0 5M20 4v6h-6"/></svg>
+  </button>
+  <button type="button" class="secondary" data-close data-progress-control="close" aria-label="Close Level Up">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
  </header>
- <div class="training-history-toolbar">
-  <small class="stat-eyebrow">Your practice log</small>
-  <button type="button" class="secondary" data-history data-progress-control="refresh" aria-label="Refresh account progress" aria-disabled="${historyBusy}">Refresh</button>
- </div>
+ <div class="progress-body">
  <p role="status" data-notice>${html(notice)}</p>
  ${recapToggleHtml()}
  ${feedbackForSave()}
@@ -557,7 +562,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
  <details class="training-inbox-fold" data-inbox-fold="progress-tools"><summary data-progress-control="tools">More training tools</summary>
   ${trainingAccessHtml()}${trainingViews()}
   <button type="button" class="secondary" data-inbox>Weekly plans and coach work</button>
- </details>`
+ </details></div>`
  const modulesScreenHtml=(module:LevelUpModule|null)=>`<header class="training-inbox-header">
   <h1 tabindex="-1">${module?'Practice block':'Practice modules'}</h1><button type="button" class="secondary" data-close aria-label="Close Level Up">Close</button>
  </header>
@@ -705,7 +710,9 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   return launch?{receipt:next,key:launch.key}:null
  }
  const skillCue=(card:LevelUpCard)=>cardFromProgress&&repeatSetup?.id===card.id&&
-  repeatSetup.version===currentDrillPractice()?.version?repeatSetup.cue:undefined
+  repeatSetup.version===currentDrillPractice()?.version?repeatSetup.cue:
+  launch?.practiceCue&&launch.cardId===card.id&&!cardFromProgress&&!cardFromPlan&&!cardFromInbox&&
+  currentDrillPractice()?.version===(launch.pressure?'pressure':'control')?launch.practiceCue:undefined
  const drillScreenHtml=(card:LevelUpCard)=>{
   const warmup=canWarmUp(card)
   const assigned=assignedPractice(card)
@@ -807,7 +814,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
    <button type="button" class="secondary" data-court-pane="instructions" data-session-control="court-instructions" aria-controls="training-court-instructions" aria-pressed="${courtPane==='instructions'}">Steps</button>
    <button type="button" class="secondary" data-court-pane="rounds" data-session-control="court-rounds" aria-controls="training-court-rounds" aria-pressed="${courtPane==='rounds'}">Rounds</button>
    ${restTabHtml(rest.snapshot(),courtPane==='rest')}
-  </div><div class="training-court-body" data-court-body>${cardFromInbox?trainingAssignmentRepHtml(assignmentPracticeRep,{onCourt:true})+trainingPackRepHtml(packPracticeRep,{onCourt:true})+trainingWeekRepHtml(weekPracticeRep,{onCourt:true})+trainingCoachCueHtml(coachPracticeCue,{onCourt:true}):''}${assignmentPracticeReceiptHtml(assignedSchedule(),{onCourt:true})}<div id="training-court-instructions" data-court-instructions ${courtPane==='instructions'?'':'hidden'}>${drillCourtGuideHtml(card,currentDrillPractice(),courtPosition)}`:''}
+  </div><div class="training-court-body" data-court-body>${cardFromInbox?trainingAssignmentRepHtml(assignmentPracticeRep,{onCourt:true})+trainingPackRepHtml(packPracticeRep,{onCourt:true})+trainingWeekRepHtml(weekPracticeRep,{onCourt:true})+trainingCoachCueHtml(coachPracticeCue,{onCourt:true}):''}${assignmentPracticeReceiptHtml(assignedSchedule(),{onCourt:true})}<div id="training-court-instructions" data-court-instructions ${courtPane==='instructions'?'':'hidden'}>${drillCourtGuideHtml(card,currentDrillPractice(),courtPosition,!skillCue(card))}`:''}
   ${onCourt&&!skillCue(card)?'':trainingCueHtml(card,skillCue(card))}
   ${onCourt?'':drillCoachingHtml(card,currentDrillPractice(),true,coachingOpen)}
   ${cardFromInbox&&!onCourt?trainingCoachCueHtml(coachPracticeCue):''}
@@ -922,6 +929,7 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
   const drillScroll=previousDrill?.scrollTop??0
   const openDrillFolds=Array.from(previousDrill?.querySelectorAll<HTMLDetailsElement>('[data-drill-fold][open]')??[],fold=>fold.dataset.drillFold)
   // Access checks may repaint progress after the weekly data arrives.
+  const progressScroll=dialog.querySelector('.progress-body')?.scrollTop??0
   const keepWeek=phase==='progress'&&dialog.querySelector<HTMLDetailsElement>('[data-player-week][open]')
   dialog.innerHTML=phase==='match-focus'?matchFocusHtml():phase==='inbox'?inboxHtml():phase==='progress'?progressScreenHtml():phase==='catalog'?catalogScreenHtml():phase==='modules'||phase==='module'?modulesScreenHtml(phase==='module'?practiceModule:null):phase==='card'&&selected?drillScreenHtml(selected):phase==='session'&&selected?sessionScreenHtml(selected,locked):phase==='warmup'&&selected?warmupScreenHtml(selected):planScreenHtml()
   if(phase==='inbox'&&inboxSection==='coach'&&requestedFeedbackId&&coachWork&&!coachBusy&&firstPartyBuild){
@@ -1088,7 +1096,10 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     if(weekOpen)void refreshDates()
    })
    const week=dialog.querySelector<HTMLDetailsElement>('[data-player-week]')
-   if(week&&keepWeek)week.replaceWith(keepWeek)
+   if(week&&keepWeek){
+    week.replaceWith(keepWeek)
+    dialog.querySelector<HTMLElement>('.progress-body')!.scrollTop=progressScroll
+   }
    else bindPlayerWeekRecap(dialog,client,owner,active,history,bindCards,bindRecapSchedule,(id,feedback)=>{
     if(!active()||phase!=='progress'||practiceCalendar?.isOpen())return
     if(feedback){
@@ -1135,7 +1146,15 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     }catch{if(present())status.textContent='Couldn’t check this assignment. Try again.'}
     finally{button.disabled=false}
    },jumpToWeek&&isReportPick(weekOrigin)?weekOrigin:'',weekAhead&&jumpToWeek&&!weekOrigin,invitePartner,
-   matchSource&&{posted:matchSource.posted,review:card=>{
+   matchSource&&{posted:matchSource.posted,weeklyReport:matchSource.weeklyReport?()=>{
+    if(!active()||phase!=='progress'||!dialog.open||practiceCalendar?.isOpen())return
+    dispose()
+    matchSource.weeklyReport?.()
+   }:undefined,compose:matchSource.compose?(id,name,body)=>{
+    if(!active()||phase!=='progress'||!dialog.open||practiceCalendar?.isOpen())return
+    dispose()
+    matchSource.compose?.(id,name,body)
+   }:undefined,review:card=>{
     if(!active()||phase!=='progress'||!dialog.open||practiceCalendar?.isOpen()||!matchSource.review(card))return false
     dispose()
     return true
@@ -1145,7 +1164,8 @@ export function openLevelUp(client:SupabaseClient,owner:string,current:()=>boole
     week.open=true
     requestAnimationFrame(()=>{
      if(active()&&week.isConnected&&week.open&&!week.querySelector('[data-week-content]')?.contains(document.activeElement)){
-      week.querySelector('summary')?.focus({preventScroll:true})
+      // Announce the screen without selecting the disclosure on touch entry.
+      dialog.querySelector<HTMLElement>('[data-progress-control="title"]')?.focus({preventScroll:true})
       week.scrollIntoView({block:'start'})
      }
     })

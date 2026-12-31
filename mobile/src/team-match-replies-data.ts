@@ -1,3 +1,4 @@
+import {strengthHeader,readStrength,type StrengthChange} from '../../lib/match-strengths'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {readLineupRoster,readTeamMatchReplies,type TeamMatchReplies,type TeamMatchReplyChange} from '../../lib/team-match-replies-contract'
@@ -17,7 +18,7 @@ async function matchRequest(client:SupabaseClient,owner:string,current:()=>boole
  const {data,error}=await client.auth.getSession()
  if(!room.manualFixture||error||data.session?.user.id!==owner||!current())throw new TeamNextMatchError('Your team access could not be confirmed.')
  const {teamName,leagueName,flight}=room
- const headers={Authorization:'Bearer '+data.session.access_token,...(firstPartyBuild&&withAccess?{[lineupAccessHeader]:'1'}:{})}
+ const headers={Authorization:'Bearer '+data.session.access_token,...(firstPartyBuild&&!body?{[strengthHeader]:'1'}:{}),...(firstPartyBuild&&withAccess?{[lineupAccessHeader]:'1'}:{})}
  const options={responseType:'json' as const,disableRedirects:true,connectTimeout:12000,readTimeout:15000}
  const query=new URLSearchParams({op:'match-replies',team:teamName,league:leagueName,flight,revision,arrivals:'1'})
  let response
@@ -82,6 +83,15 @@ export async function matchDeskRequest(client:SupabaseClient,owner:string,curren
   if(draft?.tactics)throw Error()
   return {replies,desk:{grant,roster,draft}}
  }catch{throw failure()}
+}
+
+export async function saveMatchStrength(client:SupabaseClient,owner:string,active:()=>boolean,room:TeamMatchRoom,revision:string,change:StrengthChange){
+ const unavailable=()=>new TeamNextMatchError('Couldn’t confirm your strength. Reload to check.')
+ const receipt=await matchRequest(client,owner,active,room,revision,unavailable,'Your reply changed. Reopen the match to check.',
+  {action:'share_match_strength',revision,change})
+ const note=readStrength(receipt.strength,change.reply)
+ if(!note||note.version!==change.id||note.skill!==change.skill)throw unavailable()
+ return note
 }
 
 export async function teamMatchRepliesRequest(client:SupabaseClient,owner:string,current:()=>boolean,

@@ -47,6 +47,11 @@ function playerActions(data:CoachGrowthOverview,filter?:PriorityFilter){
     <button type="button" class="secondary" data-priority-clear>All coaching tasks</button>`:''}`
 }
 export function coachGrowthOverviewHtml(data: CoachGrowthOverview | null, error: string,filter?:PriorityFilter) {
+  // A quiet day should leave the player search within reach. Never imply a partial roster was fully checked.
+  if(data&&!filter&&!data.limited&&!data.more&&!data.rows.length&&
+    !Object.values(data.counts).some(Boolean)&&data.priorities&&!data.priorities.some(row=>row.players)){
+    return '<section class="tiq-growth-attention coach-clear" aria-label="Coaching attention"><h3>Up next for your players</h3><p>You’re caught up. No coaching tasks are due.</p></section>'
+  }
   const labels = {feedback:'Review check-in', plan:'Plan practice', reassess:'Review progress'}
   return `<section class="tiq-growth-attention" aria-label="Coaching attention"><h3>Up next for your players</h3>${data ? `
     ${playerActions(data,filter)}

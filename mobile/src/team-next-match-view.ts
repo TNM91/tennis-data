@@ -30,6 +30,7 @@ import {calendarMatchExport,calendarMatchVenueHref,shiftCalendarDay} from './cal
 import {Browser} from './native-browser'
 import {exportCoachFile} from './native-coach-files'
 import {warmupPlan} from './team-day-insights'
+import {bindCourtFocus} from './court-focus'
 import {courtLabels,matchLineupFields,matchLineupMessage,plannedLineupHtml,lineupNames} from './team-match-lineup'
 import {courtCheckInRequest,saveTeamLineupReplyRequest,saveTeamMatchLineupRequest,teamMatchRepliesRequest} from './team-match-replies-data'
 import {canImportTeamSeason,teamNextMatchRequest,TeamNextMatchError,type TeamMatchRoom,type TeamNextMatchSchedule} from './team-room-data'
@@ -46,6 +47,8 @@ import {lineupCheckHtml} from './lineup-preflight'
 import {privateCourtReviewNavigationHtml,privateLineupReview,privateLineupReviewHtml} from './team-lineup-private-review'
 import {captainMatchStatus} from './captain-match-status'
 import {playerAssignmentSnapshot,playerAssignmentChanges,playerAssignmentUpdateHtml,type PlayerAssignmentUpdate} from './player-assignment-review'
+import {mountMatchStrength} from './match-strength-view'
+import {saveMatchStrength} from './team-match-replies-data'
 import {matchReplyRosterHtml,setMatchRosterFilter,type MatchRosterFilter} from './team-match-availability'
 import {openTeamMatchReminder} from './team-match-reminder-view'
 import {firstPartyBuild} from './build-scope'
@@ -83,6 +86,7 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
   <h3 id="team-match-replies-title" tabindex="-1">Can you play?</h3>
   <div class="team-match-reply-actions">${choices.map(([choice,label])=>
    `<button type="button" class="secondary" data-match-reply="${choice}" aria-pressed="${replies.own?.choice===choice}" ${busy||pending?'disabled':''}>${label}</button>`).join('')}</div>
+  ${firstPartyBuild&&replies.own?.choice==='in'&&replies.strength&&!busy&&!pending?'<div data-strength-slot></div>':''}
   ${matchReplyRosterHtml(replies,expanded,canRemind,canRemind&&firstPartyBuild)}
  </section>`
 }
@@ -572,7 +576,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
  const reply=async(change:TeamMatchReplyChange)=>{
   if(busy||!active()||!schedule)return
   const before=playerAssignmentSnapshot(schedule,replies,owner)
-  const refreshContext=Boolean(replies?.team||replies?.sharedLineup||returnFromOwnAvailability)
+  const refreshContext=Boolean((firstPartyBuild&&change.choice==='in')||replies?.team||replies?.sharedLineup||returnFromOwnAvailability)
   let assignmentReady=false,matchChanged=false
   busy=true;pendingReply=change;notice='Saving your reply…';render()
   try{
@@ -1362,6 +1366,23 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    ${!busy&&pendingConfirmation?'<button type="button" data-confirmation-retry>Retry same confirmation</button>':''}
    ${!confirmationReceipt&&!busy&&!draft&&(!lineup||pendingLineup||lineupConflict)&&(!confirmationReview||pendingConfirmation)&&(!publicationReview||pendingLineup)?`<button type="button" class="secondary" data-match-load>${reminderReloadNotice?'Recheck assignments':'Reload match'}</button>`:''}
    ${!lineup&&!confirmationReview&&!confirmationReceipt?`<button type="button" class="secondary" data-match-close ${busy?'disabled':''}>${draft?'Back to match':remindedRevision||shortageId?'Back to updates':'Close'}</button>`:''}`
+  if(firstPartyBuild&&schedule?.nextMatch&&shared&&ownIndex>=0&&!needsRecheck&&!busy&&replies?.own?.choice!=='out'){
+   bindCourtFocus(dialog,client,owner,active,schedule.nextMatch,shared)
+  }
+  const strengthSlot=dialog.querySelector<HTMLElement>('[data-strength-slot]')
+  if(strengthSlot&&schedule?.revision&&replies?.strength&&!needsRecheck){
+   const revision=schedule.revision,context=replies
+   const valid=()=>active()&&strengthSlot.isConnected&&!needsRecheck&&!busy&&context===replies&&revision===schedule?.revision
+   mountMatchStrength(strengthSlot,client,owner,replies.strength,valid,async change=>{
+    const note=await saveMatchStrength(client,owner,valid,room,revision,change)
+    if(valid()){
+     context.strength=note
+     const self=context.lineupRoster?.find(p=>p.id===owner)
+     if(self){if(note.skill)self.strength=note.skill;else delete self.strength}
+    }
+    return note
+   })
+  }
   const alerts=dialog.querySelector<HTMLDetailsElement>('[data-auto-alerts]')
   if(alerts&&schedule?.revision)connectMatchAlerts(alerts,client,owner,room,schedule.revision,()=>active()&&!needsRecheck&&!busy)
   const builder=dialog.querySelector<HTMLButtonElement>('[data-build-courts]')

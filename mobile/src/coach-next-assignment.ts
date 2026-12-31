@@ -34,7 +34,8 @@ export function createCoachNextAssignment(client:SupabaseClient,currentOwner:()=
    paint(work)
   })
  }
- const mountChallenge=(host:HTMLElement,owner:string,current:()=>boolean,open:(button:HTMLButtonElement,id:string,revision?:string)=>void,feedback:(button:HTMLButtonElement,id:string)=>void)=>{
+ const mountChallenge=(host:HTMLElement,owner:string,current:()=>boolean,open:(button:HTMLButtonElement,id:string,revision?:string)=>void,feedback:(button:HTMLButtonElement,id:string)=>void,
+  onWork?:(work:TrainingCoachWork|null)=>void)=>{
   const award=document.createElement('button')
   award.type='button'
   award.className='lab-medal-alert secondary'
@@ -43,6 +44,7 @@ export function createCoachNextAssignment(client:SupabaseClient,currentOwner:()=
   const active=()=>host.isConnected&&current()
   const paint=(work:TrainingCoachWork|null)=>{
    if(!active())return
+   onWork?.(work)
    const pending=work?medalReceipts(owner).unseen(work):[]
    const newest=pending[0]
    award.hidden=!newest

@@ -2,9 +2,15 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {matchDayPlan} from '../../mobile/src/tiq-game-plan'
 import {readMatchFocus,saveMatchFocus} from '../../mobile/src/tiq-match-focus'
 import {clearMonthlyGoal} from '../../mobile/src/monthly-goal'
-import type {ReviewCard} from '../../mobile/src/tiq-match-review'
+import {dailyFocus} from '../../mobile/src/daily-focus'
+import {readScorecardPractice} from '../level-up/scorecard-practice'
+import {practiceTarget} from '../../mobile/src/match-tactics'
+import {scorecardFocus,scorecardRecommendation,type ReviewCard} from '../../mobile/src/tiq-match-review'
 import {countedPractices} from '../../mobile/src/tiq-practice-progress'
 import {tiqSkills} from '../tiq-assessment-skills'
+import {eventBrief,playerProfile,profileDraft} from '../../mobile/src/player-intelligence'
+import {practiceProofHtml} from '../../mobile/src/match-practice-proof'
+import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
 
 const owner='player',today='2026-12-24',store=new Map<string,string>()
 const card=(id:string,changes:Partial<ReviewCard>={}):ReviewCard=>({
@@ -29,6 +35,51 @@ beforeEach(()=>{
  vi.stubGlobal('localStorage',{getItem:(k:string)=>store.get(k)??null,setItem:(k:string,v:string)=>store.set(k,v),removeItem:(k:string)=>store.delete(k)})
 })
 afterEach(()=>vi.unstubAllGlobals())
+
+describe('Opening play review',()=>{
+ it('offers a saved play only for a completed and unambiguous day and format',()=>{
+  const match=card('final',{calendar_match_id:'fixture'})
+  saveMatchFocus(owner,match.match_date,'doubles','serve')
+  expect(scorecardFocus(owner,match,[match,card('single',{format:'singles'})],today)?.id).toBe('serve')
+  expect(scorecardFocus(owner,match,[match,{...match,id:'copy'}],today)?.id).toBe('serve')
+  expect(scorecardFocus(owner,match,[match,card('second')],today)).toBeUndefined()
+  expect(scorecardFocus(owner,match,[match],'2026-12-21')).toBeUndefined()
+  expect(scorecardFocus('guest',match,[match],today)).toBeUndefined()
+  for(const score of ['W/O','4-2 RET','','6-2'])expect(scorecardFocus(owner,{...match,score},[],today)).toBeUndefined()
+ })
+ it('gives a doubles player a first volley target without changing the singles warm-up',()=>{
+  const doubles=practiceTarget('net','doubles','work')
+  expect(doubles).toContain('first volley low through the middle')
+  expect(practiceTarget('net','singles','work')).not.toContain('partner')
+  expect(practiceTarget('net','doubles','best')).not.toBe(doubles)
+ })
+ it('offers a different drill target for each verdict, consistently across My Lab and Calendar',()=>{
+  for(const skill of tiqSkills)for(const format of ['singles','doubles'] as const){
+   const m=card('play',{format})
+   const goals=new Set<string>()
+   for(const answer of ['best','work'] as const){
+    review(m,answer==='work'?skill.id:'',answer==='best'?skill.id:'')
+    const result=scorecardRecommendation(owner,m,[m])
+    expect(result.next).toBe(skill)
+    expect(result.target).toBe(practiceTarget(skill.id,format,answer))
+    expect(dailyFocus([m],today,false,null,owner)).toMatchObject({cardId:skill.drill.id,cue:result.target})
+    const scheduled={cardId:skill.drill.id,target:'Add pressure · '+result.target}
+    expect(readScorecardPractice(scheduled)).toEqual(scheduled)
+    expect(scheduled.target).not.toMatch(/held up|needs work|6-4|6-3/i)
+    goals.add(result.target!)
+   }
+   expect(goals.size).toBe(2)
+  }
+ })
+ it('keeps conflicting or stale answers out of the practice target',()=>{
+  const m=review(card('mixed'),'serve','serve')
+  const edited={...m,score:'6-1 6-1'}
+  for(const c of [m,edited]){
+   const {target,next}=scorecardRecommendation(owner,c,[c])
+   expect(target).toBe(next?.target)
+  }
+ })
+})
 
 describe('Match Day coaching',()=>{
  it('requires a distinct strength on multiple days and uses the matching format and account',()=>{
@@ -106,6 +157,36 @@ describe('Match Day coaching',()=>{
   expect(matchDayPlan(input,'singles','movement').followUp).toBeUndefined()
   const ambiguous={...input,cards:[first,{...first,id:'same-day'}]}
   expect(matchDayPlan(ambiguous,'singles','serve').followUp).toBeUndefined()
+  expect(matchDayPlan(ambiguous,'singles','serve').proof).toBeUndefined()
+  const before=review(card('before',{format:'singles',match_date:'2026-12-18'}),'serve')
+  expect(matchDayPlan({...input,cards:[before,first]},'singles','serve').proof).toMatchObject({
+   prior:'Needs work',answer:'Held up',reviewCard:undefined
+  })
+  const corrected={...first,score:'6-0 6-4',opponent:'Private rival'}
+  saveMatchFocus(owner,today,'singles','serve')
+  const profile=playerProfile(owner,[before,corrected],today,'singles',practices)
+  expect(profile.proof?.reviewCard?.id).toBe(first.id)
+  expect(profileDraft(profile,true,['focus','form','practice','style'])).not.toMatch(/Private rival|21\/30|6-0|Needs work|Held up/)
+  const event={date:today,time:'14:00',source:'competition',readiness:'Available',scorecardFormat:'singles',
+   competitionMatch:{opponent:'TBD'},title:'Final'} as CalendarOccurrence
+  const brief=eventBrief(owner,[before,first],today,event,'singles',practices)
+  expect(brief?.proof?.answer).toBe('Held up')
+  const rendered=practiceProofHtml(brief!.proof!)
+  expect(rendered).toMatch(/Before practice.*Needs work[\s\S]*21\/30[\s\S]*Held up/)
+  expect(rendered).not.toMatch(/6-4|data-practice-review/)
+  expect(eventBrief(owner,[before,first],today,{...event,scorecardFormat:undefined},'singles',practices)?.proof).toBeUndefined()
+  saveMatchFocus(owner,today,'singles',null)
+  const later=review(card('later',{format:'singles',match_date:today}),'serve')
+  expect(matchDayPlan({...input,cards:[later,corrected]},'singles','serve').proof).toMatchObject({
+   answer:'To review',reviewCard:corrected
+  })
+  const partial=review(card('partial',{format:'singles'}),'return')
+  expect(matchDayPlan({...input,cards:[partial]},'singles','serve').proof?.reviewCard).toBeUndefined()
+  const next={...practices[0],day:'2026-12-23',time:practices[0].time+3*86400000,sessionId:'next'}
+  expect(matchDayPlan({...input,practices:[...practices,next]},'singles','serve').proof).toMatchObject({
+   practice:next,answer:undefined,day:undefined,reviewCard:undefined
+  })
+  expect(matchDayPlan({...input,matchDate:'2027-02-01'},'singles','serve').proof).toBeUndefined()
   const custom=matchDayPlan({...input,takeaway:()=> 'serve-target-ladder'},'singles')
   expect(custom).toMatchObject({drillId:'serve-target-ladder',practice:undefined,followUp:undefined})
  })

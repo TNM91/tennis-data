@@ -31,7 +31,6 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
  const path=document.createElement('details')
  path.className='lab-player-path'
  path.hidden=true
- const labels=['My TiQ','Connect','Matches']
  path.innerHTML=`<summary><span><small>MY FIRST WEEK</small><strong></strong></span><span aria-hidden="true">${nativeActionIcon('down')}</span></summary>
   <div class="path-options">${goals.map((goal,i)=>`<button type="button" class="secondary" data-goal="${goal}"><span aria-hidden="true">${[websiteUi.icons.progress,websiteUi.icons.teams,websiteUi.icons.matchup][i]}</span>${['Rate my game','Invite a friend','Log a score'][i]}</button>`).join('')}</div>`
  starter.before(guide,choices)
@@ -89,7 +88,9 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   const complete=count>0&&count===step.steps.length
   guide.toggleAttribute('data-complete',complete)
   const icon=choices.querySelector(`[data-role="${week.role}"] .role-icon`)!
-  guide.querySelector('.week-icon')!.replaceChildren(icon.cloneNode(true))
+  const badge=guide.querySelector('.week-icon')!
+  if(week.goal==='connect')badge.innerHTML=websiteUi.icons.teams
+  else badge.replaceChildren(icon.cloneNode(true))
   guide.querySelector('small')!.textContent='First week · '+step.role
   guide.querySelector('h2')!.textContent=step.title
   guide.querySelector('p')!.textContent=step.hint
@@ -102,6 +103,7 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
    line.value=count
    progress.append(line,complete?'Complete':count+' of '+step.steps.length)
    if(personalized){
+    const labels=week.goal==='connect'?['Connect','Plan a hit']:['My TiQ','Connect','Matches']
     const track=document.createElement('div')
     track.className='path-trail'
     step.steps.forEach((done,i)=>{

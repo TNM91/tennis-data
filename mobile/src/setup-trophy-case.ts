@@ -82,7 +82,7 @@ export function mountSetupTrophyCase(
     <section class="lab-next-medal" aria-label="Next medal" hidden></section>
     <p role="status" tabindex="-1" data-setup-status></p>
     <div data-player-profile-card></div>
-    <section class="personal-medals"><button type="button" class="secondary" aria-expanded="false">Monthly medals</button><div role="status" hidden></div></section>
+    <section class="personal-medals"><button type="button" class="secondary trophy-action" aria-expanded="false"><span aria-hidden="true">${websiteUi.icons.tournaments}</span><span data-action-label>Monthly medals</span></button><div role="status" hidden></div></section>
     ${firstPartyBuild?challengeDisclosure(true):''}
     <div data-season-recap></div>
     <p role="status" data-medal-status hidden></p>
@@ -226,7 +226,7 @@ export function mountSetupTrophyCase(
     toggle.onclick=()=>{
       results.hidden=!results.hidden
       toggle.setAttribute('aria-expanded',String(!results.hidden))
-      toggle.textContent=results.hidden?'Monthly medals':'Close monthly medals'
+      toggle.querySelector('[data-action-label]')!.textContent=results.hidden?'Monthly medals':'Close monthly medals'
       void showMedals()
     }
     if(!results.hidden)void showMedals()

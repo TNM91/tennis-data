@@ -2,8 +2,9 @@ import type {Format} from '../../lib/tiq-performance'
 import {shiftCalendarDay} from './calendar-data'
 import {tennisDna,reviewAnswers,recurring} from './tiq-dna'
 import {evolution,changeText} from './tiq-evolution'
-import type {ReviewCard} from './tiq-match-review'
+import {scorecardRecommendation,type ReviewCard} from './tiq-match-review'
 import {progressMatches,fitsPractice,type CountedPractice} from './tiq-practice-progress'
+import type {WeeklyDrill} from './tiq-practice-impact'
 import {skillMonthLabel,type SkillMonth} from './skill-month'
 
 export function weekActivity(cards:readonly ReviewCard[],today:string,format?:Format){
@@ -21,11 +22,33 @@ export function weekReport(owner:string,cards:readonly ReviewCard[],today:string
  const dna=tennisDna(owner,cards,today,format)
  const trend=evolution(owner,cards,today,format)
  const {reviewed,held,work,missing}=reviewAnswers(owner,activity.week.rows)
- const strength=recurring(held),need=recurring(work)
- const priority=need??work[0]?.skill??dna.priority??strength??dna.focus
- const reason=need?'Repeated this week':work.length?'Latest practice need':dna.priority?'Recurring in your reviews':
-  strength?'Build on a strength':'From your match history'
- return {...activity,dna,trend,format,reviewed,missing,priority,reason,strength:strength!==need?strength:undefined}
+ // A more recent opposite answer replaces a focus. Never guess the order
+ // of two matches on the same day or turn a mixed answer into a strength.
+ const current=(answers:typeof held,other:typeof held)=>answers.filter(a=>{
+  const opposite=other.find(b=>b.skill===a.skill)
+  return !opposite||a.day>opposite.day
+ })
+ const strengths=current(held,work),needs=current(work,held)
+ const need=recurring(needs),strength=recurring(strengths)??strengths[0]?.skill
+ const focus=need??needs[0]?.skill
+ const priority=focus??strength??(reviewed?undefined:dna.priority??dna.focus)
+ const reason=need?'Repeated this week':focus?'Latest practice need':strength?'Build on a strength':
+  dna.priority?'Recurring in your reviews':'From your match history'
+ const signal=(skill:typeof priority,answers:typeof held)=>{
+  if(!skill)return
+  const hits=answers.filter(a=>a.skill===skill)
+  const day=hits[0]?.day
+  if(!day)return
+  const rows=activity.week.rows.filter(r=>r.match_date===day)
+  // The count still includes doubleheaders, but no link to a guessed match.
+  const match=rows.length===1?rows[0]:undefined
+  return {skill,day,match,count:hits.length}
+ }
+ const kept=signal(strength,held),workOn=signal(focus,work)
+ const latest=workOn??kept
+ const pick=latest?.match&&scorecardRecommendation(owner,latest.match,cards)
+ const detail=pick&&pick.next===priority?pick.debrief?.selected:undefined
+ return {...activity,dna,trend,format,reviewed,missing,priority,reason,strength,kept,workOn,detail}
 }
 export type WeekReport=ReturnType<typeof weekReport>
 
@@ -33,6 +56,27 @@ export function weekPractice(report:WeekReport,practices:readonly CountedPractic
  const compatible=practices.filter(p=>p.day<=report.today&&fitsPractice(p,report.format))
  const rows=compatible.filter(p=>p.day>=report.start)
  return {compatible,rows,days:new Set(rows.map(p=>p.day)).size}
+}
+
+// Compare accuracy only where the drill report matched the drill, setting,
+// difficulty and rep count. Show a gain separately from player feedback.
+export function weekGain(drills:readonly WeeklyDrill[]){
+ let gain:{row:WeeklyDrill;skill:WeeklyDrill['latest']['practice']['skill'];from:number;to:number}|undefined
+ for(const row of drills){
+  const rates=row.accuracy
+  if(!rates?.previous||!rates.change||rates.change<=(gain?gain.to-gain.from:0))continue
+  gain={row,skill:rates.latest.skill,from:rates.previous.percent,to:rates.recent.percent}
+ }
+ return gain
+}
+
+export function weeklyExercise(data:WeekReport,practice?:ReturnType<typeof weekPractice>|null){
+ const signal=data.workOn??data.kept
+ if(!signal||!data.detail)return
+ // The player may have already worked on this takeaway. In that case
+ // retain the measured progression and bring the cue back on match day.
+ if(practice?.compatible.some(p=>p.skill===signal.skill&&p.day>signal.day))return
+ return data.detail
 }
 
 // Closed set of aggregates. Never serialize a scorecard, coach link, free text or session.

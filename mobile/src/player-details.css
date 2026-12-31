@@ -1,0 +1,230 @@
+/* The assessment, first drill and rating tools share one reading order. */
+body[data-screen=lab] #app .lab-starter-tiq {
+ scroll-margin-block-start:calc(env(safe-area-inset-top,0px) + 16px);
+ background:linear-gradient(165deg,#0c2240,#07162b 64%);border:1px solid #365779;
+ border-radius:22px; container:tiq / inline-size;
+}
+#app .lab-starter-tiq .tiq-headline {
+ margin:-16px -16px 12px;padding:16px;min-inline-size:0;
+ background:linear-gradient(0deg,#0c2240 0%,transparent 45%),linear-gradient(90deg,#081a35 0%,#071c38ef 40%,transparent 82%),
+ var(--tiq-kit) right top / auto min(168px,100%) no-repeat,#031326;
+ border-radius:21px 21px 0 0;
+}
+#app .tiq-headline .starter-tiq-heading {display:block;max-width:61%}
+#app .tiq-headline h2 {font-size:1.45rem;letter-spacing:-.035em;line-height:1.15;color:white}
+#app .lab-starter-tiq p {font-size:.92rem;line-height:1.45}
+#app .tiq-headline p {color:#d1e2f7;font-size:.85rem}
+#app .tiq-headline .starter-tiq-level {align-items:baseline;gap:6px 12px}
+#app .tiq-headline .starter-tiq-score {font-size:3.55rem;line-height:1}
+#app .tiq-headline .tiq-scale {gap:4px;margin:4px 2px}
+#app .tiq-headline .tiq-scale>span {height:7px}
+#app .tiq-headline .tiq-milestone {font-size:.9rem}
+#app .tiq-headline #starter-tiq-date {margin-top:-6px}
+#app .lab-starter-tiq .starter-tiq-account-status:empty {display:none}
+#app .lab-starter-tiq .starter-tiq-focus {font-weight:700;margin:0 0 5px;padding:0;border:none;color:#adcbeb}
+#app .lab-starter-tiq .starter-tiq-focus strong {color:#b9ed44}
+#app .lab-starter-tiq .tiq-skill-goal {margin:4px 0}
+#app .tiq-next-action {display:flex;gap:8px;flex-wrap:wrap;margin-block:13px 6px}
+#app .tiq-next-action button {min-width:0;min-height:48px;flex:1 1 10rem;padding:11px;line-height:1.25;white-space:normal}
+#app .tiq-next-action .secondary {flex:0 1 auto}
+#app .lab-starter-tiq .lab-skill-track {margin-top:8px;padding:0;border:0}
+#app .lab-skill-track summary {display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none;font-size:1rem;color:#c4e5ff}
+#app .lab-skill-track summary::-webkit-details-marker {display:none}
+#app .lab-skill-track summary span {display:flex}
+#app .lab-skill-track summary svg {height:20px;width:20px}
+#app .lab-skill-track[open] summary svg {transform:rotate(180deg)}
+#app .lab-skill-track>div {margin:0;padding:12px 0;border:0;background:none;font-size:.94rem;gap:6px 12px}
+#app .lab-skill-track meter {margin:0;mask-image:repeating-linear-gradient(90deg,#000 0 calc(25% - 3px),transparent calc(25% - 3px) 25%);border-radius:4px}
+#app .lab-starter-tiq .lab-game {background:linear-gradient(110deg,#13305a,#0c203b);border:1px solid #335984;padding:12px;gap:7px}
+#app .lab-starter-tiq .lab-game button.secondary:not([data-tiq-performance]) {font-size:.92rem;min-height:44px}
+body[data-screen=lab] #app .lab-starter-tiq .lab-tiq-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;margin-block:8px}
+body[data-screen=lab] #app .lab-tiq-tools button.secondary {
+ grid-column:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:52px;
+ background:transparent;color:#d9eaff;border:0;border-bottom:1px solid #324c70;border-radius:0;box-shadow:none;
+ text-align:left;font-size:.9rem;padding:10px 0;
+}
+#app .lab-tiq-tools button:after {content:"";width:7px;height:7px;flex:none;border:solid #89c5ff;border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:5px}
+body[data-screen=lab] #app .lab-tiq-tools button:active {color:var(--premium-lime)}
+#app .lab-starter-tiq:not([data-lab-summary]) .tiq-headline {margin-bottom:0;min-height:80px}
+#app .lab-starter-tiq .starter-tiq-form {margin:0;padding-top:0}
+#app .lab-starter-tiq .starter-tiq-step {padding-top:0;margin-top:0}
+#app .starter-tiq-step h3 {font-size:1.18rem}
+#app .starter-tiq-step p:first-child {font-weight:700;color:#b5ed54}
+#app .starter-tiq-form label {font-size:.96rem}
+#app .starter-tiq-form .starter-tiq-actions:not(:has([data-starter-back])) button[type=submit] {flex:1 1 6em}
+#app .starter-tiq-form .starter-tiq-actions button {padding-inline:10px;min-height:46px}
+#app .starter-tiq-step progress {appearance:none;-webkit-appearance:none;background:#294a70;border:none;border-radius:5px;overflow:hidden;height:7px;margin-block:8px 14px}
+#app .starter-tiq-step progress::-webkit-progress-bar {background:#294a70}
+#app .starter-tiq-step progress::-webkit-progress-value {background:#b9ed44}
+@container tiq (max-width:19rem) {
+ body[data-screen=lab] #app .lab-starter-tiq .lab-tiq-tools {grid-template-columns:1fr}
+ #app .lab-starter-tiq .lab-game button.secondary {grid-column:1/-1}
+ #app .tiq-next-action .secondary {flex:1 1 100%}
+ #app .tiq-headline .starter-tiq-level strong {flex-basis:100%}
+ #app .lab-starter-tiq .tiq-headline {background-size:100% 100%,100% 100%,100% auto}
+ #app .tiq-headline .starter-tiq-heading {max-width:100%}
+ #app .tiq-headline .starter-tiq-heading p {margin-top:clamp(20px,calc(33cqi - 2.25rem),3.5rem)}
+}
+#app .tiq-next-action button {inline-size:auto}
+#app .tiq-headline .starter-tiq-level strong {text-shadow:0 1px 5px #020c19}
+#app .tiq-headline .starter-tiq-heading p {text-wrap:pretty}
+#app .tiq-headline .starter-tiq-score {color:var(--premium-lime)}
+
+/* Keep the review neutral until the player chooses an answer. */
+body .lab-scorecard-view .tiq-game-reflect {
+ border-color:#426c9d;background:linear-gradient(115deg,#133362,#0b203e 85%);padding:16px
+}
+body .lab-scorecard-view .tiq-game-reflect strong {font-size:1.19rem;line-height:1.24;margin:7px 0 10px}
+body .lab-scorecard-view .tiq-game-reflect [data-first-play]:not(:empty) {
+ border-inline-start:3px solid #85caff;padding-inline-start:11px;margin:12px 0;color:#dfedff
+}
+body .lab-scorecard-view .tiq-game-reflect [data-play-answer] button.secondary[data-reflect] {
+ background:#102748;border:1px solid #5985b3;color:white;min-height:48px;font-size:.95rem
+}
+body .lab-scorecard-view .tiq-game-reflect [data-play-answer] button[data-reflect]:active {border-color:#bcf04b}
+body .lab-scorecard-view .recap-practice [data-debrief] [role=group]:focus-visible {outline:2px solid #a2dbff;outline-offset:3px;border-radius:12px}
+body .lab-scorecard-view .recap-practice [data-debrief] {scroll-margin-top:calc(20px + env(safe-area-inset-top))}
+body .lab-scorecard-view .recap-practice [data-debrief]:not([hidden]) {
+ padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #466991
+}
+body .lab-scorecard-view .recap-practice [data-tip] .recap-next {letter-spacing:.11em;display:block;font-weight:750;font-size:.77rem}
+body .lab-scorecard-view .recap-practice [data-tip]>strong {display:block;font-size:1.2rem;margin-top:5px}
+body .lab-scorecard-view .recap-practice [data-tip] [data-practice-target] {margin-top:5px;line-height:1.5;color:#dfebff}
+body .lab-scorecard-view .recap-practice [data-tip] [data-review-actions] button {min-height:47px;font-size:.93rem;line-height:1.25}
+
+/* Check-in and private practice remain separate actions. */
+.training-dialog #training-inbox-coach .training-assignment-next {
+ background:linear-gradient(150deg,#143866,#0b203a 60%);padding:15px;border-radius:18px;
+}
+.training-dialog .training-assignment .coach-drill-link {
+ display:grid;gap:4px;margin-top:12px;padding-block:11px;border-top:1px solid #3c648c;color:white;font-size:1rem;
+}
+.training-dialog .training-assignment .coach-drill-link small {
+ font-size:.77rem;color:#c0f453;font-weight:700;letter-spacing:.08em;text-transform:uppercase
+}
+.training-dialog #training-inbox-coach .training-assignment p {font-size:.93rem;line-height:1.45}
+.training-dialog #training-inbox-coach .training-assignment .training-assignment-date {font-size:.85rem;color:#b4d8ff}
+.training-dialog #training-inbox-coach .training-assignment .training-assignment-proof {
+ margin:10px 0 14px;border-left:3px solid #89cbff;border-radius:0;background:transparent;padding:0 0 0 11px
+}
+.training-dialog #training-inbox-coach .training-assignment-proof strong {display:block;color:#afdfff}
+.training-dialog #training-inbox-coach .training-assignment-actions button {min-height:46px;font-size:.95rem}
+.training-dialog #training-inbox-coach .training-inbox-fold>summary {font-size:.92rem;line-height:1.4}
+.training-dialog #training-inbox-coach .training-inbox-note {font-size:.85rem;line-height:1.5;color:#cbdef6}
+dialog.coach-workspace-dialog:has([data-coach-roster])>.coach-workspace-header {
+ background:linear-gradient(90deg,#06162f 0%,#08244bd9 42%,#0819341c),
+  linear-gradient(#06162f 0%,transparent 47%) bottom / 100% min(100%,33.333cqi) no-repeat,var(--student-scene) right bottom / contain no-repeat,#06162f;
+ min-height:122px;display:grid;align-content:start;gap:8px
+}
+dialog.coach-workspace-dialog:has([data-coach-roster])>.coach-workspace-header h2{font-size:1.38rem;line-height:1.15}
+dialog.coach-workspace-dialog .coach-lanes {padding:14px;background:#0a1d35;border-color:#365a7d}
+dialog.coach-workspace-dialog .coach-lanes p {font-size:.9rem;color:#cde2fa}
+dialog.coach-workspace-dialog .coach-clear {margin:8px 0 0;padding:6px 0}
+dialog.coach-workspace-dialog .coach-clear h3 {margin:0;font-size:1.1rem}
+dialog.coach-workspace-dialog .coach-clear p {color:#b8d4ed;font-size:.9rem;margin:5px 0;line-height:1.4}
+dialog.coach-workspace-dialog .coach-roster-filter {margin-top:10px;padding-top:14px}
+dialog.coach-workspace-dialog .coach-roster-filter label {font-size:.9rem}
+dialog.coach-workspace-dialog .coach-roster-filter input[type=search] {font-size:1rem;min-height:46px}
+/* Published totals are shortcuts to the same filtered views as the tab row. */
+dialog.competitions-dialog:has(>.season-heading,>.event-heading,>.entry-hero),dialog.coach-workspace-dialog:has([data-coach-roster]) {container-type:inline-size}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) {
+ background:linear-gradient(90deg,#061932 4%,#071c39ea 36%,#06193205 90%),
+  linear-gradient(0deg,#061932,transparent 23%,transparent 77%,#061932) center/100% min(100%,33.3cqi) no-repeat,
+  var(--detail-scene) right center/contain no-repeat,#061932;
+ border:1px solid #3e638d;border-radius:18px;box-shadow:none
+}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) :is(h2,p,small) {
+ color:#f7fbff;text-shadow:0 1px 4px #020e1f,0 1px 10px #020e1f;text-wrap:pretty;max-width:70%;
+}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) small {color:#aedfff;font-size:.75rem}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading) p {color:#deebfc;line-height:1.46;margin-block:3px 0}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) small {display:block}
+dialog.competitions-dialog .event-heading p span {display:block}
+dialog.competitions-dialog .competition-hero.season-heading h2 {max-width:78%}
+dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) {padding:15px 14px}
+dialog.competitions-dialog .competition-hero-compact.event-heading :is(h2,p,small) {max-width:100%}
+dialog.league-entry-dialog form[data-entry-form] .entry-fields {border:0;border-radius:0;margin:4px 0 0;padding:6px 0;background:none;box-shadow:none}
+dialog.league-entry-dialog form[data-entry-form] .entry-fields legend {font-size:1.07rem;color:#f3f9ff;padding:0}
+dialog.league-entry-dialog form[data-entry-form] .entry-fields label {line-height:1.45;font-size:.94rem}
+dialog.league-entry-dialog form[data-entry-form] .entry-fields .rating-context {color:#c1d8ef;font-size:.86rem;line-height:1.45}
+dialog.league-entry-dialog form[data-entry-form] .entry-note {margin:0 0 10px;font-size:.92rem}
+dialog.competitions-dialog .competition-metrics[role=group] {
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;border:0;padding:0;margin-block:14px;background:none;overflow:visible
+}
+dialog.competitions-dialog .competition-metrics button.secondary {
+ display:flex;flex-direction:column;justify-content:center;align-items:center;
+ background:linear-gradient(160deg,#153567,#0c203b);color:#fff;gap:3px;
+ border:1px solid #385c86;border-radius:14px;min-width:0;width:100%;min-height:78px;
+ padding:9px 2px;margin:0;white-space:normal;line-height:1.2
+}
+dialog.competitions-dialog .competition-metrics button.secondary:active {border-color:#b7ed46}
+dialog.competitions-dialog .competition-metrics button.secondary strong {font-size:1.74rem;line-height:1.1;font-weight:760;font-variant-numeric:tabular-nums}
+dialog.competitions-dialog .competition-metrics button.secondary span {color:#d9edff;font-size:.82rem;font-weight:600;overflow-wrap:anywhere}
+dialog.competitions-dialog .competition-metrics button.secondary b {color:#c0ed67;font-size:1rem}
+dialog.competitions-dialog .competition-tabs button.secondary {min-height:44px}
+dialog.competitions-dialog .entry-hero {padding:14px 16px;margin-block:10px}
+dialog.competitions-dialog .entry-hero+p {font-weight:700}
+@media(max-width:365px){
+ dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) {
+  background-position:left top,right top,right top; background-image:linear-gradient(90deg,#061932 0%,#061932cc 32%,#06193210 85%),linear-gradient(0deg,#061932,transparent 38%),var(--detail-scene)
+ }
+ dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) :is(h2,p) {max-width:100%}
+ dialog.competitions-dialog .competition-hero:is(.season-heading,.event-heading,.entry-hero) small {min-height:calc(33.3cqi - 22px);max-width:66%;font-size:.69rem}
+ dialog.competitions-dialog>.competition-header:has(+ :is(.season-heading,.event-heading,.entry-hero)):not(.competition-header-compact) {
+  display:flex;align-items:stretch;flex-wrap:nowrap;gap:8px
+ }
+ dialog.competitions-dialog>.competition-header:has(+ :is(.season-heading,.event-heading,.entry-hero)):not(.competition-header-compact) button.secondary {
+  min-width:0;min-height:44px;white-space:normal;line-height:1.25;padding:8px 6px!important;font-size:.8rem!important
+ }
+ dialog.competitions-dialog>.competition-header:has(+ .entry-hero) button:first-child {flex-shrink:0;max-width:45%}
+ dialog.competitions-dialog>:is(.season-heading,.event-heading)+.competition-tabs {
+  display:flex;flex-wrap:wrap;gap:4px
+ }
+ dialog.competitions-dialog>:is(.season-heading,.event-heading)+.competition-tabs button.secondary {
+  flex:1 0 40%;padding-inline:3px!important
+ }
+ dialog.competitions-dialog>:is(.season-heading,.event-heading)+.competition-tabs:has(>:nth-child(5)) button.secondary {
+  flex-basis:28%
+ }
+ dialog.competitions-dialog .competition-metrics[role=group]{grid-template-columns:1fr;gap:0}
+ dialog.competitions-dialog .competition-metrics button.secondary{
+  flex-direction:row;min-height:48px;gap:12px;border:0;border-bottom:1px solid #37547c;border-radius:0;
+  justify-content:flex-start;background:transparent
+ }
+ dialog.competitions-dialog .competition-metrics button.secondary strong{font-size:1.2rem;min-width:2.25rem}
+ dialog.competitions-dialog .competition-metrics button.secondary span{display:flex;justify-content:space-between;align-items:center;flex:1;font-size:1rem}
+}
+
+/* Account anchors stay independent of the actions they lead to. */
+dialog.account-settings-dialog .account-settings-toolbar {gap:6px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+dialog.account-settings-dialog .account-settings-toolbar button {width:auto;min-width:44px;flex:0 1 auto;padding:9px 12px;font-size:.9rem}
+dialog.account-settings-dialog .account-settings-toolbar button.account-back-to-sections:not([hidden]) {
+ display:flex;align-items:center;justify-content:center;gap:6px;color:#b4ddff;border-color:transparent;background:none;padding-inline:4px
+}
+dialog.account-settings-dialog .account-back-to-sections svg {width:18px;height:18px;transform:rotate(180deg)}
+dialog.account-settings-dialog .account-section-links {gap:8px;margin-block:16px}
+dialog.account-settings-dialog .account-section-links button.secondary {
+ display:flex;align-items:center;text-align:start;justify-content:flex-start;gap:10px;
+ background:linear-gradient(130deg,#102c53,#091c36);border:1px solid #365e8c;
+ color:#edf6ff;min-height:62px;padding:12px 10px;border-radius:15px;
+ font-size:.91rem;line-height:1.25;overflow-wrap:anywhere
+}
+dialog.account-settings-dialog .account-section-links button.secondary:active {border-color:#b9ed44}
+.account-shortcut-icon,.account-shortcut-icon svg {display:flex;width:25px;height:25px;flex:none}
+dialog.account-settings-dialog .account-settings-body {container:settings / inline-size}
+dialog.account-settings-dialog .opening-screen-help {font-size:.88rem;line-height:1.5;color:#c6dcf3}
+dialog.account-settings-dialog [data-account-section=opening] button {margin-top:12px}
+dialog.account-settings-dialog [data-account-section=opening] label {font-size:.94rem}
+@container settings (max-width:18.5rem){
+ dialog.account-settings-dialog .account-section-links {grid-template-columns:1fr;gap:0}
+ dialog.account-settings-dialog .account-section-links button.secondary {
+  background:none;border:none;border-bottom:1px solid #334f76;border-radius:0;padding:9px 0;min-height:52px
+ }
+ dialog.account-settings-dialog .account-section-links button:after {content:"";width:8px;height:8px;flex:none;border:solid #a6d6ff;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 auto}
+}
+@media(max-width:365px){
+ dialog.account-settings-dialog .account-back-to-sections span{display:none}
+ dialog.account-settings-dialog .account-settings-toolbar button.account-back-to-sections:not([hidden]){background:#102644;border-color:#38597b}
+ dialog.account-settings-dialog .account-back-to-sections svg{width:22px;height:22px;flex:none}
+ dialog.account-settings-dialog .account-settings-toolbar {padding-inline:10px}
+}

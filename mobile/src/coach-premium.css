@@ -546,3 +546,32 @@ dialog.native-tactics-screen[open]{
 .coach-trends details small{font-size:.75rem;text-transform:uppercase}
 .coach-trends details small+strong{font-size:1rem}
 .coach-trends details small:last-of-type{margin-top:6px}
+
+.coach-workspace-dialog .coach-review-context.coach-drill-recipient{
+ padding:14px 16px;border:1px solid #406698;border-radius:16px;overflow-wrap:anywhere;
+ background:linear-gradient(122deg,#173b69,#0a213e);
+}
+.coach-workspace-dialog .coach-drill-recipient .stat-eyebrow{color:#bff15a}
+.coach-workspace-dialog .coach-drill-recipient p,.coach-workspace-dialog .coach-drill-notice{font-size:.9375rem;color:#c3d9ee}
+.coach-messages-screen .coach-direct-message button.secondary.coach-request-action{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;
+ width:100%;min-width:0;min-height:46px;margin:12px 0 0;border-radius:14px;
+ background:linear-gradient(120deg,#193961,#0c2340);border:1px solid #9fc852;color:#f2f9ff;
+ font-size:.94rem;font-weight:680;line-height:1.35;padding:11px 12px;white-space:normal;overflow-wrap:anywhere;
+}
+.coach-messages-screen .coach-request-action span{font-size:1.35rem;color:#c2f560}
+.coach-messages-screen .coach-premium-body select[data-connection]{
+ appearance:none;-webkit-appearance:none;
+ background:linear-gradient(45deg,transparent 48%,#a6cefa 50%) right 21px center / 6px 6px no-repeat,
+            linear-gradient(135deg,#a6cefa 48%,transparent 50%) right 15px center / 6px 6px no-repeat,#0b1d35;
+ border-radius:14px;padding-inline-end:36px;text-overflow:ellipsis;
+}
+.coach-messages-screen .coach-premium-body select[data-connection]:disabled{
+ background-image:none;padding-inline-end:12px;opacity:1;color:#c5dcf4;-webkit-text-fill-color:currentColor;
+}
+.coach-messages-screen [data-chat-form] textarea[name=body]{
+ field-sizing:content;box-sizing:border-box;max-block-size:min(15em,40vh);min-inline-size:0;
+}
+@supports not (field-sizing:content){
+ .coach-messages-screen [data-chat-form] textarea[name=body]:not(:empty){min-block-size:min(13em,38vh)}
+}
