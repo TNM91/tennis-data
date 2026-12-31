@@ -23512,7 +23512,7 @@ for(const width of [320,390])test('final match checklist refreshes all four chec
  expect(await writes()).toEqual([0,1,0,0])
 })
 
-test('final match checklist keeps a changed draft separate and opens the publication preview',async({page})=>{
+for(const via of ['checklist','shortcut'])test('final match checklist keeps a changed draft separate and opens the publication preview via '+via,async({page})=>{
  const {open,sheet,writes,match}=await openMatchChecklistFixture(page,390)
  await page.evaluate(()=>{
   const f=Reflect.get(window,'manualScheduleFixture')
@@ -23522,7 +23522,11 @@ test('final match checklist keeps a changed draft separate and opens the publica
  await open.click()
  await expect(sheet).toContainText('Earlier lineup only')
  await expect(sheet.locator('[data-state=done]')).toHaveCount(0)
- await sheet.getByRole('button',{name:/Lineup publication/}).click()
+ const publish=sheet.getByRole('button',{name:/^Lineup publication\. Needs attention/})
+ const shortcut=sheet.getByRole('button',{name:/^Next up · Lineup publication/})
+ await expect(publish).toBeVisible()
+ await expect(shortcut).toBeVisible()
+ await (via==='shortcut'?shortcut:publish).click()
  await expect(match.locator('.team-lineup-publish-preview h3')).toBeFocused()
  await expect(match.locator('[data-publish-lineup]')).toBeVisible()
  expect(await writes()).toEqual([0,0,0,0])
@@ -23569,10 +23573,14 @@ test('final match checklist discards a lineup changed between captain and Match 
  expect(await writes()).toEqual([0,0,0,0])
 })
 
-test('final match checklist directs the captain to players who need attention',async({page})=>{
+for(const via of ['checklist','shortcut'])test('final match checklist directs the captain to players who need attention via '+via,async({page})=>{
  const {open,sheet,match,writes}=await openMatchChecklistFixture(page,390)
  await open.click()
- await sheet.getByRole('button',{name:/Player confirmations/}).click()
+ const players=sheet.getByRole('button',{name:/^Player confirmations\. Needs attention/})
+ const shortcut=sheet.getByRole('button',{name:/^Next up · Player confirmations/})
+ await expect(players).toBeVisible()
+ await expect(shortcut).toBeVisible()
+ await (via==='shortcut'?shortcut:players).click()
  await expect(match.locator('[data-assignment-view=attention]')).toHaveAttribute('aria-pressed','true')
  await expect(match.getByRole('list',{name:'Assignment responses'})).toContainText('Needs a change')
  expect(await writes()).toEqual([0,0,0,0])
@@ -24397,6 +24405,7 @@ for(const width of [320,390,820])test('Discovery tabs align and clear searches w
 
 for(const width of [320,390,768])test('Main tabs have distinct tennis headers at '+width,async({page},info)=>{
  await useFirstPartyNavigation(page)
+ await page.clock.setFixedTime(new Date(2026,11,30,12))
  await page.setViewportSize({width,height:844})
  await page.goto(origin+(width===320?'/?large=1':'/'))
  const nav=page.getByRole('navigation',{name:'Main navigation'})
@@ -24431,6 +24440,7 @@ for(const width of [320,390,768])test('Main tabs have distinct tennis headers at
    return image.naturalWidth===3*image.naturalHeight&&el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1
   },file)).toBe(true)
   if(tab==='My Lab'){
+   await expect(header.getByRole('button',{name:/^Find my TiQ/})).toBeEnabled()
    const daily=page.locator('.lab-today')
    await expect(daily.locator('[data-today-state]')).not.toContainText('Checking your calendar')
    await expect(daily.getByRole('heading',{name:'Your tennis today'})).toBeInViewport()
