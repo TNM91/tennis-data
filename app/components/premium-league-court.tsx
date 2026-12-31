@@ -15,10 +15,11 @@ export default function PremiumLeagueCourt({ className = '' }: { className?: str
         />
         <div className={styles.netWatermark}>
           <Image
-            src="/brand/masters/tenaceiq-full-dark-ui.svg"
+            src="/brand/web/home-watermark.png?v=20261222-b2-v3"
             alt=""
             width={240}
-            height={68}
+            height={171}
+            sizes="(max-width: 760px) 36px, 56px"
           />
         </div>
       </div>
