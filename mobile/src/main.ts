@@ -341,7 +341,7 @@ function resumeAppLink(){
   const link=appLinks.take(owner);if(!link)return
   if(link.kind==='schedule-confirmation'){openLinkedSchedule(link,owner);return}
   if(link.kind==='chat'){openTeamRoom(link.scope);return}
-  showHub(link.kind==='league'||link.kind==='tournament'?'compete':'more')
+  showHub(link.kind==='league'||link.kind==='league-subs'||link.kind==='tournament'?'compete':'more')
   const visit=revision,current=()=>visit===revision&&owner===session?.user.id
   if(link.kind==='coach-invite')coachWorkspace=openCoachConnection(client,owner,current,undefined,undefined,link.href)
   else if(link.kind==='team-invite')launchTeamInvite(link.href)
@@ -349,6 +349,7 @@ function resumeAppLink(){
    playerChats=openPlayerChats(client,owner,current,()=>{playerChats=null;if(current())openTeamRoom()},
     link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,practice:link.practice,exhibition:link.exhibition,closeToSource:!!(link.hit||link.practice||link.exhibition)})
   }
+  else if(link.kind==='league-subs')competitions=openCompetitions(client,owner,current,'mine',undefined,undefined,undefined,'',undefined,'',undefined,link)
   else if(link.kind==='league')competitions=openCompetitions(client,owner,current,'discover',()=>openTeamRoom(),undefined,undefined,link.id)
   else if(link.kind==='tournament')tournaments=openTournaments(client,owner,current,()=>{tournaments=null},undefined,undefined,'Close',link.id)
   else sharedMatch=openSharedMatch(client,owner,current,link.id)
@@ -721,6 +722,7 @@ function launchUpdates(trigger:HTMLElement){
   if(link.kind==='player-invite'||link.kind==='player-chat')return openPlayerChats(client,owner,active,()=>button.focus(),
    link.kind==='player-invite'?{token:link.token,closeToSource:true}:{room:link.id,hit:link.hit,exhibition:link.exhibition,
      practice:link.practice,closeToSource:!!(link.hit||link.exhibition||link.practice)})
+  if(link.kind==='league-subs')return openCompetitions(client,owner,active,'mine',undefined,undefined,button,'',undefined,'',undefined,link)
   if(link.kind==='league')return openCompetitions(client,owner,active,'discover',()=>{leave();guardNavigation(()=>{if(current())openTeamRoom()})},undefined,button,link.id)
   if(link.kind==='tournament')return openTournaments(client,owner,active,()=>{},undefined,button,'Back to updates',link.id)
   if(link.kind==='schedule-confirmation')return openScheduleAcknowledgement(client,owner,link.source,link.resource,active,o=>CapacitorHttp.request(o),button)

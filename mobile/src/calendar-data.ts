@@ -11,6 +11,7 @@ import {eventCalendarStart,isValidCalendarDate} from '../../lib/calendar-date'
 import {resolveCalendarLocation} from '../../lib/calendar-location'
 import {buildPracticeCalendarRange} from '../../lib/captain-practice-rsvp'
 import type {CalendarTeamPractice} from '../../lib/native-calendar-practices-contract'
+import {leagueSubCalendarHeader} from '../../lib/league-sub-contract'
 import {firstPartyBuild} from './build-scope'
 import {practiceCalendarDetails,practiceMinutes} from './group-practice-calendar'
 import {teamLeagueLabel,privateTeamRoomId} from '../../lib/private-team-contract'
@@ -86,7 +87,7 @@ export async function calendarRequest(client:SupabaseClient,owner:string,current
  const session=await own()
  const endpoint=firstPartyBuild?'https://www.tenaceiq.com/api/mobile/first-party/calendar':'https://www.tenaceiq.com/api/mobile/calendar'
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
- if(firstPartyBuild)headers[practiceCompletionHeader]='1'
+ if(firstPartyBuild){headers[practiceCompletionHeader]='1';headers[leagueSubCalendarHeader]='1'}
  if(intent)headers['Content-Type']='application/json'
  else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1';headers[groupPracticesHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})

@@ -1,7 +1,7 @@
 /* Shared surfaces for the five native tabs and their detail views. */
 .lab-starter-tiq {--tiq-kit:url("./brand/tennis/playerkit-v1.webp")}
 .coach-workspace-dialog {--student-scene:url("./brand/tennis/coach-v4.webp")}
-.competitions-dialog {--detail-scene:url("./brand/tennis/leagues-v4.webp")}
+.competitions-dialog,.ls-sheet {--detail-scene:url("./brand/tennis/leagues-v4.webp")}
 .tournaments-dialog {--detail-scene:url("./brand/tennis/tournaments-v4.webp")}
 body[data-screen] {
  --shell-edge:#80b4ef42;

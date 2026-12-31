@@ -4,6 +4,7 @@ import { verifiedAccount, accountClient, accountResponse, readAccountJson } from
 import { supabaseKey } from './supabase-public-config'
 import { seasonHeader, calendarId, calendarIntent, calendarRange, calendarTeamMatchesHeader, firstPartyPersonalCalendarId, TEAM_MATCH_DATES_UNAVAILABLE, CHAT_HIT_DATES_UNAVAILABLE } from './native-calendar-contract'
 import { CalendarFault, calendarPersonal, loadNativeCalendar, respondNativeCalendar, writeCalendarPersonal } from './native-calendar'
+import {leagueSubCalendarHeader} from './league-sub-contract'
 import { loadFirstPartyCalendarCompetitions } from './first-party-calendar'
 import { loadCalendarTeamMatches, loadSeasonCalendar } from './first-party-team-schedule'
 import { chatHitsHeader, readCalendarChatHits } from './chat-hit-contract'
@@ -68,9 +69,11 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
   try {
     const client = accountClient(supabaseKey, account.token)
     completionClient=client
+    const competitionDates:typeof loadFirstPartyCalendarCompetitions=request.headers.get(leagueSubCalendarHeader)==='1'
+      ? (db,user)=>loadFirstPartyCalendarCompetitions(db,user,true) : loadFirstPartyCalendarCompetitions
     if (intent?.action === 'respond') {
       const result = firstParty
-        ? await respondNativeCalendar(client, owner, intent, loadFirstPartyCalendarCompetitions)
+        ? await respondNativeCalendar(client, owner, intent, competitionDates)
         : await respondNativeCalendar(client, owner, intent)
       return json({ ok: true, owner, ...result })
     }
@@ -79,7 +82,7 @@ export async function handleNativeCalendar(request: Request, write: boolean, fir
     if (!firstParty) return json({ ok: true, ...await loadNativeCalendar(client, owner, range!) })
     const withSeason=request.headers.get(seasonHeader)==='1'&&request.headers.get(calendarTeamMatchesHeader)==='1'
     const [base, legacyMatches, chatHits, practiceDates, shared, groupPractices] = await Promise.all([
-      loadNativeCalendar(client, owner, range!, loadFirstPartyCalendarCompetitions),
+      loadNativeCalendar(client, owner, range!, competitionDates),
       !withSeason&&request.headers.get(calendarTeamMatchesHeader) === '1' ? (async () => {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
         return key ? loadCalendarTeamMatches(accountClient(key), owner, range!) : null

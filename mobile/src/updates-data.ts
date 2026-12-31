@@ -225,6 +225,8 @@ export function updateAction(row:InternalNotification):UpdateAction|null{
       if(planId&&planId.length<=240&&!/[\u0000-\u001f\u007f]/.test(planId))return {kind:'coach-plan',planId,label:'Open coach update'}
     }
     if(firstPartyBuild){
+      if(row.notificationType==='schedule'&&!row.scheduleEventId&&!row.conversationId&&href==='/explore/leagues/tiq/sub-invite')
+        return {kind:'link',link:{kind:'league-subs'},label:'Open League subs'}
       const leagueNotice=row.notificationType==='system'&&!row.conversationId&&!row.scheduleEventId
       const entry=leagueNotice?leagueEntryUpdateLink(u):undefined
       if(entry)return {kind:'league-entry',...entry,label:'Open league entry'}

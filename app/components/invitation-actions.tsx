@@ -3,7 +3,7 @@ import { invitationImage } from '@/lib/invitation-preview'
 import styles from './invitation-actions.module.css'
 
 export function InvitationActions({kind,title,detail,actions}: {
-  kind: 'play'|'app'
+  kind: 'play'|'app'|'availability'
   title: string
   detail: string
   actions: Array<{label:string, href:string}>

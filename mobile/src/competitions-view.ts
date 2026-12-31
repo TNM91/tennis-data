@@ -1,3 +1,4 @@
+import {leagueSubCall,openLeagueSubs} from './league-subs-view'
 import {operationsSend} from './native-operations-transport'
 import {openSandboxEntries} from './sandbox-entries-view'
 import {openScheduleAcknowledgement,type ScheduleRoundReturn} from './schedule-acknowledgement-view'
@@ -76,7 +77,7 @@ export function competitionSeasonHtml(d:OfficeDetail,view:View,today?:string,fil
  if(view==='participants')return leagueParticipantsViewHtml(d,listFilters,false)
  return leagueStandingsViewHtml(d,listFilters)
 }
-export function openCompetitions(client:SupabaseClient,owner:string,current:()=>boolean,initial:CompetitionScope='mine',onChats?:()=>void,send?:ScenarioSend,trigger?:HTMLElement,initialLeague='',calendarEntry?:{matchId?:string;fromUpdates?:true},initialQuery='',openPersonal?:(seed:CalendarScorecardSeed)=>void){
+export function openCompetitions(client:SupabaseClient,owner:string,current:()=>boolean,initial:CompetitionScope='mine',onChats?:()=>void,send?:ScenarioSend,trigger?:HTMLElement,initialLeague='',calendarEntry?:{matchId?:string;fromUpdates?:true},initialQuery='',openPersonal?:(seed:CalendarScorecardSeed)=>void,subLink?:{token?:string}){
  const previous=trigger||(document.activeElement instanceof HTMLElement?document.activeElement:null),dialog=document.createElement('dialog')
  dialog.className='captain-lineup-dialog competitions-dialog';dialog.setAttribute('aria-label','Competitions')
  const fromFinder=!!initialLeague&&trigger?.dataset.openEvent===initialLeague
@@ -97,6 +98,8 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let decisions:ReturnType<typeof openLeagueDecisions>|null=null
  let entryContacts:ReturnType<typeof openLeagueEntryContacts>|null=null
  let acknowledgement:ReturnType<typeof openScheduleAcknowledgement>|null=null
+ let subs:ReturnType<typeof openLeagueSubs>|null=null
+ let subCards:Promise<Awaited<ReturnType<typeof leagueSubCall>>>|undefined,subLeague=''
  let scheduleRequests:ReturnType<typeof openScheduleRequests>|null=null
  let delay:ReturnType<typeof openWeatherDelay>|null=null
  let samples:ReturnType<typeof openSandboxEntries>|null=null
@@ -107,9 +110,9 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  let tournaments:ReturnType<typeof openTournaments>|null=null
  let courtDesk:ReturnType<typeof openCaptainCourtScores>|null=null
  const active=()=>!disposed&&current()
- const childToolOpen=()=>!!official||[samples,scores,scheduler,acknowledgement,scheduleRequests,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
+ const childToolOpen=()=>!!official||[samples,scores,scheduler,acknowledgement,subs,scheduleRequests,delay,teamEvidence,entry,decisions,entryContacts,tournaments,courtDesk].some(tool=>tool?.isOpen())
  const scoreActionsActive=()=>active()&&!busy&&!childToolOpen()
- const dispose=()=>{if(disposed)return;disposed=true;version++;scheduleRequests?.dispose();scheduleRequests=null;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
+ const dispose=()=>{if(disposed)return;disposed=true;version++;subs?.dispose();subs=null;scheduleRequests?.dispose();scheduleRequests=null;entryContacts?.dispose();entryContacts=null;samples?.dispose();samples=null;acknowledgement?.dispose();acknowledgement=null;delay?.dispose();delay=null;resultPractice?.dispose();resultPractice=null;official?.remove();official=null;scores?.dispose();scores=null;scheduler?.dispose();scheduler=null;courtDesk?.dispose();courtDesk=null;teamEvidence?.dispose();teamEvidence=null;tournaments?.dispose();tournaments=null;entry?.dispose();entry=null;decisions?.dispose();decisions=null;snapshot=null;dialog.remove();if(current()&&previous?.isConnected)previous.focus({preventScroll:true})}
  const focus=()=>((selected?dialog.querySelector<HTMLElement>('[data-competition-content] h3'):null)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  function returnToPriorities(){
   if(!scoreActionsActive()||!priorityMatchReturn)return
@@ -146,6 +149,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
  const back=()=>{
   if(!active()){dispose();return true}
   if(samples?.isOpen())return samples.back()
+  if(subs?.isOpen())return subs.back()
   if(scheduleRequests?.isOpen())return scheduleRequests.back()
   if(acknowledgement?.isOpen())return acknowledgement.back()
   if(delay?.isOpen())return delay.back()
@@ -194,6 +198,13 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   sheet.onclose=()=>{resultPractice?.dispose();resultPractice=null;sheet.remove();if(official===sheet)official=null;if(active())trigger.focus({preventScroll:true})}
   document.body.append(sheet);sheet.showModal()
  }
+ const showSubs=(button?:HTMLElement,match?:string,token?:string)=>{
+  if(!firstPartyBuild||guest||!active()||subs?.isOpen())return
+  subs=openLeagueSubs(client,owner,active,send??operationsSend,{league:selected||undefined,match,trigger:button,token},changed=>{
+   subs=null;subCards=undefined
+   if(active()&&changed)void load()
+  })
+ }
  const render=(roundEntry?:ScheduleRoundReturn)=>{
   let pendingRound=roundEntry
   if(!active())return
@@ -203,6 +214,8 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   const scoreDemo=firstPartyBuild&&snapshot?.scoreReviewDemo===true
   const entryAvailable=!guest&&!!d&&!scoreDemo
   const canReviewEntries=firstPartyBuild&&!guest&&snapshot?.canReviewEntries===true
+  const leagueSubs=firstPartyBuild&&!guest&&d?.league.format==='individual'&&!d.league.testMode&&d.league.status==='active'
+  const subButton='<button type="button" class="secondary competition-entry-open" data-league-subs>League subs →</button>'
   const canSchedule=firstPartyBuild&&!guest&&snapshot?.canScheduleMatches===true
   const canPostpone=firstPartyBuild&&!guest&&snapshot?.canPostponeMatches===true
   const canOpenScores=firstPartyBuild&&!guest&&snapshot?.canOpenLeagueScores===true
@@ -233,6 +246,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
    (scoreDemo&&view==='home'?'<p class="entry-note">Private TestFlight practice league. Submit from Schedule, then review the scorecard on this same account.</p>':'')+
    (d.league.testMode?'<p class="entry-note">Private test · Only you can open this league.</p>'+(!d.participants.length&&canReviewEntries&&!busy?'<button type="button" class="secondary" data-competition-samples>Load sample participants</button>':''):'')+
    (!entryAvailable||compactDetail?'':competitionEntryActionHtml('league'))+
+   (leagueSubs&&view==='home'?subButton:'')+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-decisions>Review entry requests</button>':'')+
    (canReviewEntries?'<button type="button" class="secondary competition-entry-open" data-competition-entry-contacts>Review entry contacts</button>':'')+
    (canSchedule&&view==='fixtures'?'<div class="league-scheduler-actions"><button type="button" data-competition-schedule-add>Schedule match</button><button type="button" class="secondary" data-competition-schedule-manage>Manage schedule</button><button type="button" class="secondary" data-competition-delay>Weather delay</button></div>':'')+
@@ -256,12 +270,36 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
     <button type="button" class="secondary" data-competition-scope="mine" aria-pressed="${scope==='mine'}" ${busy?'disabled':''}>Your entries</button>
     <button type="button" class="secondary" data-competition-scope="discover" aria-pressed="${scope==='discover'}" ${busy?'disabled':''}>Browse leagues</button>
    </div>`})+
+   (firstPartyBuild&&!guest&&scope==='mine'?subButton:'')+
    (snapshot?(noMatches?'':competitionCardsHtml(snapshot))+(snapshot.moreLeagues?'<p class="rating-context">Showing up to 20 recently updated leagues. Search a league name to narrow the list.</p>':'')+(snapshot.moreConnections?'<p class="rating-context">Your connected-entry sample is limited; some older entries may be missing.</p>':''):'')+
    (scope==='mine'?'<details class="competition-list-help"><summary>Which leagues appear here?</summary><p>'+(
     firstPartyBuild?'Public seasons you created and your submitted entries.':'Public seasons you created, your submitted entries and entries matched to your linked player. Private organizer seasons remain in League Office.'
    )+'</p></details>':'<p class="rating-context">Discover public TiQ team and player leagues.'+(firstPartyBuild?'':' Imported USTA league summaries remain in Explore → Leagues.')+'</p>')+
    (guest?'':'<button type="button" class="secondary competition-entry-open" data-competition-tournaments>Browse tournaments →</button>')
   )+competitionLoadNoticeHtml('league',notice,busy)+(snapshot?'<p class="competition-checked">Checked '+html(new Date(snapshot.checkedAt).toLocaleString())+' · refresh for changes.</p>':'')
+  dialog.querySelector<HTMLElement>('[data-league-subs]')?.addEventListener('click',e=>showSubs(e.currentTarget as HTMLElement))
+  if(leagueSubs&&view==='fixtures'&&!busy){
+   const cards=Array.from(dialog.querySelectorAll<HTMLElement>('[data-competition-schedule-match]'))
+   if(subLeague!==selected){subCards=undefined;subLeague=selected}
+   if(cards.length){
+    const query=subCards??=leagueSubCall(client,owner,active,send??operationsSend,{action:'inbox',league:selected})
+    void query.then(data=>{
+     if(!active()||subCards!==query)return
+     for(const card of cards){
+      const id=card.dataset.competitionScheduleMatch
+      if(!card.isConnected||!id)continue
+      const slot=data.slots?.find(s=>s.match===id)
+      if(!slot)continue
+      const button=document.createElement('button')
+      button.type='button';button.className='secondary';button.dataset.leagueSubMatch=id
+      const pending=data.requests?.some(r=>r.place.match===id&&(r.state==='invited'||r.state==='review'))
+      button.textContent=pending?'View sub request':slot.manager?'Manage subs':'Find a sub'
+      button.onclick=()=>showSubs(button,id)
+      card.append(button)
+     }
+    }).catch(()=>{if(subCards===query)subCards=undefined})
+   }
+  }
   const tournamentLink=dialog.querySelector<HTMLButtonElement>('[data-competition-tournaments]')
   if(tournamentLink)tournamentLink.onclick=()=>{if(tournaments?.isOpen())return;tournaments=openTournaments(client,owner,active,()=>{tournaments=null},send,tournamentLink)}
   dialog.querySelector('[data-competition-back]')?.addEventListener('click',back)
@@ -550,6 +588,7 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   dialog.querySelector('[data-competition-chats]')?.addEventListener('click',()=>{dispose();onChats?.()})
  }
  const load=async(returning?:ReturnPosition,fromSearch=false)=>{
+  subCards=undefined
   if(!active())return
   const attempt=++version,valid=()=>active()&&version===attempt;busy=true;snapshot=null;confirmations=null;previewCache=null;notice='Loading your competition records…';render()
   try{
@@ -606,5 +645,6 @@ export function openCompetitions(client:SupabaseClient,owner:string,current:()=>
   }}
  }
  dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();void load()
+ if(subLink)showSubs(undefined,undefined,subLink.token)
  return {dispose,isOpen:()=>!disposed,back}
 }

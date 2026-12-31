@@ -19,7 +19,23 @@ function playerKey(name: unknown) {
   return typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() : ''
 }
 
-export async function loadFirstPartyCalendarCompetitions(db: SupabaseClient, owner: string): Promise<NativeCalendarCompetition[]> {
+// A one-match sub has no season entry. The RPC sees only auth.uid() and
+// returns the current assignment, never the original invitation snapshot.
+async function confirmedSubDates(db:SupabaseClient,owner:string):Promise<NativeCalendarCompetition[]>{
+  const result=await db.rpc('native_my_league_sub_dates',{}, {get:true}).retry(false)
+  return rows(result,100).flatMap((value):NativeCalendarCompetition[]=>{
+    const row=value as Record<string,unknown>
+    const {league,match,title,day,at_time:time,location,zone,opponent,weekly}=row
+    if(row.owner!==owner||typeof weekly!=='boolean'||typeof league!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(league)
+      ||typeof match!=='string'||!/^[a-f0-9-]{36}$/.test(match)||typeof title!=='string'||typeof day!=='string'
+      ||typeof time!=='string'||!/^\d\d:\d\d$/.test(time)||typeof zone!=='string'||typeof location!=='string'||typeof opponent!=='string')return []
+    return [{id:'league:'+league+':'+match,kind:'league',eventType:'match',competitionId:league,competitionName:title,
+      date:day,time,timeZone:zone,location,opponent,title:weekly?'Weekly doubles · Sub':'Sub vs '+opponent,
+      detail:'Approved substitute',href:'',status:'Confirmed',...(weekly?{}:{publishedView:{id:league}})}]
+  })
+}
+
+export async function loadFirstPartyCalendarCompetitions(db: SupabaseClient, owner: string, includeSubs=false): Promise<NativeCalendarCompetition[]> {
   const leagues = readReviewedRevisions(process.env.TIQ_FIRST_PARTY_LEAGUE_APPROVALS, 'detail')
   const tournaments = readTournamentApprovals(process.env.TIQ_FIRST_PARTY_TOURNAMENT_APPROVALS)
   const demoId = testflightTournamentId(owner)
@@ -62,6 +78,7 @@ export async function loadFirstPartyCalendarCompetitions(db: SupabaseClient, own
   if (tournamentEntries.some(entry => entry.tournament_id === demoId)) parents.push({ id: demoId, event_id: null })
 
   const tasks = [
+    ...(includeSubs?[()=>confirmedSubDates(db,owner)]:[]),
     ...leagueIds.map(id => async (): Promise<NativeCalendarCompetition[]> => {
       const { detail, publishedSchedule } = await loadNativeCompetitions(db, owner, 'discover', '', id, leagues, false, true)
       if (!detail || detail.moreParticipants || detail.moreFixtures) return []

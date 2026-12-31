@@ -1,0 +1,60 @@
+/* League subs share the court artwork, typography and colors of Compete. */
+body dialog.ls-sheet{
+ color-scheme:dark;--muted:#b6cbe5;--hair:#355173;--accent:#b7ef46;
+ width:min(100%,32rem);max-width:100%;height:min(100dvh,58rem);max-height:100dvh;
+ padding:0;margin:auto;border:1px solid #304e76;border-radius:24px;overflow:hidden;color:#f5f9ff;
+ background:linear-gradient(156deg,#102952,#07172e 37%,#061427 90%);font:inherit;text-align:left
+}
+body dialog.ls-sheet[open]{display:flex;flex-direction:column}
+body dialog.ls-sheet::backdrop{background:#010917c9}
+body dialog.ls-sheet *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+body dialog.ls-sheet [hidden]{display:none}
+body dialog.ls-sheet header{display:flex;width:100%;max-width:none;margin:0;flex:none;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--hair);background:#08192ff2}
+body dialog.ls-sheet h2,body dialog.ls-sheet h3{color:#fff;margin:0;font-size:1.2rem;font-weight:740;line-height:1.19;letter-spacing:-.025em}
+body dialog.ls-sheet h2{flex:1}
+body dialog.ls-sheet h3:focus{outline:none}
+body dialog.ls-sheet .ls-scroll{width:100%;overflow:auto;overscroll-behavior:contain;padding:16px;flex:1;min-height:0}
+body dialog.ls-sheet [data-body],body dialog.ls-sheet section,body dialog.ls-sheet article{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+body dialog.ls-sheet section{margin:8px 0 0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+body dialog.ls-sheet details{padding:0;background:transparent;border:0;box-shadow:none}
+body dialog.ls-sheet [role=status]:not(:empty){padding:12px;border-radius:14px;background:#153860;color:#f1f7ff;margin-bottom:12px;line-height:1.45}
+body dialog.ls-sheet .ls-hero{display:grid;align-content:center;min-height:112px;padding:20px 28% 20px 18px;gap:6px;
+ background:linear-gradient(90deg,#06152ef0,transparent),var(--detail-scene,none) right center/cover;
+ border:1px solid #436087;border-radius:20px}
+body dialog.ls-sheet .ls-hero h3{font-size:clamp(1.5rem,7vw,2.1rem);text-shadow:0 2px 9px #031022}
+body dialog.ls-sheet .ls-kicker{font-size:.74rem;font-weight:780;color:var(--accent);letter-spacing:.13em;text-transform:uppercase}
+body dialog.ls-sheet p,body dialog.ls-sheet small,body dialog.ls-sheet .ls-match span{margin:0;font-size:.94rem;color:var(--muted);line-height:1.45}
+body dialog.ls-sheet small{display:block;font-size:.84rem}
+body dialog.ls-sheet .ls-match{display:grid;gap:5px;line-height:1.35}
+body dialog.ls-sheet .ls-match strong{color:#fff;font-size:1.06rem}
+body dialog.ls-sheet .ls-card{padding:16px;border:1px solid var(--hair);border-radius:18px;background:linear-gradient(130deg,#153462,#0b203c 78%)}
+body dialog.ls-sheet .ls-actions,body dialog.ls-sheet .ls-bar{display:flex;flex-wrap:wrap;gap:8px}
+body dialog.ls-sheet button,body dialog.ls-sheet input:not([type=checkbox]){
+ background:#0b203c;border:1px solid #47658d;color:#f0f7ff;text-align:center;font:inherit;font-weight:650;
+ padding:.65rem .8rem;border-radius:15px;min-height:46px;margin:0;width:100%;max-width:100%;line-height:1.25;
+ display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:none;white-space:normal}
+body dialog.ls-sheet button svg{width:21px;height:21px}
+body dialog.ls-sheet button.ls-main{color:#05172c;border-color:#b5ed3e;background:linear-gradient(#c6f765,#a8e632)}
+body dialog.ls-sheet header button{width:auto;min-width:44px;padding:8px}
+body dialog.ls-sheet .ls-actions button,body dialog.ls-sheet .ls-bar button{flex:1 1 7rem;width:auto;font-size:.95rem}
+body dialog.ls-sheet .ls-bar button:first-child{flex-grow:2}
+body dialog.ls-sheet button:active{transform:translateY(1px)}
+body dialog.ls-sheet[aria-busy=true] [data-body]{opacity:.7;pointer-events:none}
+body dialog.ls-sheet[aria-busy=true] [role=status]:empty::before{content:'Checking match details…';display:block;padding:14px}
+body dialog.ls-sheet :is(button,input,summary):focus-visible{outline:3px solid #99dbff;outline-offset:2px}
+body dialog.ls-sheet .ls-check{display:flex;gap:12px;align-items:center;font-size:.93rem;line-height:1.4;min-height:48px;padding-block:8px}
+body dialog.ls-sheet .ls-check input{accent-color:var(--accent);appearance:auto;flex:0 0 22px;width:22px;height:22px;min-height:0;margin:0;padding:0}
+body dialog.ls-sheet input:not([type=checkbox]){text-align:left;margin-top:6px;font-size:1rem;font-weight:400}
+body dialog.ls-sheet .ls-person{display:flex;align-items:center;gap:12px;justify-content:space-between;text-align:left}
+body dialog.ls-sheet .ls-person button{width:auto}
+body dialog.ls-sheet .ls-person strong{flex:1}
+body dialog.ls-sheet .ls-avatar{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:14px;background:#1c4383;color:#e8f6ff}
+body dialog.ls-sheet summary{display:flex;align-items:center;min-height:48px;font-weight:700;gap:8px;cursor:pointer}
+body dialog.ls-sheet summary::before{content:'';width:8px;height:8px;margin:0 5px;border:solid var(--accent);border-width:2px 2px 0 0;transform:rotate(45deg)}
+body dialog.ls-sheet details[open] summary::before{transform:rotate(135deg)}
+body dialog.ls-sheet details .ls-card{margin-top:10px}
+@media(max-width:520px),(max-height:600px){
+ body dialog.ls-sheet{border:none;border-radius:0;height:100dvh}
+ body dialog.ls-sheet header{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+ body dialog.ls-sheet .ls-scroll{padding-bottom:calc(22px + env(safe-area-inset-bottom,0px))}
+}

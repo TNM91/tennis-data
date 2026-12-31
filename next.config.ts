@@ -110,7 +110,8 @@ const nextConfig: NextConfig = {
       ...['/a/:path*', '/pr/:path*', '/s', '/chats/:path*', '/schedule/confirm', '/api/mobile/first-party/calendar',
         '/coach/invite/:path*', '/api/coach/invites/:path*', '/api/mobile/coach/:path*',
         '/api/mobile/first-party/team-season/calendar.ics', '/api/mobile/first-party/team-rooms',
-        '/api/mobile/first-party/practice-completion', '/api/mobile/practices/calendar.ics', '/api/mobile/first-party/tournaments/operations', '/api/mobile/first-party/competitions/delay', '/api/mobile/first-party/competitions/acknowledgement', '/api/mobile/first-party/competitions/schedule-requests'].map(source => ({
+        '/api/mobile/first-party/practice-completion', '/api/mobile/practices/calendar.ics', '/api/mobile/first-party/tournaments/operations', '/api/mobile/first-party/competitions/delay', '/api/mobile/first-party/competitions/acknowledgement', '/api/mobile/first-party/competitions/schedule-requests',
+        '/api/mobile/first-party/competitions/subs', '/explore/leagues/tiq/sub-invite'].map(source => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),
