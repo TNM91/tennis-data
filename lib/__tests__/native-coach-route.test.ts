@@ -1,7 +1,7 @@
 vi.mock('../native-coach-activity-push',()=>({scheduleCoachActivityPush:vi.fn()}))
 import {beforeEach, expect, it, vi} from 'vitest'
-const state = vi.hoisted(() => ({allowed: 200, client: {} as unknown}))
-vi.mock('../coach-api-auth', () => ({getCoachApiAuth: async () => state.allowed === 200 ? {ok: true, supabase: state.client, userId: '11111111-1111-4111-8111-111111111111'} : {ok: false, response: Response.json({ok: false}, {status: state.allowed})}}))
+const state = vi.hoisted(() => ({allowed: 200, freeSlot:undefined as undefined|{id:string|null;paused:boolean;more:boolean}, client: {} as unknown}))
+vi.mock('../coach-api-auth', () => ({getCoachApiAuth: async () => state.allowed === 200 ? {ok: true, supabase: state.client, freeSlot:state.freeSlot, userId: '11111111-1111-4111-8111-111111111111'} : {ok: false, response: Response.json({ok: false}, {status: state.allowed})}}))
 import {GET, POST, PATCH} from '../../app/api/mobile/coach/route'
 import {coachOwner, coachRevision, coachStudentDraft, coachAssignmentDraft, coachReviewDraft} from '../../tests/fixtures/native-coach'
 import {createTacticalTemplate} from '../tactical/templates'
@@ -27,9 +27,26 @@ function client() {return {rpc(name:string){
 const url = 'https://synthetic.invalid/api/mobile/coach'
 const request = (method: string, body: unknown) => new Request(url, {method, body: JSON.stringify(body)})
 beforeEach(() => {
- state.allowed = 200; calls = []; race = failure = false
+ state.freeSlot=undefined;state.allowed = 200; calls = []; race = failure = false
  tables = {coach_player_links: [{id: 'student-one', coach_user_id: coachOwner, player_user_id: 'linked-player', player_name: 'Alex Rivera', identity_slug: 'relentless-competitor-4-0', level_label: '4.0', status: 'active', notes: 'Private coach note', updated_at: coachRevision, player_email: 'private@example.test'}, {id: 'foreign', coach_user_id: 'other', player_name: 'Foreign player'}], coach_assignments: [{id: 'assignment-one', coach_user_id: coachOwner, student_link_id: 'student-one', title: 'Return practice', focus: 'Depth', due_date: null, status: 'completed', assignment_json: {futureField: 'keep', playerCheckIn: {recap: 'Four deep returns', evidence: '4/5', completedAt: '2026-10-30T12:00:00Z'}}, updated_at: coachRevision}]}
  state.client = client()
+})
+it('Free excludes a second student before reads, invitations, assignment or feedback alerts',async()=>{
+ state.freeSlot={id:'student-one',paused:false,more:true}
+ tables.coach_player_links.push({...tables.coach_player_links[0],id:'student-two',player_name:'Saved elsewhere'})
+ const r=await GET(new Request(url))
+ expect(await r.json()).toMatchObject({studio:{plan:'free',occupied:true,more:true},students:[{id:'student-one'}]})
+ calls=[]
+ expect((await GET(new Request(url+'?student=student-two'))).status).toBe(402)
+ expect((await POST(request('POST',coachStudentDraft))).status).toBe(402)
+ expect((await POST(request('POST',{...coachAssignmentDraft,student:'student-two'}))).status).toBe(402)
+ expect((await PATCH(request('PATCH',{...coachReviewDraft,student:'student-two'}))).status).toBe(402)
+ expect(calls).toEqual([])
+})
+it('returns only the newly reserved student after the first free save',async()=>{
+ state.freeSlot={id:null,paused:false,more:false}
+ const r=await POST(request('POST',coachStudentDraft))
+ expect(await r.json()).toMatchObject({studio:{plan:'free',occupied:true},students:[{id:coachStudentDraft.id}]})
 })
 it.each([401, 403])('checks existing Coach access before data reads (%s)', async status => {state.allowed = status; for (const method of [GET, POST, PATCH]) {const r = await method(new Request(url)); expect(r.status).toBe(status); expect(r.headers.get('Cache-Control')).toContain('no-store')} expect(calls).toEqual([])})
 it('scopes every read to the caller and strips linked account IDs and returns contact details only for the selected owned student', async () => {
@@ -145,4 +162,55 @@ it('permits publishing a draft for an active student while rejecting reopens and
 it('rejects unsafe edit fields and invalid dates and statuses before reading data',async()=>{
  for(const draft of [{...editStudent(),player_user_id:'other'},{...editStudent(),status:'admin'},{...editAssignment(),dueDate:'2026-02-30'},{...editAssignment(),assignment_json:{}}])expect((await PATCH(request('PATCH',draft))).status).toBe(400)
  expect(calls).toEqual([])
+})
+
+it('limits the response after an edit on Free and never includes a second student',async()=>{
+ state.freeSlot={id:'student-one',paused:false,more:true}
+ tables.coach_player_links.push({...tables.coach_player_links[0],id:'student-two',player_name:'Unrelated player'})
+ const response=await PATCH(request('PATCH',editStudent()))
+ expect(response.status).toBe(200)
+ const body=await response.json()
+ expect(body.students.map((r:Row)=>r.id)).toEqual(['student-one'])
+ expect(body.studio).toEqual({plan:'free',occupied:false,more:true})
+ expect(JSON.stringify(body)).not.toContain('Unrelated player')
+})
+it('loads a selected roster student and assignments in two reads',async()=>{
+ state.freeSlot={id:'student-one',paused:false,more:false}
+ const response=await GET(new Request(url+'?student=student-one'))
+ expect(response.status).toBe(200)
+ expect(calls.map(c=>c.table)).toEqual(['coach_player_links','coach_assignments'])
+})
+
+const studioRead=(mode:string,query='')=>GET(new Request(url+query,{headers:{'X-TenAceIQ-Studio':'1','X-TenAceIQ-Roster':mode}}))
+it('omits private notes and contacts until an authorized detail is opened, preserving older clients',async()=>{
+ const summary=await (await studioRead('summary')).json()
+ expect(summary).toMatchObject({students:[{notes:''}],detail:null})
+ expect(JSON.stringify(summary)).not.toMatch(/private/i)
+ expect(calls).toHaveLength(1)
+ const detail=await (await studioRead('quick')).json()
+ expect(detail).toMatchObject({students:[{notes:''}],detail:{student:{id:'student-one',notes:'Private coach note',email:'private@example.test'}}})
+ expect(await (await GET(new Request(url))).json()).toMatchObject({students:[{notes:'Private coach note'}],detail:null})
+})
+it('only opens a single active connected student within the authorized roster',async()=>{
+ tables.coach_player_links.push({...tables.coach_player_links[0],id:'student-two'})
+ expect(await (await studioRead('quick')).json()).toMatchObject({detail:null})
+ state.freeSlot={id:'student-one',paused:false,more:true}
+ expect(await (await studioRead('quick')).json()).toMatchObject({detail:{student:{id:'student-one'}}})
+ expect(calls).toHaveLength(3)
+ tables.coach_player_links[0].player_user_id=null
+ expect(await (await studioRead('quick')).json()).toMatchObject({detail:null})
+ tables.coach_player_links[0].player_user_id='linked-player'
+ tables.coach_player_links[0].status='paused'
+ expect(await (await studioRead('quick')).json()).toMatchObject({detail:null})
+})
+
+it('returns only the selected student after a Studio save, even with other active students',async()=>{
+ tables.coach_player_links.push({...tables.coach_player_links[0],id:'student-two',notes:'Private to another student'})
+ const result=await POST(new Request(url,{method:'POST',headers:{'X-TenAceIQ-Studio':'1'},body:JSON.stringify(coachAssignmentDraft)}))
+ expect(result.status).toBe(200)
+ const data=await result.json()
+ expect(data.students).toHaveLength(1)
+ expect(data.students[0]).toMatchObject({id:'student-one',notes:''})
+ expect(data.detail.student.notes).toBe('Private coach note')
+ expect(JSON.stringify(data)).not.toContain('Private to another student')
 })

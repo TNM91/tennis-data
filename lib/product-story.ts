@@ -7,9 +7,11 @@ export const PRODUCT_MOTTO = 'More Tennis. One App.'
 
 export const APP_STORY = {
   promise: 'Know who’s in, where to play and what to practice next.',
-  player: 'Join your team, reply to practice invites and track your game.',
+  player: 'Play for free. Captain one team. Coach one student.',
   tiq: 'Rate six skills to get your TiQ, a private estimate of your game, and a drill to try next.',
-  pro: 'TenAceIQ Pro includes captain and coaching tools. Check availability, set lineups, assign drills and review player check-ins.',
+  freeTeam: 'Invite teammates, import your schedule, collect replies and publish your lineup.',
+  freeCoach: 'Coach one student free. Assign a drill, review their check-in and plan the next lesson.',
+  pro: 'TenAceIQ Pro lets you manage more teams and students, get lineup suggestions, automate reminders and track progress across your roster.',
   organizer: 'Save a draft for free. Publishing each tournament or league season is a separate purchase, even with Pro.',
 } as const
 

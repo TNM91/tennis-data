@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 export const maxDuration = 30
 const json = (body: unknown, status: number) => Response.json(body, {status, headers: {'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer'}})
 async function handle(request: Request, mutation: boolean) {
- const auth = await getCoachApiAuth(request)
+ const auth = await getCoachApiAuth(request, 'student')
  if (!auth.ok) {auth.response.headers.set('Cache-Control', 'private, no-store'); auth.response.headers.set('Referrer-Policy', 'no-referrer'); return auth.response}
  let selected = '', intent
  try {
@@ -23,6 +23,7 @@ async function handle(request: Request, mutation: boolean) {
    selected = coachId(params.get('student'))
   }
  } catch {return json({ok: false, message: 'Check the student and invitation details.'}, 400)}
+ if(auth.freeSlot && (!auth.freeSlot.id || auth.freeSlot.id !== (intent?.student ?? selected)))return json({ok:false},402)
  try {return json({ok: true, ...(intent ? await saveCoachInvitation(auth.supabase, auth.userId, intent) : await loadCoachInvitations(auth.supabase, auth.userId, selected))}, 200)}
  catch (error) {return error instanceof NativeCoachFault ? json({ok: false, message: error.message}, error.status) : json({ok: false, message: 'Invitations could not be confirmed. Refresh before trying again.'}, 503)}
 }

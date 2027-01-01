@@ -10,15 +10,18 @@ export const runtime='nodejs'
 export const maxDuration=30
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
 async function handle(request:Request,write:boolean){
- const auth=await getCoachApiAuth(request);if(!auth.ok){auth.response.headers.set('Cache-Control','private, no-store');return auth.response}
+ const auth=await getCoachApiAuth(request,'student');if(!auth.ok){auth.response.headers.set('Cache-Control','private, no-store');return auth.response}
  try{
   const params=new URL(request.url).searchParams
   if([...params.keys()].some(k=>k!=='student'||params.getAll(k).length!==1))return json({ok:false},400)
-  const selected=coachId(params.get('student')),workspace=await loadNativeCoach(auth.supabase,auth.userId,selected)
+  const selected=coachId(params.get('student'))
+  if(auth.freeSlot&&(auth.freeSlot.id!==selected||auth.freeSlot.paused))return json({ok:false},402)
+  const workspace=await loadNativeCoach(auth.supabase,auth.userId,selected,undefined,auth.freeSlot)
   if(write){
    let body:Record<string,unknown>;try{body=coachRecord(await readAccountJson(request,4096))}catch{return json({ok:false},400)}
    if(!['create-calendar','revoke-calendar','acknowledged','answered','adjusted','replaced'].includes(String(body.action)))return json({ok:false},400)
    if(Object.keys(body).some(k=>!['action','planId','expectedUpdatedAt','note','targetRepId','replacementCardId'].includes(k)))return json({ok:false},400)
+   if(auth.freeSlot&&!['create-calendar','revoke-calendar'].includes(String(body.action)))return json({ok:false},402)
    let response:Response
    if(body.action==='create-calendar'||body.action==='revoke-calendar'){
     const url=new URL('/api/coach/student-calendar-links',request.url);url.searchParams.set('studentLinkId',selected)

@@ -5,11 +5,13 @@ import { normalizeSubscriptionStatus } from './subscription-status'
 import { supabaseKey, supabaseUrl } from './supabase'
 import { withAppleAccess } from './apple-effective-access'
 
+export type FreeCoachSlot = {id:string|null;paused:boolean;more:boolean}
 type CoachApiAuth =
   | {
       ok: true
       supabase: SupabaseClient
       userId: string
+      freeSlot?: FreeCoachSlot
     }
   | {
       ok: false
@@ -31,7 +33,7 @@ type ProfileEntitlementRow = {
   league_access_expires_at?: string | null
 }
 
-export async function getCoachApiAuth(request: Request): Promise<CoachApiAuth> {
+export async function getCoachApiAuth(request: Request, scope: 'pro' | 'student' = 'pro'): Promise<CoachApiAuth> {
   const token = getBearerToken(request)
   if (!token) {
     return {
@@ -72,6 +74,22 @@ export async function getCoachApiAuth(request: Request): Promise<CoachApiAuth> {
       response: Response.json({ ok: false, message: 'Coach access is temporarily unavailable.' }, { status: 503 }),
     }
   }
+  // Only explicitly scoped student handlers may use the free allowance.
+  // The authenticated RPC checks age and resolves the stable place before any search.
+  if (!access.canUseCoachWorkflow && scope === 'student' && request.headers.get('x-tenaceiq-studio') === '1') {
+    try {
+      const {data, error} = await supabase.rpc('native_coach_slot').abortSignal(AbortSignal.timeout(4500))
+      if (error) throw Error('Could not read coaching access')
+      if (data === null) return {ok:false, response:restrictedSocialResponse()}
+      if (!(data.id === null || typeof data.id === 'string' && data.id.trim()) ||
+          typeof data.paused !== 'boolean' || typeof data.more !== 'boolean' || (!data.id && (data.paused || data.more))) {
+        throw Error('Unexpected coaching access')
+      }
+      return {ok:true, supabase, userId:user.id, freeSlot:{id:data.id,paused:data.paused,more:data.more}}
+    } catch {
+      return {ok:false,response:Response.json({ok:false,message:'Refresh to check your coaching access.'},{status:503})}
+    }
+  }
   if (!access.canUseCoachWorkflow) {
     return {
       ok: false,
@@ -83,7 +101,7 @@ export async function getCoachApiAuth(request: Request): Promise<CoachApiAuth> {
 }
 
 async function loadCoachAccess(supabase: SupabaseClient, userId: string) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
     .select(
       'player_plus_subscription_active, player_plus_subscription_status, player_plus_access_expires_at, coach_subscription_active, coach_subscription_status, coach_access_expires_at, captain_subscription_active, captain_subscription_status, captain_access_expires_at, tiq_team_league_entry_enabled, tiq_individual_league_creator_enabled, league_access_expires_at',
@@ -91,6 +109,7 @@ async function loadCoachAccess(supabase: SupabaseClient, userId: string) {
     .eq('id', userId)
     .maybeSingle()
 
+  if (error) throw Error('Could not confirm coach membership')
   const row = (data ?? {}) as ProfileEntitlementRow
   return buildProductAccessState('member', await withAppleAccess(supabase, userId, {
     playerPlusSubscriptionActive: Boolean(row.player_plus_subscription_active),

@@ -19,8 +19,9 @@ export async function GET(request: Request) {
 
   let owner: string
   if (student) {
-    const access = await getCoachApiAuth(request)
+    const access = await getCoachApiAuth(request, 'student')
     if (!access.ok) return json({ ok: false }, access.response.status)
+    if (access.freeSlot && (access.freeSlot.id !== student || access.freeSlot.paused)) return json({ok:false},402)
     owner = access.userId
   } else {
     const account = await verifiedAccount(request)
@@ -38,12 +39,13 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await getCoachApiAuth(request)
+  const auth = await getCoachApiAuth(request, 'student')
   if (!auth.ok) return json({ ok: false }, auth.response.status)
   let draft
   try { draft = readCoachAssessmentDraft(await readAccountJson(request, 4096)) }
   catch { return json({ ok: false, message: 'Review the skills and coaching note before sharing.' }, 400) }
 
+  if (auth.freeSlot && (auth.freeSlot.id !== draft.student || auth.freeSlot.paused)) return json({ok:false},402)
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!key) return unavailable()
   try {

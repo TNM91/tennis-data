@@ -17,15 +17,15 @@ const stories = [
     art: 'daybreak-v1',
   },
   {
-    label: 'Captain · Pro',
+    label: 'Captain · One team free',
     title: 'Know who can play.',
-    copy: 'Invite teammates, check availability and build a lineup court by court. Share it so everyone knows where to go.',
+    copy: APP_STORY.freeTeam,
     art: 'captain-v4',
   },
   {
-    label: 'Coach · Pro',
-    title: 'Keep lessons going between sessions.',
-    copy: 'Assign a drill, see how it went and use player check-ins to plan your next lesson.',
+    label: 'Coach · Coming soon',
+    title: 'Keep practice going between lessons.',
+    copy: APP_STORY.freeCoach,
     art: 'training-v4',
   },
   {
@@ -80,6 +80,7 @@ export function AppShowcase({ compact = false }: { compact?: boolean }) {
           <div className={styles.note}>
             <div>
               <strong>One Pro membership covers captains and coaches.</strong>
+              <p>{APP_STORY.pro}</p>
               <p>Pro is optional and billed monthly. Check the price in the app before you subscribe. Website plans are listed separately.</p>
             </div>
             <Link className={styles.secondary} href="/pricing">See website plans</Link>
