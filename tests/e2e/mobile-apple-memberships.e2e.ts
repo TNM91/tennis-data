@@ -50,7 +50,7 @@ for(const environment of ['Sandbox','Production'] as const)test(`the first-party
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+prefix+'?mode='+(environment==='Production'?'pro-production':'pro'))
  await expect(page.getByRole('heading',{name:'TenAceIQ Pro',exact:true})).toBeVisible()
- await expect(page.getByText('TenAceIQ Pro includes captain and coaching tools. Check availability, set lineups, assign drills and review player check-ins.')).toBeVisible()
+ await expect(page.getByText('Manage multiple teams, get lineup suggestions, automate reminders and coach players with TenAceIQ Pro.')).toBeVisible()
  if(environment==='Sandbox'){
   await expect(page.locator('.apple-test-label')).toHaveText('Apple sandbox purchase test · no live charge')
   await expect(page.locator('main')).not.toContainText('TestFlight')
