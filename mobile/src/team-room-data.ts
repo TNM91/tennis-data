@@ -12,15 +12,15 @@ import {firstPartyTeamRooms,matchesTeamReleaseScope,readTeamLogoUrl} from './fir
 import {updateTimestamp} from '../../lib/native-updates-contract'
 export class TeamRoomAccessError extends Error {}
 export type TeamScope={teamName:string;leagueName:string;leagueLabel?:string;flight:string;chatRoomId?:string}
-export type CaptainChatSetup={status:CaptainChatSetupStatus;inviteTeams:TeamScope[]}
+export type CaptainChatSetup={freeTeam?:'available'|'in-use';status:CaptainChatSetupStatus;inviteTeams:TeamScope[]}
 export type TeamChatDestination=TeamScope & {messageId?:string;joinedRoomId?:string}
 export type ReplacementRequest={courtLabel:string;outgoingPlayerName:string;replacementPlayerName:string;afterPlayers:string[];response:'accepted'|'declined'|'';deadlineAt:string;token:string;canRespond:boolean}
 export function parseReplacement(value:unknown):ReplacementRequest|null{const row=record(value);if(!str(row.courtLabel)||!str(row.replacementPlayerName)||!Array.isArray(row.afterPlayers)||!/^[a-f0-9]{64}$/.test(str(row.token)))return null;const response=row.response==='accepted'||row.response==='declined'?row.response:'';return {courtLabel:str(row.courtLabel).slice(0,80),outgoingPlayerName:str(row.outgoingPlayerName).slice(0,120),replacementPlayerName:str(row.replacementPlayerName).slice(0,120),afterPlayers:row.afterPlayers.filter((v):v is string=>typeof v==='string').slice(0,4).map(v=>v.slice(0,120)),response,deadlineAt:str(row.deadlineAt).slice(0,40),token:str(row.token),canRespond:row.canRespond===true&&!response}}
 export type TeamMessage={mentions?:ChatMention[];editedAt?:string;canManageOwn?:boolean;response?:string;hasPhoto?:boolean;isGif?:boolean;reactions?:ChatReaction[];id:string;senderUserId:string;senderName:string;body:string;kind:string;createdAt:string;deletedAt:string;isMine:boolean;replyToMessageId:string;hasAttachment:boolean;card:{availabilityReady?:boolean;replacement?:ReplacementRequest|null;cardType?:string;lineupVersion?:number;acknowledged?:boolean;completed?:boolean;published?:boolean;arrivals?:{profileId:string;status:string;playerName:string;courtLabel:string}[];matchDate:string;opponent:string;facility:string;matchTime:string;state:string;lineup:{label:string;players:string[];defaulted:boolean}[]}|null}
 export type TeamChatOption=TeamScope & {teamLogoUrl?:string;activityAt?:string}
-export type NativeTeamRoom=TeamChatOption & {chatLogoUrl?:string;teamPractices?:boolean;canPlanPractice?:boolean;canManageTeamLogo?:boolean;chatRoom?:NamedChatRoom;canManage?:boolean;canInviteTeammates?:boolean;scheduleLinked?:boolean;manualFixture?:boolean;canScheduleMatch?:boolean;chatDisplayName?:string;id:string;subject:string;messages:TeamMessage[];members:{id?:string;playerName?:string;name:string;roles:string[]}[];finalLineupReview?:{announcementMessageId:string;currentUserRequired:boolean;currentUserSeen:boolean}|null;nextMatch:{matchDate:string;matchTime:string;opponent:string;facility:string}|null;activeCardId:string;activeCard:TeamMessage|null;muted:boolean;chatReady:boolean;lastReadAt:string;blockedMembers:{id:string;name:string}[]}
+export type NativeTeamRoom={captainPlan?:'free'|'pro'}&TeamChatOption & {chatLogoUrl?:string;teamPractices?:boolean;canPlanPractice?:boolean;canManageTeamLogo?:boolean;chatRoom?:NamedChatRoom;canManage?:boolean;canInviteTeammates?:boolean;scheduleLinked?:boolean;manualFixture?:boolean;canScheduleMatch?:boolean;chatDisplayName?:string;id:string;subject:string;messages:TeamMessage[];members:{id?:string;playerName?:string;name:string;roles:string[]}[];finalLineupReview?:{announcementMessageId:string;currentUserRequired:boolean;currentUserSeen:boolean}|null;nextMatch:{matchDate:string;matchTime:string;opponent:string;facility:string}|null;activeCardId:string;activeCard:TeamMessage|null;muted:boolean;chatReady:boolean;lastReadAt:string;blockedMembers:{id:string;name:string}[]}
 export type NativeTeamData={teams:TeamChatOption[];room:NativeTeamRoom|null;nextCursor?:string}
-export type TeamMatchRoom=Pick<NativeTeamRoom,'id'|'teamName'|'leagueName'|'leagueLabel'|'flight'|'scheduleLinked'|'manualFixture'|'canScheduleMatch'>
+export type TeamMatchRoom=Pick<NativeTeamRoom,'id'|'teamName'|'leagueName'|'leagueLabel'|'flight'|'scheduleLinked'|'manualFixture'|'canScheduleMatch'|'captainPlan'>
 export function canImportTeamSeason(room:TeamMatchRoom & Partial<Pick<NativeTeamRoom,'chatReady'|'chatRoom'>>){
  return Boolean(firstPartyBuild&&room.chatReady&&room.canScheduleMatch&&room.manualFixture&&!room.chatRoom&&!room.scheduleLinked)
 }
@@ -67,6 +67,7 @@ export async function loadTeamRoom(client:SupabaseClient,userId:string,isCurrent
  const nextCursor=str(record(response.data).nextCursor)
  if(nextCursor&&!readTeamChatCursor(nextCursor))throw Error('Invalid conversation page')
  const room=record(record(response.data).room)
+ if(room.captainPlan==='free'||room.captainPlan==='pro')parsed.room.captainPlan=room.captainPlan
  parsed.room.chatDisplayName=readTeamChatDisplayName(room.chatDisplayName)
  if(room.scheduleLinked===true)parsed.room.scheduleLinked=true
  if(room.manualFixture===true&&!parsed.room.scheduleLinked){
@@ -121,18 +122,19 @@ function parseCaptainInviteTeams(value:unknown):TeamScope[] {
  }
  return teams
 }
-export async function loadCaptainChatSetup(client:SupabaseClient,userId:string,isCurrent:()=>boolean):Promise<CaptainChatSetup> {
+export async function loadCaptainChatSetup(client:SupabaseClient,userId:string,isCurrent:()=>boolean,op:'captain-setup'|'team-plan'='captain-setup'):Promise<CaptainChatSetup> {
  const {data,error}=await client.auth.getSession()
  if(!firstPartyBuild||error||data.session?.user.id!==userId||!isCurrent())throw Error('Captain chat access unavailable')
  const response=await CapacitorHttp.get({
-  url:firstPartyTeamRooms+'?op=captain-setup',headers:{Authorization:`Bearer ${data.session.access_token}`},
+  url:firstPartyTeamRooms+'?op='+op,headers:{Authorization:`Bearer ${data.session.access_token}`},
   responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000,
  })
- const status=response.data?.captainChatSetup
+ const status=op==='team-plan'&&response.data?.captainPlan==='pro'?'needs-team':response.data?.captainChatSetup
  if(!isCurrent()||response.status!==200||response.data?.ok!==true||!matchesTeamReleaseScope(response.data,userId)||
     typeof status!=='string'||!Object.hasOwn(captainChatSetupMessages,status))throw Error('Captain chat access unavailable')
  return {
   status:status as CaptainChatSetupStatus,
+  ...(response.data.captainPlan==='free'?{freeTeam:response.data.freeTeamInUse===true?'in-use' as const:'available' as const}:{}),
   inviteTeams:status==='ready'?parseCaptainInviteTeams(response.data.captainInviteTeams):[],
  }
 }

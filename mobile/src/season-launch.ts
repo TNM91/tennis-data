@@ -42,12 +42,13 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   return seasonPlan(snapshot,teamName,roster,schedule,zone)
  }
  return {
-  courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,invitePreview:teamInvitation(teamName),
+  free:room.captainPlan==='free',courts:suggestCourts,plan,canInvite:!!room.canInviteTeammates,invitePreview:teamInvitation(teamName),
   maxPlayers:maxTeamLineupCourts*2,icons:websiteUi.icons,
   kickoffLimit,
   reviewKickoff:(dates:ReturnType<typeof seasonReadiness>['dates'])=>reviewKickoff(dates,list,
    id=>matchReminderData(client,owner,room,id,active,undefined,true),active),
   async lineupDetails(expected?:SeasonRow,share?:ShareSeasonLineup){
+   if(room.captainPlan==='free')throw Error('Suggested lineups require Pro.')
    const {desk,alerted}=await hubRequest(client,owner,active,room,share??{kind:'desk'})
    if(!desk||!active())throw Error('Refresh your team.')
    const dates=expected?summary(desk).dates:[]
@@ -77,7 +78,7 @@ export function seasonLaunch(client:SupabaseClient,owner:string,active:()=>boole
   async readiness(){
    const {desk}=await hubRequest(client,owner,active,room,{kind:'desk'})
    const state=summary(desk)
-   const watch=state.dates.length?await watchRequest(client,owner,active,room,null).catch(()=>undefined):undefined
+   const watch=room.captainPlan!=='free'&&state.dates.length?await watchRequest(client,owner,active,room,null).catch(()=>undefined):undefined
    if(!active())throw Error('Team changed.')
    return {state,target:watch?.hours?watch.needed:seasonTarget(owner,room.id).count,fromAlerts:!!watch?.hours}
   },

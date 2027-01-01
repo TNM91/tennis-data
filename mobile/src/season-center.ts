@@ -22,7 +22,7 @@ export type SeasonTools={
  request:(change:HubChange)=>Promise<{desk?:SeasonDesk;saved?:number;stamp?:string|null;url?:string}>
  singles?:number
  editPlan:(plan:SeasonHandoff)=>void
- invites:Pick<ReturnType<typeof seasonLaunch>,'canInvite'|'invite'|'lineupDetails'|'activatePlan'>
+ invites:{free?:boolean}&Pick<ReturnType<typeof seasonLaunch>,'canInvite'|'invite'|'lineupDetails'|'activatePlan'>
 }
 type View='home'|'dashboard'|'roster'|'lineup'|'answers'|'feed'
 type Group='all'|'joined'|'invited'|'unsent'
@@ -62,7 +62,7 @@ function plannedStarts(desk:SeasonDesk,drafts:Map<string,DateDraft>){
  <ul>${players.map(({id})=>`<li><span>${html(names.get(id))}</span><b>${starts.get(id)??0} of ${available.get(id)}</b></li>`).join('')}</ul></details>`
 }
 
-function dashboard(desk:SeasonDesk,target:number,upload:string,drafts:Map<string,DateDraft>,planning:boolean){
+function dashboard(desk:SeasonDesk,target:number,upload:string,drafts:Map<string,DateDraft>,planning:boolean,free=false){
  const {contacts,rows,members}=desk
  const {joined,invited,unsent}=rosterGroups(desk)
  const upcoming=rows.map(row=>{
@@ -78,6 +78,10 @@ function dashboard(desk:SeasonDesk,target:number,upload:string,drafts:Map<string
  <b>${joined.length}/${contacts.length}</b></div><span>${unsent.length} not invited · ${invited.length} invited · ${joined.length} joined</span>`:'<span>Import a roster to connect players already on your team.</span>'}
  ${upload}
  ${btn('roster','Review roster')}</div>`
+ if(free)return hero('Captain center',plural(members.length,'team member')+' · '+plural(rows.length,'match'))+rosterTools+
+  upcoming.map(({row,available,awaiting})=>`<div class="hub-section"><small>${html(date(row))}</small>
+   <strong>${html(row.match.opponent)}</strong><span>${available.length} in · ${awaiting.length} awaiting replies</span>
+   ${btn('match','Open match','data-id="'+row.id+'"')}</div>`).join('')
  const needs=upcoming.filter(({plan})=>plan&&plan.filled<plan.size)
  const headline=!rows.length?'No upcoming team dates':gaps.length?plural(gaps.length,'date')+' short':
   needs.length?plural(needs.length,'draft')+' with open spots':drafts.size===rows.length?'All courts filled':
@@ -225,11 +229,11 @@ export function mountSeasonCenter(list:HTMLElement,captain:boolean,tools:SeasonT
  }
  function paint(message=''){
   list.hidden=view!=='home'
-  const home=`${captain?`<button type="button" data-hub="dashboard" class="secondary hub-hero"><small>Season tools</small><strong>Captain center ›</strong><span>Roster, invites & lineups</span></button>`:''}
+  const home=`${captain?`<button type="button" data-hub="dashboard" class="secondary hub-hero"><small>Season tools</small><strong>Captain center ›</strong><span>${tools.invites.free?'Roster, invites & availability':'Roster, invites & lineups'}</span></button>`:''}
    ${upload}
    <div class="hub-grid">${rows.length?btn('answers','My replies'+(rows.some(r=>!r.choice)?' ('+rows.filter(r=>!r.choice).length+')':'')):''}${btn('feed','Sync calendar')}</div>`
   const content=view==='home'?home:view==='feed'?calendar(stamp,url):view==='answers'?availability(rows,draft):
-   !desk?'':view==='dashboard'?dashboard(desk,target,upload,plans,planning):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
+   !desk?'':view==='dashboard'?dashboard(desk,target,upload,plans,planning,!!tools.invites.free):view==='roster'?roster(desk,group,filter,selected,tools.invites.canInvite,upload):
     lineup(desk,matchId,previewSize,singles,rotate,preview,!!tools.sharePreview,plans,!!book)
   const back=view==='roster'||view==='lineup'?planning?'‹ All dates':'‹ Captain center':'‹ Team season'
   host.innerHTML=`${view==='home'?'':`<div class="hub-grid">${btn('back',back)}${view==='dashboard'||view==='roster'||view==='lineup'?btn('refresh','Refresh'):''}</div>`}

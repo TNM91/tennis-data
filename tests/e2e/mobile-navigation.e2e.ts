@@ -8878,6 +8878,89 @@ for(const [action,destination] of [['View roster','Manage chat'],['Plan first ma
  await setup.getByRole('button',{name:action,exact:true}).click()
  await expect(page.getByRole('dialog',{name:destination,exact:true})).toBeVisible()
 })
+for(const width of [320,390])test('Free captain setup and return to the existing team '+width,async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ const start=async()=>{
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+  await chooseChatStart(page,'Create a team')
+ }
+ const setup=page.getByRole('dialog',{name:'Create a team',exact:true})
+ await page.goto(origin+'/?create-team=1&free-captain=1&manual-team-schedule=1'+(width===320?'&large=1':''))
+ await start()
+ await expect(setup).toContainText('Run one team for free')
+ await expect(setup.getByLabel('League or group (optional)')).toBeHidden()
+ if(width===320){
+  await setup.locator('summary').click()
+  await setup.getByLabel('League or group (optional)').fill('Weekend')
+  await setup.getByLabel('Flight (optional)').fill('4.0')
+ }
+ await setup.getByLabel('Team name').fill('Weekend Tennis')
+ expect(await setup.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('create.png'),animations:'disabled',scale:'css'})
+ await setup.getByRole('button',{name:'Create team',exact:true}).click()
+ await setup.getByRole('button',{name:'Retry same team',exact:true}).click()
+ await expect(setup).toContainText('Your team is ready')
+ await expect(setup.getByRole('button',{name:'Invite teammates'})).toBeVisible()
+ await page.screenshot({path:info.outputPath('ready.png'),animations:'disabled',scale:'css'})
+ await page.goto(origin+'/?private-team-tools=captain&free-captain=1&manual-team-schedule=1'+(width===320?'&large=1':''))
+ await start()
+ await expect(setup).toContainText('Baseline Aces')
+ await expect(setup.getByRole('button',{name:'View Pro in Account'})).toBeVisible()
+ await expect(setup.locator('form')).toHaveCount(0)
+ expect(await setup.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('limit.png'),animations:'disabled',scale:'css'})
+ if(width===390){
+  await setup.getByRole('button',{name:'View Pro in Account'}).click()
+  const settings=page.getByRole('dialog',{name:'Account settings'})
+  await expect(settings).toBeVisible()
+  await settings.getByRole('button',{name:'Close account settings',exact:true}).click()
+  await chooseChatStart(page,'Create a team')
+ }
+ await setup.getByRole('button',{name:'Open my team'}).click()
+ await page.locator('.chat-room-options > summary').click()
+ await expect(page.locator('#chat-season-lineups')).toHaveCount(0)
+ await expect(page.locator('#chat-team-import')).toBeVisible()
+ await page.locator('#chat-practices').click()
+ const practices=page.getByRole('dialog',{name:'Captain practices'})
+ await expect(practices.getByRole('button',{name:'Create practice'})).toBeVisible()
+ await expect(practices.locator('[data-practice-season]')).toHaveCount(0)
+})
+test('Free captain checks replies and publishes manual courts without Pro shortcuts',async({page},info)=>{
+ const width=390
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width,height:844})
+ await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
+ await page.evaluate(()=>Object.assign((window as unknown as {manualScheduleFixture:object}).manualScheduleFixture,{
+  revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',loseNextLineupSave:false,caseyChoice:'in',
+  nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+  reply:{id:'33333333-3333-4333-8333-333333333333',choice:'in'},
+  extraPlayers:[{id:'22222222-2222-4222-8222-222222222222',name:'Riley',choice:'in'}],
+ }))
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ const open=async()=>{
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+  await page.getByRole('button',{name:/^Baseline Aces/}).click()
+  await page.locator('.chat-room-options > summary').click();await page.locator('#chat-next-match').click()
+ }
+ await open()
+ await match.getByRole('button',{name:'Plan lineup',exact:true}).click()
+ await match.getByRole('button',{name:'Add doubles court',exact:true}).click()
+ await match.getByRole('combobox',{name:'Player 1',exact:true}).selectOption({label:'Alex · In'})
+ await match.getByRole('combobox',{name:'Player 2',exact:true}).selectOption({label:'Riley · In'})
+ await expect(match.locator('[data-find-lineup-replacement],[data-build-courts],[data-rotation],[data-load-tactics],[data-auto-alerts],[data-captain-share]')).toHaveCount(0)
+ await expect(match.locator('[data-match-lineup]')).toBeVisible()
+ await page.screenshot({path:info.outputPath('lineup.png'),animations:'disabled',scale:'css'})
+ await match.locator('[data-review-publication]').click()
+ await match.locator('[data-publish-lineup]').click()
+ await expect(match.locator('[data-match-lineup]')).toHaveCount(0)
+ await expect(match.getByRole('button',{name:'Edit saved lineup'})).toBeVisible()
+ await expect(match.locator('[data-match-checklist],[data-auto-alerts],[data-private-lineup-reminder]')).toHaveCount(0)
+ expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await match.getByRole('button',{name:'Ask for a sub in chat'}).click()
+ await expect(page.locator('#chat-draft')).toHaveValue(/Can anyone sub against Topspin Club.*Court 2/)
+ await expect(page.locator('#chat-draft')).toBeFocused()
+})
 test('first-party captain creates a private team and opens its invite controls',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
@@ -8907,6 +8990,7 @@ test('first-party captain creates a private team and opens its invite controls',
  expect(attempts).toHaveLength(2)
  expect(attempts[0]).toBe(attempts[1])
  expect(requests).not.toContain('captain-setup')
+ expect(requests.filter(op=>op==='team-plan')).toHaveLength(1)
 })
 
 async function practicePhoneQuality(page:Page,info:TestInfo,dialogName:'Captain practices'|'Team practices'|'Create practice',state:string,width:number){

@@ -274,6 +274,7 @@ const setupFixture={done:[] as string[],requests:0,unavailable:false,competition
   {id:'fall-open-award',kind:'tournament',placement:'first',name:'Fall Open',division:'Men’s 4.5',awardedOn:'2026-11-10'},
  ] as unknown}
 const captainInvitesEnabled=new URL(location.href).searchParams.has('captain-invites')
+const freeCaptainFixture=new URL(location.href).searchParams.has('free-captain')
 const privateTeamFlow=new URL(location.href).searchParams.has('create-team')
 const privateTools=new URL(location.href).searchParams.get('private-team-tools')
 let privateTeam:(typeof chatTeam&{id:string;leagueLabel:string})|null=privateTools?{
@@ -1397,6 +1398,9 @@ window.fetch=async(input,init)=>{
    }
    return Response.json({...base,total,teams:namedChatsFixture?[{...(privateTeam??chatTeam),unread:total,generalUnread:0,rooms:roomSummaries}]:[],coach:coachUnreadCounts(owner)})
   }
+  if(op==='team-plan'&&!freeCaptainFixture)return Response.json({...base,captainPlan:'pro'})
+  if((op==='captain-setup'||op==='team-plan')&&freeCaptainFixture)return Response.json({...base,captainPlan:'free',freeTeamInUse:!!privateTeam,
+   captainChatSetup:privateTeam?'ready':'needs-team',captainInviteTeams:privateTeam?[privateTeam]:[]})
   if(op==='captain-setup')return Response.json({...base,captainChatSetup:firstPartyTeamFixture.captainChatSetup,
    captainInviteTeams:firstPartyTeamFixture.captainInviteTeams})
   const teams=(privateTeam?[privateTeam]:privateTeamFlow?[]:chatTeams()).map(team=>({...team,canManage:false,
@@ -1872,7 +1876,7 @@ window.fetch=async(input,init)=>{
     revision:manualScheduleFixture.revision,nextMatch:courtCheckInFixture.matchStarted?null:manualScheduleFixture.nextMatch})
    return Response.json({ok:false},{status:403})
   }
-  const room=team?{...team,id:privateTeam?.id??chatRoomId,chatReady:true,canInviteTeammates:(captainInvitesEnabled||privateTeamFlow)&&owner===navigationOwner,
+  const room=team?{...team,...(freeCaptainFixture?{captainPlan:'free'}:{}),id:privateTeam?.id??chatRoomId,chatReady:true,canInviteTeammates:(captainInvitesEnabled||privateTeamFlow)&&owner===navigationOwner,
    ...(privateTools?{teamPractices:true,canPlanPractice:privateTools==='captain'&&owner===navigationOwner,
     canManageTeamLogo:privateTools==='captain'&&owner===navigationOwner}:{}),
    scheduleLinked:Boolean(linkedSchedule),manualFixture:manualScheduleFixture.enabled,canScheduleMatch:manualScheduleFixture.captain&&owner===navigationOwner,

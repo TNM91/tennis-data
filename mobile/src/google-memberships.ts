@@ -1,3 +1,4 @@
+import {APP_STORY} from '../../lib/product-story'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {GOOGLE_PLAY_PRODUCTS} from '../../lib/google-play-products'
 import {createGoogleMembershipService,googleMembershipService,type GoogleMembershipService} from './google-membership-service'
@@ -27,7 +28,7 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
  const current=()=>!disposed&&isCurrent()&&host.isConnected
  host.hidden=false;host.classList.add('google-membership-panel');host.setAttribute('aria-label','Pro membership')
  if(!service.available){scoped?.dispose();host.innerHTML='<h2>Pro membership</h2><p role="status">Google Play memberships couldn’t start. Open the latest TenAceIQ Google Play build and try again.</p>';return {dispose(){disposed=true;host.replaceChildren()}}}
- const heading=managementOnly?'<h2>Manage Pro membership</h2>':`<header class="google-pro-heading"><span class="google-pro-mark">PRO</span><div><h2>Pro membership</h2><p>One monthly plan for captains and coaches.</p></div></header><ul class="google-pro-includes"><li>${nativeActionIcon('members')}<span><strong>Lead your team</strong><small>Check availability and set lineups court by court.</small></span></li><li>${nativeActionIcon('profile')}<span><strong>Coach with a plan</strong><small>Assign drills and review player check-ins.</small></span></li></ul>`
+ const heading=managementOnly?'<h2>Manage Pro membership</h2>':`<header class="google-pro-heading"><span class="google-pro-mark">PRO</span><div><h2>Pro membership</h2><p>One monthly plan for captains and coaches.</p></div></header><ul class="google-pro-includes"><li>${nativeActionIcon('members')}<span><strong>Manage multiple teams</strong><small>Get lineup suggestions and automate reminders.</small></span></li><li>${nativeActionIcon('profile')}<span><strong>Coach with a plan</strong><small>Assign drills and review player check-ins.</small></span></li></ul>`
  host.innerHTML=heading+`<p role="status" aria-live="polite" tabindex="-1" data-google-status></p><p role="alert" tabindex="-1" data-google-error></p><div data-google-content></div>`
  const status=host.querySelector<HTMLElement>('[data-google-status]')!,error=host.querySelector<HTMLElement>('[data-google-error]')!,content=host.querySelector<HTMLElement>('[data-google-content]')!
  const lock=()=>{for(const button of host.querySelectorAll<HTMLButtonElement>('button'))button.disabled=busy||loading||service.isBusy()||button.hasAttribute('data-google-buy')&&(pendingApproval||needsSync)}
@@ -79,7 +80,7 @@ export function mountGoogleMemberships(host:HTMLElement,client:SupabaseClient,ow
       const product=await service.product(owner,GOOGLE_PLAY_PRODUCTS[0].id)
       if(!current()||visit!==version)return
       if(product.productId!==GOOGLE_PLAY_PRODUCTS[0].id||typeof product.price!=='string'||!product.price.trim()||product.price.length>80)throw Error('google_products_unavailable')
-      offer=`<p class="google-pro-price"><strong>${html(product.price)}</strong><span>per month</span></p><button type="button" class="google-pro-buy" data-google-buy>Get Pro · ${html(product.price)}/month</button><p class="google-pro-terms">Monthly subscription, charged through Google Play. Renews automatically until canceled in Google Play subscriptions.</p>`
+      offer=`<p>${html(APP_STORY.pro)}</p><p class="google-pro-price"><strong>${html(product.price)}</strong><span>per month</span></p><button type="button" class="google-pro-buy" data-google-buy>Get Pro · ${html(product.price)}/month</button><p class="google-pro-terms">Monthly subscription, charged through Google Play. Renews automatically until canceled in Google Play subscriptions.</p>`
      }catch(reason){priceError=reason;offer='<button type="button" class="secondary" data-google-retry>Retry loading Pro</button>'}
     }
    }else offer='<p>New Google Play subscriptions are temporarily unavailable.</p>'

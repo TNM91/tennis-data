@@ -71,6 +71,7 @@ export async function matchDeskRequest(client:SupabaseClient,owner:string,curren
  const result=await matchRequest(client,owner,current,room,revision,failure,'The match changed. Reload the match.',undefined,true)
  try{
   const replies=readTeamMatchReplies(result.replies,owner)
+  if(result.captainPlan==='free'||result.captainPlan==='pro')room.captainPlan=result.captainPlan
   if(!result.collaboration)return {replies}
   const grant=readLineupAccess(result.collaboration.grant)
   if(grant.mode!=='editor'){

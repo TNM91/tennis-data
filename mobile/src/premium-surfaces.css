@@ -9879,6 +9879,28 @@ body[data-screen=lab] .daily-variation small{font-size:.8rem;letter-spacing:norm
 .match-routine,.team-start-card,body button.secondary.weekly-slot{display:grid;gap:7px;margin:0 0 12px;width:100%;font-size:.91rem}
 .team-start-card small,.match-routine small,.takeaway-next{color:var(--premium-lime);font-size:.79rem;letter-spacing:.055em;font-weight:750}
 .team-start-card strong{font-size:1.35rem;color:white}
+.chat-room-options-panel .free-captain-label{
+ margin:12px 0 4px;font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;
+ font-weight:750;color:var(--premium-lime);
+}
+.private-team-setup .team-invite-heading{margin-block-end:14px}
+.private-team-setup .team-start-card{animation:none}
+.private-team-setup .free-team-details{margin-block:8px}
+.private-team-setup .free-team-details summary{
+ color:#bdd9fb;min-block-size:44px;line-height:1.4;font-size:.875rem;
+ padding:12px 0;cursor:pointer;overflow-wrap:anywhere;
+}
+.private-team-setup .free-team-details[open] label{margin-block-end:12px}
+.private-team-setup .captain-pro-note strong{color:white}
+.team-invite-dialog .captain-plan-card{
+ box-sizing:border-box;min-inline-size:0;overflow-wrap:anywhere;
+ border-inline-start:3px solid var(--premium-lime);padding:16px;
+ background:linear-gradient(118deg,#142f55 0%,#0c203d 74%,#113561 100%);
+}
+.team-invite-dialog .captain-plan-card strong{font-size:1.18rem;line-height:1.18}
+.team-invite-dialog .captain-plan-card small{text-transform:uppercase;letter-spacing:.1em}
+.team-invite-dialog .captain-pro-note{margin:18px 0 6px;padding-top:16px;border-top:1px solid #365579}
+.team-invite-dialog .captain-pro-note p{margin:6px 0;line-height:1.45}
 .team-start-card p{margin:0;color:#d9eaff}
 .team-start-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:8px}
 body button.secondary.weekly-slot strong{color:var(--premium-lime)}

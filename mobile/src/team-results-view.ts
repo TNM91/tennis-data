@@ -184,7 +184,7 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
  </div>`
 }
 
-function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean,hasNotes:(entry:TeamResultEntry)=>boolean){
+function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean,hasNotes:(entry:TeamResultEntry)=>boolean,free:boolean){
  const rows=data.entries.map((entry,index)=>({entry,index,court:myPlayedCourt(entry.score),draft:data.canEdit?getDraft(entry):undefined}))
  const mine=filter==='mine'
  const visible=mine?rows.filter(row=>row.court):rows
@@ -224,9 +224,9 @@ function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,b
   <h3 id="team-scores-to-finish">Scores to finish</h3>
   <ul class="team-result-list" role="list" aria-labelledby="team-scores-to-finish">${unfinished.map(renderRow).join('')}</ul>
  </div>`:''}
- ${mine?recordInsights(data,owner):teamRecordHtml(data.record)+seasonPanel(data)}
+ ${mine?recordInsights(data,owner):teamRecordHtml(data.record)+(free?'':seasonPanel(data))}
  ${history.length?`<ul class="team-result-list" role="list" aria-label="${mine?'Your recent courts':'Recent team matches'}">${history.map(renderRow).join('')}</ul>`:''}
- ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<div class="md-empty"><strong>No team results yet.</strong><p>'+(data.canEdit?'Post a team score to start tracking form. Add players to see doubles records and rotation.':'Your team’s record will appear when a captain posts a result.')+'</p></div>'}
+ ${visible.length?'':mine?`<p>No confirmed courts for you in these matches.</p>${hasResults?'<p>Ask your captain to add your name to the court you played.</p>':''}`:'<div class="md-empty"><strong>No team results yet.</strong><p>'+(free?'Post a team score to start your record.':data.canEdit?'Post a team score to start tracking form. Add players to see doubles records and rotation.':'Your team’s record will appear when a captain posts a result.')+'</p></div>'}
  ${data.more?`<p>${mine?'Showing your courts from the 20 most recent matches.':'Showing the 20 most recent matches.'}</p>`:''}`
 }
 
@@ -234,7 +234,7 @@ export function captainHistoryLoader(client:SupabaseClient,owner:string,room:Pic
  let read:Promise<TeamResults>|undefined
  return ()=>read??=requestTeamResultResponse(client,owner,room,active,'team-results').then(response=>{
   const results=readTeamResults(response.results)
-  if(!active()||!results.canEdit)throw Error('Captain history unavailable')
+  if(!active()||!results.canEdit||response.captainPlan==='free')throw Error('Captain history unavailable')
   return full?loadFullSeason(client,owner,room,active,results):results
  }).catch(error=>{read=undefined;throw error})
 }
@@ -370,7 +370,12 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   else if(courts)focusCourt(courtIndex??0,preferPlan||Boolean(question))
   else focus('[name="won"]',preferPlan||Boolean(question))
  }
- const loadResults=async()=>readTeamResults((await requestTeamResultResponse(client,owner,room,active,'team-results')).results)
+ let free=room.captainPlan==='free'
+ const loadResults=async()=>{
+  const response=await requestTeamResultResponse(client,owner,room,active,'team-results')
+  if(response.captainPlan==='free'||response.captainPlan==='pro')free=response.captainPlan==='free'
+  return readTeamResults(response.results)
+ }
  const availablePlayers=()=>[...new Map([...(edit?.score?.courtPlayers?.flat()??[]),...restoredPlayers,...(roster??[])]
   .filter(player=>player.id).map(player=>[player.id,player])).values()]
  function remember(){
@@ -855,7 +860,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
      ${progress?`<button type="button" class="secondary captain-note" data-result-court-mode><small>${progress.won}–${progress.lost} · ${progress.remaining?progress.remaining+' to finish':'All scored'}</small>Resume court scores</button>`:
       '<button type="button" class="secondary" data-result-court-mode>Add court scores</button>'}`}
      <button type="submit" ${loadingPlayers||assigningPlayers&&!showPlayers?'disabled':''}>${assigningPlayers?'Save player assignments':clearsDetails?'Review totals':'Post team score'}</button><button type="button" class="secondary" data-result-cancel>Discard changes</button>
-    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),savedDraft,Boolean(canDraftQuestion),hasNotes):''}
+    </form>`:!pending&&data?teamResultsListHtml(owner,data,filter,busy,Boolean(openPersonal),savedDraft,Boolean(canDraftQuestion),hasNotes,free):''}
    ${wrapUp||chatStatus?'':status}
    ${!busy&&pending?`<button type="button" data-result-retry>${assigningPlayers?'Retry player assignments':'Retry same score'}</button>`:''}
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}

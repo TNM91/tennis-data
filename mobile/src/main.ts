@@ -829,7 +829,7 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
    }),
   }:undefined,startAsCaptain,event=>{
    if(current())launchCalendar(calendarEntry,{event,onClose:changed=>{if(changed)calendarHighlights.refreshPractice(true)}})
-  })
+  },launchAccount)
   // The first-party inbox refreshes counts alongside its first team read.
   if(!firstPartyBuild||initialScope)void chatUnread.refresh()
 }
@@ -1354,9 +1354,10 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
        team:firstPartyBuild?(button,team,live)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         if(button.disabled)return
-        const room={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
+        const room:import('./team-room-data').TeamMatchRoom={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
         const verifyCaptain=async(stillHere:()=>boolean)=>{
           const verified=(await loadTeamRoom(client,current.user.id,stillHere,team.scope)).room
+          if(verified?.id===team.roomId)room.captainPlan=verified.captainPlan
           return verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
         }
         const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}

@@ -82,7 +82,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       awaiting.length?'Waiting on replies for '+plural(awaiting.length,'date'):own.length?'Your reply needed':!dates.length?'No dates yet':memberCount>1?'All replies received':'Invite teammates to reply',
       dates.length>0&&memberCount>1&&!awaiting.length&&!own.length,`
         ${awaiting.length?`<label>Match<select id="availability-date">${pickDate(awaiting)}</select></label>
-        <p id="awaiting-names"></p><button id="availability">Review recipients</button>`:
+        <p id="awaiting-names"></p>${api.free?'':'<button id="availability">Review recipients</button>'}`:
         `<p>${!dates.length?'Add matches to collect replies.':memberCount>1?'No teammates to remind.':'Connect your team to start collecting replies.'}</p>`}
         ${own.length?`<button id="own-reply">Reply for ${esc(matchLabel(own[0]))}</button>`:''}`)
     const lineup=section('lineup','matchup','Lineup coverage',coverage.label,coverage.covered,dates.length?`
@@ -96,7 +96,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
         <p>${plural(memberCount,'team member')} · ${plural(dates.length,'upcoming date')}</p>
         ${ui.rosterView?`<button id="saved-roster">Team roster · ${plural(contactCount,'contact')} ›</button>`:''}
         ${notice?`<p role="status" class="ready-result">${esc(notice)}</p>`:''}
-        ${missing.length||dates.length?'<button class="primary" id="start-kickoff">Start season kickoff <span aria-hidden="true">›</span></button>':''}
+        ${!api.free&&(missing.length||dates.length)?'<button class="primary" id="start-kickoff">Start season kickoff <span aria-hidden="true">›</span></button>':''}
       </div>
       ${review.length?`<article class="season-card"><h3>Check saved dates</h3>
         <p>Still scheduled. Review replies before cancelling.</p>
@@ -198,6 +198,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
       $('#awaiting-names').textContent='Awaiting · '+awaiting.map(m=>m.name).join(', ')
     }
     picker.onchange()
+    if(api.free)return
     $('#availability').onclick=()=>perform(()=>api.remind(picker.value,sent=>{
       if(sent)report('Reminder sent for this match.')
       $('#availability')?.focus({preventScroll:true})
@@ -235,8 +236,8 @@ export async function openReadiness(ui,reviewIds=[],receipt){
         ${available.length?`<p>${names(available)}</p>`:''}
         ${maybe.length?`<p>Maybe · ${names(maybe)}</p>`:''}`
       $('#coverage').innerHTML=`${content}
-        ${target?`<button id="suggest-lineup" class="${showing?'':'primary'}">${showing?'Refresh lineup':'Suggest lineup'}</button>`:''}
-        <button id="open-lineup-date">Open match &amp; reminders</button>`
+        ${target&&!api.free?`<button id="suggest-lineup" class="${showing?'':'primary'}">${showing?'Refresh lineup':'Suggest lineup'}</button>`:''}
+        <button id="open-lineup-date">Open match${api.free?'':' &amp; reminders'}</button>`
       $('#open-lineup-date').onclick=()=>openDate(row.id)
       const carry=$('#coverage [data-hub=carry-lineup]')
       if(carry&&plan?.draft)carry.onclick=()=>run(async()=>{
@@ -247,7 +248,7 @@ export async function openReadiness(ui,reviewIds=[],receipt){
         report(moved===false?'Match details or replies changed. Refresh your checklist.':
           'Couldn’t confirm the move. Reopen Next match to check the schedule.')
       })
-      if(target)$('#suggest-lineup').onclick=()=>perform(async()=>{
+      if(target&&!api.free)$('#suggest-lineup').onclick=()=>perform(async()=>{
         const fresh=await api.lineupDetails(row).catch(()=>null)
         if(!picker.isConnected)return
         if(!fresh){

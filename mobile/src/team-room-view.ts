@@ -112,7 +112,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  initialScope?:TeamChatDestination,alerts?:{unread:()=>ChatUnread|null;refresh:()=>Promise<void>;mountNotifications:(host:HTMLElement)=>void},
  entry?:{view:CompeteTeamAction;back:()=>void},
  results?:{drafts:TeamScoreDraftSession;openScorecard:(seed:CalendarScorecardSeed,source:TeamResultsReturn)=>void;onScheduleChanged:()=>void;returnTo?:TeamResultsReturn},
- startAsCaptain=false,openHitCalendar?:(event:import('./calendar-data').CalendarOccurrence)=>void) {
+ startAsCaptain=false,openHitCalendar?:(event:import('./calendar-data').CalendarOccurrence)=>void,openAccount?:(trigger:HTMLButtonElement)=>void) {
  let returnToResults=results?.returnTo
  let initialMessageId=initialScope?.messageId||'',historyFocusId='',alertFocusId=''
  let joinWelcome:{roomId:string;focus:boolean;nextMatch?:Promise<ReviewedNextMatch|null>}|null=
@@ -297,7 +297,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     card?.scrollIntoView({block:'nearest'})
     card?.focus({preventScroll:true})
    })
-  }:undefined,'',undefined,resultFocus)
+  }:undefined,'',undefined,resultFocus,room.captainPlan==='free')
   return practicesView
  }
  const openSchedule=()=>{if(!valid()||!snapshot?.room)return;closeMessageMenus();gifs.clear();previews.clear();fixturesView?.dispose();const epoch=reactionEpoch,scope={...currentScope()};fixturesView=openTeamFixtures(client,userId,scope,()=>valid()&&epoch===reactionEpoch&&document.visibilityState==='visible',restore=>{if(restore&&valid()&&epoch===reactionEpoch&&document.visibilityState==='visible'&&tab==='Conversation'){if(needsLiveRefresh){needsLiveRefresh=false;void refreshLive().catch(()=>{})}else previews.attach(app.querySelector<HTMLElement>('.team-conversation'))}})}
@@ -350,7 +350,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(changed)results?.onScheduleChanged()
    if(changed&&joinWelcome?.roomId===room.id)joinWelcome.nextMatch=undefined
    if(message&&composeTeamUpdate(room,message,kind==='lineup'?'Review your lineup, then tap Send.':
-    kind==='schedule'?'Review your schedule update, then tap Send.':'Review your reminder, then tap Send.'))return
+    kind==='sub'?'Review your sub request, then tap Send.':kind==='schedule'?'Review your schedule update, then tap Send.':'Review your reminder, then tap Send.'))return
    if(changed&&joinWelcome?.roomId===room.id){
     render()
     const shortcut=trigger.dataset.joinSeason
@@ -364,6 +364,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     const {teamName,leagueName,flight}=matchRoom
     const verified=(await loadTeamRoom(client,userId,stillHere,{teamName,leagueName,flight})).room
     const allowed=verified?.id===matchRoom.id&&verified.manualFixture===true&&verified.canScheduleMatch===true
+    if(allowed)matchRoom.captainPlan=verified.captainPlan
     if(!allowed&&stillHere()){
      room.canScheduleMatch=false
      matchBrief.revokeScheduling(matchRoom.id)
@@ -815,7 +816,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     },()=>{
      teamDialog=null
      if(current()&&trigger.isConnected)trigger.focus({preventScroll:true})
-    })
+    },openAccount?()=>{if(current()&&trigger.isConnected)openAccount(trigger)}:undefined)
    }
    const create=app.querySelector<HTMLButtonElement>('#create-private-team')
    if(create)create.onclick=()=>createTeam(create)
