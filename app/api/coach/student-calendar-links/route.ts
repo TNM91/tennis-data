@@ -26,7 +26,7 @@ function cleanText(value: unknown) {
 }
 
 export async function GET(request: Request) {
-  const auth = await getCoachApiAuth(request)
+  const auth = await getCoachApiAuth(request, request.method === 'GET' ? 'pro' : 'student')
   if (!auth.ok) return auth.response
 
   const { data, error } = await auth.supabase
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await getCoachApiAuth(request)
+  const auth = await getCoachApiAuth(request, request.method === 'GET' ? 'pro' : 'student')
   if (!auth.ok) return auth.response
 
   let body: CalendarLinkBody
@@ -68,6 +68,7 @@ export async function POST(request: Request) {
   }
 
   const studentLinkId = cleanText(body.studentLinkId)
+  if (auth.freeSlot && (auth.freeSlot.id !== studentLinkId || auth.freeSlot.paused)) return Response.json({ok:false},{status:402})
   if (!studentLinkId) {
     return Response.json({ ok: false, message: 'Student link id is required.' }, { status: 400 })
   }
@@ -132,11 +133,12 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const auth = await getCoachApiAuth(request)
+  const auth = await getCoachApiAuth(request, request.method === 'GET' ? 'pro' : 'student')
   if (!auth.ok) return auth.response
 
   const url = new URL(request.url)
   const studentLinkId = cleanText(url.searchParams.get('studentLinkId'))
+  if (auth.freeSlot && (auth.freeSlot.id !== studentLinkId || auth.freeSlot.paused)) return Response.json({ok:false},{status:402})
   if (!studentLinkId) {
     return Response.json({ ok: false, message: 'Student link id is required.' }, { status: 400 })
   }
