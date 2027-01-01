@@ -437,7 +437,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
-    # General WebKit navigation averaged ~23 minutes of tests on 486–487.
+    # Keep general WebKit navigation below the job limit even on slow runners.
     # Reserve time for runner variability, browser installation and cleanup.
     timeout-minutes: ${{ matrix.navigation_group == 'general' && 35 || (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}
     strategy:
@@ -640,10 +640,10 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
-          # Balance the expanded matchup and practice suites by measured WebKit runtimes.
-          # Keep all seven general runners and the same job time limits.
+          # Use each case's slowest observed time across the 497 WebKit runs.
+          # Replay covers 1,482 general cases in seven groups of about 29 minutes.
           # Validate actual discovery with node scripts/verify-navigation-shards.mjs.
-          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '275:215:165:240:250:190:147' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '319:150:140:199:272:253:149' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts
