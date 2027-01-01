@@ -540,6 +540,9 @@ function openGuest() {
 }
 
 function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
+  // Reset before changing the screen styles. Scrolling afterward forces the
+  // outgoing content to lay out under the incoming tab's styles.
+  if(window.scrollY||window.scrollX)window.scrollTo(0,0)
   closeFirstWeek?.();closeFirstWeek=undefined
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
@@ -557,7 +560,6 @@ function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
   headerActions.hidden=false
   document.body.dataset.screen=screen
   if(session)void openingPreferences(session.user.id).remember(activeTab as 'lab'|'teams'|'explore'|'compete'|'more').catch(()=>{})
-  window.scrollTo(0,0)
   navigation.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
     if (button.dataset.screen === activeTab) button.setAttribute('aria-current','page')
     else button.removeAttribute('aria-current')
@@ -816,7 +818,7 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
   const userId=session.user.id,version=++revision
   selectNavigation('teams',fromCompete?'compete':'teams')
   const current=()=>version===revision&&userId===session?.user.id
-  teamRoom=showTeamRoom(app,client,userId,current,initialScope,{unread:()=>chatUnread.snapshot(),refresh:()=>chatUnread.refresh(),mountNotifications:host=>nativePush.mount(host)},fromCompete?{
+  teamRoom=showTeamRoom(app,client,userId,current,initialScope,{unread:chatUnread.snapshot,refresh:chatUnread.refresh,onVisit:chatUnread.onVisit,mountNotifications:host=>nativePush.mount(host)},fromCompete?{
    view:fromCompete.action,
    back:()=>{if(current())showHub('compete',{returnTeam:fromCompete,browseFirst:fromCompete.browseFirst})},
   }:undefined,teamScoreDrafts?{
@@ -830,8 +832,8 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
   }:undefined,startAsCaptain,event=>{
    if(current())launchCalendar(calendarEntry,{event,onClose:changed=>{if(changed)calendarHighlights.refreshPractice(true)}})
   },launchAccount)
-  // The first-party inbox refreshes counts alongside its first team read.
-  if(!firstPartyBuild||initialScope)void chatUnread.refresh()
+  // showTeamRoom starts the first-party badge read alongside the inbox or room.
+  if(!firstPartyBuild)void chatUnread.onVisit()
 }
 
 navigation.querySelector<HTMLButtonElement>('[data-screen="teams"]')!.onclick=()=>openTeamRoom()
@@ -970,11 +972,13 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
    launchCalendar(trigger,{filter:'competition',onClose:refreshCompeteCalendar})
   }else openDestination(destination,trigger)
  },owner)
- app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
+ const heading=app.querySelector<HTMLElement>('h1')
+ if(returnTeam)heading?.focus({preventScroll:true})
  const teams=app.querySelector<HTMLElement>('[data-compete-teams]')
  if(teams)mountCompeteTeams(teams,client,owner,current,destination=>{
   if(current()&&!document.querySelector('dialog[open]'))openTeamRoom(destination.team,{...destination,browseFirst})
  },trigger=>launchTeamInvite('',trigger),returnTeam)
+ if(!returnTeam)heading?.focus({preventScroll:true})
 }
 const coachIncoming=document.createElement('aside');coachIncoming.hidden=true;app.before(coachIncoming)
 const coachHandoff=createCoachAlertHandoff(coachIncoming,client,()=>session?.user.id||null,()=>revision,()=>Boolean(hasOpenLabEdit()||connection?.isSaving()||document.querySelector('dialog[open]')),guardNavigation,(student,owner)=>{if(session?.user.id!==owner)return;showHub('coach');const visit=revision;coachWorkspace=openCoachMessages(client,owner,()=>visit===revision&&owner===session?.user.id,undefined,undefined,student,undefined,()=>{void chatUnread.refresh()})},undefined,undefined,()=>authReady&&app.dataset.state==='ready'&&document.visibilityState==='visible')

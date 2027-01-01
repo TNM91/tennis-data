@@ -212,6 +212,15 @@ body[data-screen=compete] .compete-teams .compete-teams-loading {
 body[data-screen=compete] .compete-teams-loading::before {
  content:"";width:12px;height:12px;flex:none;border:2px solid var(--shell-sky);border-radius:50%;
 }
+/* Keep the photographic header and tiles. Avoid rasterizing multiple large
+   overlapping gradients while the schedule and team list arrive. */
+body[data-screen=compete] .app-tools-hub {--shell-tile:#0d2240}
+body[data-screen=compete] .app-tools-hub .play-shortcuts button.secondary {
+ background:#102849;box-shadow:inset 0 1px #aad5ff1a;
+}
+body[data-screen=compete] .app-tools-hub .compete-next-match button.app-tool {
+ background:#102c50;border-color:#45719f;box-shadow:inset 0 1px #acd7ff21;
+}
 body[data-screen=compete] .compete-teams article.compete-team-card {
  background:var(--shell-tile);border:1px solid var(--shell-edge);border-radius:var(--shell-radius);padding:14px 16px;
 }
@@ -257,6 +266,34 @@ body .competitions-dialog .competition-directory :is(label,input,button[type=sub
 body :is(.competitions-dialog,.training-dialog) :is(.competition-directory,.training-catalog-controls) :is(input,select) {
  min-height:46px;font-size:max(16px,1rem);max-width:100%;box-sizing:border-box;min-width:0;
 }
+/* A single search control from Compete through either directory. */
+body .competitions-dialog .competition-directory .competition-search-fields {
+ display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;
+ border:1px solid #527aa5;background:#07192d;border-radius:16px;padding:4px;gap:2px;
+}
+body .competitions-dialog .competition-search-fields:focus-within {outline:2px solid var(--shell-sky);outline-offset:2px}
+body .competitions-dialog .competition-search-fields input[type=search] {
+ min-block-size:44px;margin:0;padding:6px 8px;inline-size:100%;border:0;box-shadow:none;background:none;
+}
+.competitions-dialog .competition-search-fields input::placeholder {opacity:1;color:#bfd1e8}
+body .competitions-dialog .competition-search-fields button[type=submit] {
+ display:grid;place-items:center;min-height:44px;min-width:44px;width:44px;height:44px;
+ padding:0;border:none;border-radius:12px;color:#05172c;background:var(--premium-lime);
+}
+.competition-search-fields button svg {display:block;width:22px;height:22px}
+body .competitions-dialog .competition-directory .competition-search-results {font-size:.875rem;color:#c1d7f0}
+body .competitions-dialog .competition-cards .competition-card {
+ background:var(--shell-panel);border-radius:var(--shell-radius);padding:16px;
+}
+body .competitions-dialog .competition-cards .competition-card h3 {margin-block:12px 6px;line-height:1.22}
+body .competitions-dialog .competition-cards :is(p.competition-card-detail,.competition-card-details p) {
+ font-size:.9rem;line-height:1.45;overflow-wrap:anywhere;
+}
+body .competitions-dialog .competition-cards .competition-card button.secondary {
+ min-height:48px;font-size:.9375rem;border-color:#406491;background:#112f54;
+}
+body .competitions-dialog .competition-cards .competition-card button .app-tool-arrow {color:var(--premium-lime)}
+body .competitions-dialog .competition-cards .competition-card-meta .competition-state {font-size:.8125rem}
 body :is(.app-tools-empty,.cal-empty,.captain-invite-empty,.competition-empty,.player-chat-hub-empty,.training-history-empty,.updates-empty,.training-catalog-empty):not([hidden]) {
  border:1px solid var(--shell-edge);border-radius:var(--shell-radius);background:var(--shell-tile);padding:16px;
 }

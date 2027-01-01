@@ -64,9 +64,10 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
   finally{if(active()){busy=false;render();focus(result||atLimit||!notice?'h2':'[role="status"]')}}
  }
  const render=()=>{
-  dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">${result?'Your team is ready':atLimit?'Your free team':'Create a team'}</h2></header>
-   ${result?`<div class="team-start-card"><small>${free?'Free · Captain':'Captain setup'}</small><strong>${html(result.scope.teamName)}</strong>
-     <p>Share an invite link so your teammates can join the chat. Check who joined in your roster.</p></div>
+  dialog.innerHTML=`<header class="team-invite-heading"><h2 tabindex="-1">${result?'Your team is ready':atLimit?'Your free team':'Create a team'}</h2>
+    ${result?'':`<button type="button" class="secondary" data-create-close ${busy?'disabled':''}>Close</button>`}</header>
+   ${result?`<div class="team-start-card captain-plan-card"><small>${free?'Free · Captain':'Captain setup'}</small><strong>${html(result.scope.teamName)}</strong>
+     <p>Invite your team to chat and reply to matches. See who’s joined in your roster.</p></div>
     <button type="button" data-create-invite>Invite teammates</button>
     <div class="team-start-actions">
      <button type="button" class="secondary" data-create-roster>View roster</button>
@@ -86,7 +87,7 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
       <strong>Run one team for free</strong><p>${html(APP_STORY.freeTeam)}</p></div>`:
       '<p>Set up a private chat for any team you captain. Enter the details you want your teammates to see.</p>'}
     <form>
-     <label>Team name<input name="teamName" value="${html(fields.teamName)}" required maxlength="100" autocomplete="off"></label>
+     <label>Team name<input name="teamName" value="${html(fields.teamName)}" required maxlength="100" autocomplete="off" enterkeyhint="${free?'go':'next'}" placeholder="e.g. Weekend Aces"></label>
      ${free?'<details class="free-team-details" '+(fields.leagueLabel||fields.flight?'open':'')+'><summary>League and flight (optional)</summary>':''}
      <label>League or group (optional)<input name="leagueLabel" value="${html(fields.leagueLabel)}" maxlength="100" autocomplete="off"></label>
      <label>Flight (optional)<input name="flight" value="${html(fields.flight)}" maxlength="60" autocomplete="off"></label>
@@ -94,8 +95,7 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
      <button type="submit">Create team</button>
     </form>`}
    <p role="status" tabindex="-1" data-invite-feedback>${html(notice)}</p>
-   ${pending&&!busy?'<button type="button" data-create-retry>Retry same team</button>':''}
-   ${result?'':`<button type="button" class="secondary" data-create-close ${busy?'disabled':''}>Close</button>`}`
+   ${pending&&!busy?'<button type="button" data-create-retry>Retry same team</button>':''}`
   dialog.querySelector('[data-existing-team]')?.addEventListener('click',()=>{
    if(!existing||!active())return
    dispose();created(existing,'chat')
@@ -128,5 +128,5 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
   if(!active())return
   checking=false;render();focus('h2')
  })
- return {isOpen:()=>!disposed,close,dispose}
+ return {isOpen:()=>!disposed,close,dispose,get keepWhileHidden(){return !!pending||!!dialog.querySelector('form')}}
 }

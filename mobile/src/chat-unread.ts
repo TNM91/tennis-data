@@ -75,7 +75,10 @@ export function createChatUnreadCounter(client:SupabaseClient,changed:(value:Cha
   pending=load(client,who,current).then(value=>{if(current()){summary=value;changed(value)}}).catch(()=>{if(current()){summary=null;changed(null)}}).finally(()=>{if(!current())return;pending=null;if(queued){queued=false;void refresh()}})
   return pending
  }
- return {refresh,snapshot:()=>summary,setOwner(next:string|null){
+ // Navigation can share a read already in progress. Mutations and live events
+ // still call refresh so their new state gets a trailing read.
+ const onVisit=()=>pending??refresh()
+ return {refresh,onVisit,snapshot:()=>summary,setOwner(next:string|null){
   if(next===owner)return
   live?.dispose();live=null;owner=next;epoch++;pending=null;queued=false;summary=null;changed(null)
   if(next){void refresh();if(!firstPartyBuild)live=watch(client,next,null,()=>owner===next,refresh,()=>{})}

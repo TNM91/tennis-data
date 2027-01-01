@@ -33,15 +33,15 @@ export function competitionDirectoryHtml(kind:'league'|'tournament',query:string
   </div>
   ${controls}
   <form class="competition-search" role="search" aria-label="${leagues?'League search':'Tournament search'}">
-   <label for="${id}">${label}</label>
+   <label class="sr-only" for="${id}">${label}</label>
    <div class="competition-search-fields">
-    <input id="${id}" type="search" name="q" maxlength="80" enterkeyhint="search" value="${html(query)}"${disabled}>
-    <button type="submit"${disabled}>Search</button>
+    <input id="${id}" type="search" name="q" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Find by name" value="${html(query)}"${disabled}>
+    <button type="submit" aria-label="Search"${disabled}>${websiteUi.actionIcons.search}</button>
    </div>
    ${query&&!emptySearch?`<button class="secondary competition-search-clear" type="reset"${disabled}>Clear search</button>`:''}
   </form>
   ${emptySearch?`<div data-competition-search-empty="${kind}" data-reset-label="${html(resetLabel||`Show all ${kind}s`)}"></div>`:
-   count?`<p class="competition-search-results" tabindex="-1" data-competition-search-results>${count} ${kind}${count===1?'':'s'} shown</p>`:''}
+   count?`<p class="competition-search-results" role="status" tabindex="-1" data-competition-search-results>${count} ${kind}${count===1?'':'s'} shown</p>`:''}
  </div>`
 }
 

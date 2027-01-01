@@ -52,7 +52,7 @@ export function courtPriorities(courts:MatchLineupCourt[],replies:TeamMatchRepli
 }
 
 // Keep this private summary free of names, even when it appears above team messages.
-export function captainPrepSummary(replies:TeamMatchReplies){
+export function captainPrepSummary(replies:TeamMatchReplies,shownTitle?:string){
  const courts=(replies.sharedLineup??replies.savedLineup)?.courts
  if(!courts?.length||!replies.lineupRoster||!replies.rosterComplete||
     replies.sharedLineup&&!replies.lineupReplies)return ''
@@ -64,7 +64,7 @@ export function captainPrepSummary(replies:TeamMatchReplies){
   risks.length?'Waiting for confirmations':replies.sharedLineup?'All courts confirmed':'Draft covered'
  return `<div class="prep-overview" data-risk="${!!trouble.length}">
   <small>Match prep · ${replies.sharedLineup?'Published':'Private draft'}</small>
-  <strong>${title}</strong>
+  ${title===shownTitle?'':`<strong>${title}</strong>`}
   ${risks.slice(0,2).map(c=>`<span>${c.label} · ${c.detail}</span>`).join('')}
   ${risks.length>2?`<span>+${risks.length-2} more to check</span>`:''}
   <span>${reserves?reserves+(reserves===1?' reserve':' reserves')+' marked In':'No reserves marked In'}</span>
@@ -96,12 +96,12 @@ export function teamReadinessHtml(replies: TeamMatchReplies | null, courts: Matc
  </section>`
 }
 
-export function ownSharedCourtHtml(lineup: SavedTeamLineup | undefined, owner: string, arrivalControls = '') {
+export function ownSharedCourtHtml(lineup: SavedTeamLineup | undefined, owner: string, arrivalControls = '', compact = false) {
  if (!lineup) return ''
  let singles = 0, doubles = 0
  const assignment = lineup.courts.map(court => ({court, label: court.format === 'singles' ? `Singles ${++singles}` : `Doubles ${++doubles}`}))
   .find(({court}) => court.players.includes(owner))
  return `<section class="team-own-court" aria-label="Your shared court"><h3 tabindex="-1">Your court</h3>${assignment ?
-  `<p><strong>${assignment.label}</strong>${assignment.court.format === 'doubles' ? `<span>Partner · ${assignment.court.players.filter(id => id !== owner).map(id => html(lineup.names[id] || 'Teammate')).join(' &amp; ')}</span>` : '<span>Singles</span>'}</p>` :
-  '<p>You don’t have a court assignment in this shared plan. Check with your captain.</p>'}<p>From your captain’s shared lineup.</p>${assignment?arrivalControls:''}</section>`
+  `<p><strong>${assignment.label}</strong>${assignment.court.format === 'doubles' ? `<span>Partner · ${assignment.court.players.filter(id => id !== owner).map(id => html(lineup.names[id] || 'Teammate')).join(' &amp; ')}</span>` : compact ? '' : '<span>Singles</span>'}</p>` :
+  '<p>You don’t have a court assignment in this shared plan. Check with your captain.</p>'}${compact?'':'<p>From your captain’s shared lineup.</p>'}${assignment?arrivalControls:''}</section>`
 }

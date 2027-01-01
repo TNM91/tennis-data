@@ -48,6 +48,8 @@ import {openTeamInvite} from './team-invite-view'
 import {openTeamNextMatch,teamNextMatchHtml} from './team-next-match-view'
 import {openTeamCourtCheckIn} from './team-court-check-in-view'
 import {createTeamMatchBrief} from './team-match-brief'
+import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
+import type {PlayerAssignmentSnapshot} from './player-assignment-review'
 import type {TeamMatchSection} from './team-match-readiness'
 import {openTeamResults,sharedTeamResult,readTeamResultQuestion,type TeamResultsEntryPoint,type TeamResultsPosition} from './team-results-view'
 import {chatRecapHtml} from './courtside-score'
@@ -109,7 +111,7 @@ type ChatReplyReturn={messageId:string;query:string;filter:ChatFilter;findOpen:b
 export type TeamResultsReturn = {roomId:string;scope:TeamScope;position:TeamResultsPosition}
 
 export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string,isCurrent:()=>boolean,
- initialScope?:TeamChatDestination,alerts?:{unread:()=>ChatUnread|null;refresh:()=>Promise<void>;mountNotifications:(host:HTMLElement)=>void},
+ initialScope?:TeamChatDestination,alerts?:{unread:()=>ChatUnread|null;refresh:()=>Promise<void>;onVisit:()=>Promise<void>;mountNotifications:(host:HTMLElement)=>void},
  entry?:{view:CompeteTeamAction;back:()=>void},
  results?:{drafts:TeamScoreDraftSession;openScorecard:(seed:CalendarScorecardSeed,source:TeamResultsReturn)=>void;onScheduleChanged:()=>void;returnTo?:TeamResultsReturn},
  startAsCaptain=false,openHitCalendar?:(event:import('./calendar-data').CalendarOccurrence)=>void,openAccount?:(trigger:HTMLButtonElement)=>void) {
@@ -161,7 +163,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  const onVisibility=()=>{if(document.visibilityState!=='visible'){if(focusPending){focusAttempt++;focusPending=false;historyLoading=false;historyNotice='';updateLabels()}if(availabilityView?.isOpen())reviewNeedsRefresh=true;gifChooser?.abort();roomPicker?.dispose();roomPicker=null;practicesView?.dispose();practicesView=null;availabilityView?.dispose();availabilityView=null;pollView?.dispose();pollView=null;fixturesView?.dispose();fixturesView=null;historySearch?.dispose();historySearch=null;matchEssentialsVersion++;if(matchReview?.isOpen()||matchShare?.isOpen())reviewNeedsRefresh=true;matchReview?.dispose();matchReview=null;matchShare?.dispose();matchShare=null;closeMentions();if(teamDialog&&!teamDialog.keepWhileHidden){teamDialog.dispose();teamDialog=null;teamDialogNeedsRefresh=true}captainView?.dispose();captainView=null;if(tab==='Captain'){const panel=app.querySelector('#team-panel');if(panel)panel.innerHTML='<p role="status">Captain tools paused.</p>'}messageView?.dispose();messageView=null;linkView?.dispose();linkView=null;announcementView?.dispose();announcementView=null;postEditor?.dispose();postEditor=null;closePhoto();gifs.clear();previews.clear()}else if(reviewNeedsRefresh){reviewNeedsRefresh=false;if(tab==='Match day'||tab==='Conversation')void load(true)}else if(teamDialogNeedsRefresh){teamDialogNeedsRefresh=false;void load(true)}else if(snapshot?.room){if(tab==='Captain')render();else previews.attach(app.querySelector<HTMLElement>('.team-conversation'))}}
  document.addEventListener('visibilitychange',onVisibility)
  const valid=()=>!disposed && isCurrent()
- const matchBrief=createTeamMatchBrief(client,userId,()=>valid()&&!inbox&&tab==='Conversation',teamNextMatchHtml)
+ const matchBrief=createTeamMatchBrief(client,userId,()=>valid()&&!inbox&&tab==='Conversation',teamNextMatchHtml,()=>results?.onScheduleChanged())
  const coachInbox=createCoachChatsInbox(client,userId,valid,()=>alerts?.unread()??null,()=>alerts?.refresh(),()=>organizedInbox?.refreshCoach(),
   ()=>inboxNeedsRefresh&&refreshInbox())
  const refreshInbox=()=>{
@@ -337,7 +339,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   app.querySelector<HTMLTextAreaElement>('#chat-draft')?.focus({preventScroll:true})
   return true
  }
- const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,focusSection?:TeamMatchSection,reviewDate?:string,seasonPlan?:SeasonHandoff|PairPlan,seasonStart?:'schedule'|'answers'|'lineups')=>{
+ const openNextMatch=(room:NativeTeamRoom,trigger:HTMLButtonElement,previousMatch?:ReviewedNextMatch,entry?:TeamMatchSection|PlayerAssignmentSnapshot,reviewDate?:string,seasonPlan?:SeasonHandoff|PairPlan,seasonStart?:'schedule'|'answers'|'lineups')=>{
+  const briefAssignment=typeof entry==='object'?entry:undefined
+  const focusSection=typeof entry==='object'?'publication':entry
   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||draft.sending||draft.pending||busy||photoChoosing)return
   const epoch=reactionEpoch
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
@@ -359,7 +363,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     else app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,
+   previousMatch,focusSection,briefAssignment,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,
    verifyCaptain:focusSection==='add'?async stillHere=>{
     const {teamName,leagueName,flight}=matchRoom
     const verified=(await loadTeamRoom(client,userId,stillHere,{teamName,leagueName,flight})).room
@@ -633,14 +637,15 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   const players=openingInbox
    ?playerChatsForAccount(client,userId,()=>valid()&&inbox&&version===revision).inbox().catch(()=>null)
    :undefined
-  if(openingInbox){
-   coachInbox.start()
-   void alerts?.refresh()
-  }
+  if(openingInbox)coachInbox.start()
+  if(firstPartyBuild&&!preserve)void alerts?.onVisit()
   if(!preserve){
    snapshot=null
    app.innerHTML=openingInbox
     ?chatsLoadingHtml()
+    :firstPartyBuild&&selected&&!entry?
+     `<header class="room-opening"><h1 tabindex="-1">${html(selected.teamName)}</h1><p role="status">Opening team chat…</p></header>
+      <div class="inbox-loading" aria-hidden="true"><div></div><div></div></div>`
     :`<h1 tabindex="-1">${entry?html(selected?.teamName||'Team'):'Chats'}</h1><p role="status">Loading your linked team…</p>`
    if(entry){const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='Back to Compete';back.onclick=entry.back;app.append(back);app.querySelector<HTMLElement>('h1')?.focus()}
   }
@@ -654,7 +659,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    replyReturn=null;historyFocusId='';historyBefore='';historyNotice='';historyLoading=false;const first=result.room?.messages[0];historyNext=result.nextCursor??(result.room?.messages.length===75 && first?teamChatCursor(first.createdAt,first.id):'')
    snapshot=result;matchDetailsDirty=false;selected=result.room?{teamName:result.room.teamName,leagueName:result.room.leagueName,flight:result.room.flight,...(result.room.chatRoom?{chatRoomId:result.room.chatRoom.id}:{})}:undefined
-   if(!openingInbox)void alerts?.refresh()
+   if(!firstPartyBuild||preserve)void alerts?.refresh()
    if(result.room)updateUnread(result.room)
    if(initialMessageId)initialCatchup=false
    if(result.room&&!inbox)ensureLive(result.room)
@@ -724,13 +729,41 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   if((draft.text.trim()||draft.photo)&&!window.confirm('Return to Chats? Your unfinished message will be discarded.'))return
   if(entry){entry.back();return}
   freshDraft();inbox=true;render()
-  if(firstPartyBuild)void alerts?.refresh()
+  if(firstPartyBuild)void alerts?.onVisit()
+ }
+ // Expanding the brief, growing a draft and opening the keyboard can all
+ // resize the message window without rendering new messages.
+ let historySize:ResizeObserver|undefined
+ const followConversation=(list:HTMLElement)=>{
+  let height=list.clientHeight
+  const atEnd=()=>list.scrollHeight-list.scrollTop-height<=2
+  let following=atEnd()
+  list.onscroll=()=>{
+   historyScroll=list.scrollTop
+   // A resize can itself generate a scroll event before its observer runs.
+   if(height===list.clientHeight)following=atEnd()
+   markLatest()
+  }
+  historySize=new ResizeObserver(()=>{
+   if(!list.isConnected||!valid()||!list.clientHeight||height===list.clientHeight)return
+   const wasAtEnd=following||atEnd()
+   height=list.clientHeight
+   // Reaching the end by scrolling does not dismiss an unread marker.
+   // Keep an entire unread thread at its start if it previously fit.
+   if(wasAtEnd&&!historyBefore&&(!catchingUp||list.scrollTop>0)&&!findOpen&&chatFilter==='all'&&!searchText.trim()){
+    list.scrollTop=list.scrollHeight
+    historyScroll=list.scrollTop
+   }
+   following=atEnd()
+  })
+  historySize.observe(list)
  }
  const render=(latest=false,openingPlayers?:Promise<PlayerChatInbox|null>)=>{
   inboxView?.dispose();inboxView=null
   organizedInbox?.dispose();organizedInbox=null
   pressActions?.dispose();pressActions=null
   if(!snapshot || !valid())return
+  historySize?.disconnect()
   document.body.classList.toggle('native-chat-conversation',!inbox&&Boolean(snapshot.room)&&tab==='Conversation')
   gifs.clear()
   captainView?.dispose();captainView=null
@@ -838,7 +871,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    const join=app.querySelector<HTMLButtonElement>('#join-team')
    if(join)join.onclick=openInvite
-   app.querySelector<HTMLButtonElement>('#refresh-team')!.onclick=()=>{alerts?.refresh();void load()}
+   app.querySelector<HTMLButtonElement>('#refresh-team')!.onclick=()=>{void load()}
    // Only the first inbox load from the captain shortcut can open setup.
    if(startAsCaptain){
     startAsCaptain=false
@@ -896,8 +929,9 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    const host=document.createElement('div');host.className='chat-match-brief-host'
    plans.append(host)
    matchBrief.mount(host,room.chatRoom?{...room,id:room.chatRoom.parentId}:room,Boolean(busy||draft.pending||draft.sending||photoChoosing),
-    (trigger,section)=>openNextMatch(room,trigger,undefined,section),
-    room.nextMatch?['vs '+room.nextMatch.opponent,room.nextMatch.matchDate].filter(Boolean).join(' · '):'',
+    (trigger,section,assignment)=>openNextMatch(room,trigger,undefined,assignment??section),
+    room.nextMatch?['vs '+room.nextMatch.opponent,room.nextMatch.matchDate&&isValidCalendarDate(room.nextMatch.matchDate)?
+     formatCalendarDay(room.nextMatch.matchDate,false):room.nextMatch.matchDate].filter(Boolean).join(' · '):'',
     room.manualFixture?()=>app.querySelector<HTMLButtonElement>('#chat-court-check-in')?.click():undefined)
   }else matchBrief.reset()
   app.querySelectorAll<HTMLButtonElement>('#chat-practices,[data-team-plan="practice"]').forEach(button=>{
@@ -957,25 +991,29 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    },importButton.id==='chat-team-roster')
   }
   const inviteTeammates=app.querySelector<HTMLButtonElement>('#chat-invite-teammates')
+  const setupAction=createdTeam?.roomId===room.id?createdTeam.action:undefined
+  const setupMatch=setupAction&&room.manualFixture&&room.canScheduleMatch?app.querySelector<HTMLButtonElement>('#chat-next-match'):null
   if(inviteTeammates)inviteTeammates.onclick=()=>{
    if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!snapshot.room.canInviteTeammates)return
    inviteTeammates.focus({preventScroll:true})
    const epoch=reactionEpoch,{teamName,leagueName,leagueLabel,flight}=room
    const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
+   const planFirst=createdTeam?.action==='invite'&&setupMatch?()=>{
+    if(current()&&setupMatch.isConnected)openNextMatch(room,setupMatch,undefined,'add')
+   }:undefined
    teamDialog=openCaptainInvites(client,userId,{teamName,leagueName,leagueLabel,flight},current,()=>{
     teamDialog=null
     if(current()&&inviteTeammates.isConnected)inviteTeammates.focus({preventScroll:true})
-   })
+   },planFirst)
   }
-  if(createdTeam?.roomId===room.id){
-   const {action}=createdTeam
-   createdTeam=null
-   const entry=action==='invite'?inviteTeammates:action==='roster'?manageChat:
-    action==='match'&&room.canScheduleMatch?app.querySelector<HTMLButtonElement>('#chat-next-match'):null
+  if(setupAction){
+   const entry=setupAction==='invite'?inviteTeammates:setupAction==='roster'?manageChat:setupAction==='match'?setupMatch:null
    if(entry){
     app.querySelector<HTMLDetailsElement>('.chat-room-options')!.open=true
-    entry.click()
+    if(setupAction==='match')openNextMatch(room,entry,undefined,'add')
+    else entry.click()
    }else app.querySelector<HTMLElement>('.chat-room-heading h1')?.focus({preventScroll:true})
+   createdTeam=null
   }
   const roomsButton=app.querySelector<HTMLButtonElement>('#open-team-rooms')
   if(roomsButton)roomsButton.onclick=()=>{
@@ -1210,7 +1248,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    if(!latest && anchor){const target=Array.from(conversation.children).find(child=>(child as HTMLElement).dataset.chatMessage===anchor.id);if(target)conversation.scrollTop+=target.getBoundingClientRect().top-conversation.getBoundingClientRect().top-anchor.delta}
    const jumpUnread=()=>{replyReturn=null;findOpen=false;chatFilter='all';searchText='';const first=firstUnreadChat(room.messages,unread);catchupStart=first;catchingUp=!!first;initialCatchup=false;render();const list=app.querySelector<HTMLElement>('.team-conversation'),target=Array.from(list?.children||[]).find(item=>(item as HTMLElement).dataset.chatMessage===first) as HTMLElement|undefined;if(target&&list){list.scrollTop+=target.getBoundingClientRect().top-list.getBoundingClientRect().top;target.tabIndex=-1;target.scrollIntoView({block:'nearest'});target.focus({preventScroll:true})}}
    app.querySelector<HTMLButtonElement>('#chat-first-unread')!.onclick=jumpUnread
-   conversation.onscroll=()=>{historyScroll=conversation.scrollTop;markLatest()}
+   followConversation(conversation)
    if(initialCatchup&&!historyBefore){initialCatchup=false;queueMicrotask(()=>{if(valid()&&snapshot?.room?.id===room.id)jumpUnread()})}
    app.querySelector<HTMLButtonElement>('#chat-earlier')!.onclick=()=>{if(historyNext)void navigateHistory(historyNext)}
    app.querySelector<HTMLButtonElement>('#chat-back-reply')!.onclick=()=>{if(replyReturn)void focusChatMessage(replyReturn.messageId,'return',true,replyReturn)}
@@ -1294,6 +1332,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
  }
  void load()
  const closeInboxLifecycle=()=>{
+  historySize?.disconnect()
   matchBrief.dispose()
   document.removeEventListener('visibilitychange',onInboxVisibility)
   void resumeListener?.remove()

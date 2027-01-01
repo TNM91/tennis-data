@@ -11,7 +11,7 @@ import {chatSheetHeader,chatSheetIdentity,chatSheetButtonIcon} from './chat-shee
 const inviteState=(invite:CaptainInvite)=>invite.revokedAt?'revoked':Date.parse(invite.expiresAt)<=Date.now()?'expired':invite.active?'active':'inactive'
 const inviteDate=(date:string)=>new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
 
-export function openCaptainInvites(client:SupabaseClient,owner:string,scope:TeamScope,isCurrent:()=>boolean,closed?:()=>void){
+export function openCaptainInvites(client:SupabaseClient,owner:string,scope:TeamScope,isCurrent:()=>boolean,closed?:()=>void,planFirst?:()=>void){
  const dialog=document.createElement('dialog');dialog.className='team-invite-dialog captain-invites-dialog native-chat-sheet';dialog.setAttribute('aria-label','Captain team invites');document.body.append(dialog)
  const origin=document.activeElement instanceof HTMLElement?document.activeElement:null
  let disposed=false,busy=false,loaded=false,notice='',failed=false,more=false,invites:CaptainInvite[]=[],selected:CaptainInvite|null=null,pending:CaptainInviteIntent|null=null,confirm:'create'|'revoke'|null=null,selectedVerified=false,listScroll=0,reviewScroll=0,returnId=''
@@ -39,7 +39,7 @@ export function openCaptainInvites(client:SupabaseClient,owner:string,scope:Team
    if(!result.invite)throw new CaptainInviteError('The invite receipt could not be confirmed. Retry the same action.',true)
    mergeSelected(result.invite);pending=null
    if(intent.action==='create'&&inviteState(result.invite)==='active')firstWeek.reach(owner,'teams','team','invite')
-   notice=intent.action==='create'?(inviteState(result.invite)==='active'?'Invite ready. Choose Share invite to send it.':'This link is no longer active. Create a new link when ready.'):'Invite revoked. Existing team members keep their access.'
+   notice=intent.action==='create'?(inviteState(result.invite)==='active'?'Share this link only with your teammates.':'This link is no longer active. Create a new link when ready.'):'Invite revoked. Existing team members keep their access.'
   }catch(cause){if(current()){failed=true;notice=cause instanceof Error?cause.message:'Invite unavailable.';if(!(cause instanceof CaptainInviteError&&cause.uncertain)){pending=null;loaded=false;selectedVerified=false}}}
   finally{if(current()){busy=false;render();focus(pending||!selected?'[data-captain-invite-status]':'#captain-selected-heading')}}
  }
@@ -69,13 +69,19 @@ export function openCaptainInvites(client:SupabaseClient,owner:string,scope:Team
   if(inviteState(selected)==='active')return true
   failed=true;notice='This invite is no longer active. Refresh your links.';render();focus('[data-captain-invite-status]');return false
  }
+ let sharing=false
  const deliver=async(copy:boolean)=>{
   if(!current()||busy||pending||!canUseSelected())return
   busy=true;confirm=null;selectedVerified=false;failed=false;notice='Checking this link before '+(copy?'copying…':'sharing…');render()
   try{
    const invite=await freshSelected();if(!current())return
    if(copy){await Clipboard.write({string:captainInviteUrl(invite)});if(current())notice='Invite link copied.'}
-   else{await shareCaptainInvite(invite,scope,current);if(current())notice='Share sheet closed. You can review your links here.'}
+   else{
+    if(document.visibilityState!=='visible')return
+    sharing=true
+    try{await shareCaptainInvite(invite,scope,current)}finally{sharing=false}
+    if(current())notice='Share sheet closed. You can review your links here.'
+   }
   }catch(cause){if(current()){if(!selectedVerified)loaded=false;failed=cause instanceof CaptainInviteError||copy;notice=cause instanceof CaptainInviteError?cause.message:!copy&&cause instanceof Error&&cause.message.startsWith('Sharing is unavailable.')?cause.message:copy?'Couldn’t copy. Select the link to copy it.':'Sharing closed. Your invite is unchanged.'}}
   finally{if(current()){busy=false;render();focus(selectedVerified&&selected&&inviteState(selected)==='active'?(copy?'#captain-invite-copy':'#captain-invite-share'):'[data-captain-invite-status]')}}
  }
@@ -108,6 +114,23 @@ export function openCaptainInvites(client:SupabaseClient,owner:string,scope:Team
   bind('#captain-invite-back',backToLinks)
   bind('#captain-invite-share',()=>{void deliver(false)})
   bind('#captain-invite-copy',()=>{void deliver(true)})
+  if(planFirst&&!locked&&!confirm&&selectedVerified&&selected&&inviteState(selected)==='active'){
+   const link=dialog.querySelector('.captain-invite-link')
+   if(link&&!failed){
+    const details=document.createElement('details')
+    details.className='captain-raw-link'
+    details.innerHTML='<summary>View invite link</summary>'
+    dialog.querySelector('.captain-invite-delivery')?.after(details)
+    details.append(link)
+   }
+   dialog.querySelector('.captain-invite-delivery')?.insertAdjacentHTML('afterend',
+    '<button type="button" class="secondary" data-plan-first>Plan first match</button>')
+   bind('[data-plan-first]',()=>{close();planFirst()})
+  }
  }
- dialog.addEventListener('cancel',event=>{event.preventDefault();if(confirm&&!busy&&!pending)cancelReview();else close()});render();dialog.showModal();void load();return {dispose,close,isOpen:()=>!disposed}
+ dialog.addEventListener('cancel',event=>{event.preventDefault();if(confirm&&!busy&&!pending)cancelReview();else close()})
+ render();dialog.showModal();void load()
+ // The system share sheet may temporarily background the app. Preserve
+ // the handoff and uncertain write IDs, but still recheck before sharing.
+ return {dispose,close,isOpen:()=>!disposed,get keepWhileHidden(){return sharing||!!pending}}
 }

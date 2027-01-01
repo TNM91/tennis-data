@@ -18,14 +18,27 @@ type CompeteTeam=TeamScope&{canManage:boolean}
 
 const teamKey=({teamName,leagueName,flight}:TeamScope)=>JSON.stringify([teamName,leagueName,flight])
 
-async function loadCompeteTeams(client:SupabaseClient,owner:string,current:()=>boolean):Promise<CompeteTeam[]> {
- const {data,error}=await client.auth.getSession()
- if(error||data.session?.user.id!==owner||!current())throw Error('Team access unavailable')
- const response=await CapacitorHttp.get({
+// Only coalesce rapid tab switches during the same authenticated read. Never
+// cache a roster, share a completed response, or reuse a request on retry.
+const teamReads=new WeakMap<SupabaseClient,{owner:string;token:string;started:number;request:ReturnType<typeof CapacitorHttp.get>}>()
+function readTeams(client:SupabaseClient,owner:string,token:string,initial:boolean){
+ const previous=teamReads.get(client),started=performance.now()
+ if(initial&&previous?.owner===owner&&previous.token===token&&started-previous.started<1500)return previous.request
+ const request=CapacitorHttp.get({
   url:firstPartyBuild?firstPartyTeamRooms+'?op=teams':'https://www.tenaceiq.com/api/team-rooms/teams',
-  headers:{Authorization:'Bearer '+data.session.access_token,'Cache-Control':'no-store'},
+  headers:{Authorization:'Bearer '+token,'Cache-Control':'no-store'},
   responseType:'json',disableRedirects:true,connectTimeout:12000,readTimeout:12000,
  })
+ teamReads.set(client,{owner,token,started,request})
+ const clear=()=>{if(teamReads.get(client)?.request===request)teamReads.delete(client)}
+ void request.then(clear,clear)
+ return request
+}
+
+async function loadCompeteTeams(client:SupabaseClient,owner:string,current:()=>boolean,initial:boolean):Promise<CompeteTeam[]> {
+ const {data,error}=await client.auth.getSession()
+ if(error||data.session?.user.id!==owner||!current())throw Error('Team access unavailable')
+ const response=await readTeams(client,owner,data.session.access_token,initial)
  const fresh=await client.auth.getSession()
  if(fresh.error||fresh.data.session?.user.id!==owner||!current())throw Error('Team access changed')
  const payload=response.data as {ok?:boolean;owner?:string;teams?:unknown[]}|null
@@ -51,7 +64,7 @@ export function mountCompeteTeams(section:HTMLElement,client:SupabaseClient,owne
   if(restore==='retry')list.querySelector<HTMLElement>('p')?.focus({preventScroll:true})
   const opener=document.activeElement
   try{
-   const teams=await loadCompeteTeams(client,owner,active)
+   const teams=await loadCompeteTeams(client,owner,active,!restore)
    if(!active())return
    const restoreFocus=Boolean(restore)&&document.activeElement===opener
    if(!teams.length){

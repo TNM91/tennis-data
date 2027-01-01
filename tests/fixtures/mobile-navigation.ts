@@ -265,6 +265,7 @@ const namedChats=new Map<string,{name:string;messages:typeof firstPartyTeamMessa
 const chatTeams=()=>chatUnreadFixture.empty?[]:[chatTeam,...(chatUnreadFixture.secondTeam?[{...chatTeam,leagueName:'Evening League',flight:'4.5'}]:[])]
 const canManage=(team:typeof chatTeam)=>chatUnreadFixture.captain&&team.leagueName===chatTeam.leagueName
 const firstPartyTeamFixture={requests:[] as string[],posts:[] as string[],integratedReads:0,unscoped:false,loseJoinReply:false,
+ holdTeams:false,releaseTeams:null as (()=>void)|null,
  message:{reads:0,fail:false,removed:false,body:undefined as string|undefined,name:undefined as string|undefined,
   holdNextRead:false,releaseRead:undefined as (()=>void)|undefined},
  captainChatSetup:'needs-review',captainInviteTeams:undefined as (typeof chatTeam)[]|undefined}
@@ -342,6 +343,11 @@ const teamResultFixture={
 let captainInvite:{id:string;token:string;expiresAt:string;revokedAt:string|null;acceptedCount:number;active:boolean}|null=null
 let firstPartyTeamJoined=false
 const firstPartyTeamMessages=[{id:'66666666-6666-4666-8666-666666666666',senderUserId:'77777777-7777-4777-8777-777777770E4A',senderName:'Teammate 0E4A',body:'Anyone up for a hit on Friday?',kind:'message',createdAt:'2026-11-06T10:00:00.000Z',isMine:false}]
+if(new URL(location.href).searchParams.has('long-conversation')){
+ for(let i=1;i<=18;i++)firstPartyTeamMessages.push({...firstPartyTeamMessages[0],
+  id:'66666666-6666-4666-8666-'+String(i).padStart(12,'0'),
+  body:'Court '+i+' is ready for warm-up.',createdAt:'2026-11-06T10:'+String(i).padStart(2,'0')+':00.000Z'})
+}
 const practiceTravelFixture={
  enabled:new URL(location.href).searchParams.has('practice-location'),opened:[] as string[],requests:[] as {path:string;method:string;body:unknown}[],
  failOpen:false,failNextCalendar:false,failNextRead:false,missingPractice:false,multiplePractices:false,listReads:0,holdRead:false,readWaiting:false,releaseRead:()=>{},holdCalendar:false,calendarWaiting:false,releaseCalendar:()=>{},
@@ -1386,6 +1392,10 @@ window.fetch=async(input,init)=>{
  if(url.pathname==='/api/mobile/first-party/team-rooms'){
   const op=url.searchParams.get('op')||'room',owner=currentNavigationOwner()
   firstPartyTeamFixture.requests.push(op)
+  if(op==='teams'&&firstPartyTeamFixture.holdTeams){
+   firstPartyTeamFixture.holdTeams=false
+   await new Promise<void>(resolve=>{firstPartyTeamFixture.releaseTeams=resolve})
+  }
   const base={ok:true,owner,releaseScope:firstPartyTeamFixture.unscoped?undefined:'first-party'}
   const roomSummaries=Array.from(namedChats,([id,value])=>({id,name:value.name,unread:inboxSearchFixture?2:0,muted:false,activityAt:'2026-11-14T20:00:00Z',logo:value.logo}))
   if(op==='unread'){
@@ -1722,8 +1732,9 @@ window.fetch=async(input,init)=>{
    }
    if(action.action==='set_next_match'){
     const fixture=manualScheduleFixture
-    if(!fixture.enabled||!fixture.captain||owner!==navigationOwner||action.roomId!==chatRoomId||
-       action.teamName!==chatTeam.teamName||action.leagueName!==chatTeam.leagueName||action.flight!==chatTeam.flight)
+    const scope=privateTeam??chatTeam,roomId=privateTeam?.id??chatRoomId
+    if(!fixture.enabled||!fixture.captain||owner!==navigationOwner||action.roomId!==roomId||
+       action.teamName!==scope.teamName||action.leagueName!==scope.leagueName||action.flight!==scope.flight)
      return Response.json({ok:false},{status:403})
     fixture.writes.push(action.revision)
     if(action.revision!==fixture.revision){
@@ -1734,7 +1745,7 @@ window.fetch=async(input,init)=>{
      fixture.reply=null
      if(fixture.loseNextSave){fixture.loseNextSave=false;return Response.json({ok:false},{status:503})}
     }
-    return Response.json({...base,roomId:chatRoomId,revision:fixture.revision,nextMatch:fixture.nextMatch})
+    return Response.json({...base,roomId,revision:fixture.revision,nextMatch:fixture.nextMatch})
    }
    if(action.action==='share_match_strength'&&location.search.includes('strengths=1')){
     const change=Reflect.get(action,'change')
@@ -1872,7 +1883,7 @@ window.fetch=async(input,init)=>{
    }
    if(team&&linkedSchedule)return Response.json({...base,roomId:chatRoomId,revision:null,
     nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'}})
-   if(team&&manualScheduleFixture.enabled)return Response.json({...base,roomId:chatRoomId,
+   if(team&&manualScheduleFixture.enabled)return Response.json({...base,roomId:privateTeam?.id??chatRoomId,
     revision:manualScheduleFixture.revision,nextMatch:courtCheckInFixture.matchStarted?null:manualScheduleFixture.nextMatch})
    return Response.json({ok:false},{status:403})
   }

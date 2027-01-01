@@ -55,7 +55,7 @@ import {test,expect,type Page,type Locator,type TestInfo} from '@playwright/test
 import '../fixtures/mobile-calendar-cases'
 import '../fixtures/mobile-chat-alert-cases'
 import {build} from 'esbuild'
-import {readFile} from 'node:fs/promises'
+import {readFile,writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import type {TeamResultEntry} from '../../lib/team-results-contract'
 const origin='http://127.0.0.1:4283'
@@ -8652,6 +8652,51 @@ test('Chats starts independent reads together and retries a failed player list w
  expect((await counts()).players).toBe(2)
 })
 
+// Local review only. Record actual timings without turning runner load into a CI gate.
+if(process.env.TIQ_VISUAL_REVIEW==='1')test('warm navigation feedback across five tabs and the match brief',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
+ await expect(page.locator('.lab-today')).toBeVisible()
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+  captain:false,revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',reply:null,loseNextReply:false,
+  nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+ }))
+ const samples:Record<string,number[]>={}
+ const measure=async(name:string,selector:string)=>{
+  const ms=await page.evaluate(async target=>{
+   const button=document.querySelector<HTMLElement>(target)!
+   const start=performance.now()
+   button.click()
+   await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))
+   return Math.round(performance.now()-start)
+  },selector)
+  samples[name]??=[]
+  samples[name].push(ms)
+ }
+ for(let round=0;round<4;round++){
+  for(const tab of ['explore','compete','more','lab','teams']){
+   const button='.app-navigation [data-screen="'+tab+'"]'
+   await measure(tab,button)
+   await expect(page.locator(button)).toHaveAttribute('aria-current','page')
+   if(tab==='teams')await expect(page.getByRole('button',{name:/^Baseline Aces/})).toBeVisible()
+  }
+ }
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief.locator('[data-choice=in]')).toBeVisible()
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').matchReads)
+ const before=await reads()
+ for(let round=0;round<4;round++){
+  await brief.locator('summary').click()
+  await measure('brief','.chat-match-brief summary')
+  await expect(brief.locator('[data-choice=in]')).toBeVisible()
+ }
+ expect(await reads()).toEqual(before)
+ await writeFile(info.outputPath('feedback-ms.json'),JSON.stringify(samples))
+})
+
 test('warm tab returns paint the current calendar immediately and ignore a late Chats response',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date(2026,10,8,8))
@@ -8951,9 +8996,15 @@ test('Free captain checks replies and publishes manual courts without Pro shortc
  await expect(match.locator('[data-find-lineup-replacement],[data-build-courts],[data-rotation],[data-load-tactics],[data-auto-alerts],[data-captain-share]')).toHaveCount(0)
  await expect(match.locator('[data-match-lineup]')).toBeVisible()
  await page.screenshot({path:info.outputPath('lineup.png'),animations:'disabled',scale:'css'})
+ await expect(match.locator('[data-review-publication]')).toBeInViewport({ratio:.95})
  await match.locator('[data-review-publication]').click()
+ await expect(match.locator('[data-publish-lineup]')).toBeInViewport({ratio:.95})
+ await page.screenshot({path:info.outputPath('review.png'),animations:'disabled',scale:'css'})
  await match.locator('[data-publish-lineup]').click()
  await expect(match.locator('[data-match-lineup]')).toHaveCount(0)
+ await expect(match.locator('[data-lineup-receipt] h3')).toBeFocused()
+ await expect(match.getByRole('button',{name:'Back to team chat'})).toBeInViewport()
+ await page.screenshot({path:info.outputPath('published.png'),animations:'disabled',scale:'css'})
  await expect(match.getByRole('button',{name:'Edit saved lineup'})).toBeVisible()
  await expect(match.locator('[data-match-checklist],[data-auto-alerts],[data-private-lineup-reminder]')).toHaveCount(0)
  expect(await match.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
@@ -8961,6 +9012,174 @@ test('Free captain checks replies and publishes manual courts without Pro shortc
  await expect(page.locator('#chat-draft')).toHaveValue(/Can anyone sub against Topspin Club.*Court 2/)
  await expect(page.locator('#chat-draft')).toBeFocused()
 })
+test('Free captain match brief keeps multi-court editing and a private save reachable on a small phone',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:320,height:690})
+ await page.goto(origin+'/?manual-team-schedule=1&free-captain=1&large=1')
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+  revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',loseNextLineupSave:false,caseyChoice:'in',
+  nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+  reply:{id:'33333333-3333-4333-8333-333333333333',choice:'in'},
+  extraPlayers:[{id:'22222222-2222-4222-8222-222222222222',name:'Riley',choice:'in'}],
+ }))
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const brief=page.locator('.chat-match-brief'),dialog=page.getByRole('dialog',{name:'Next match',exact:true})
+ const summary=brief.locator('summary')
+ await summary.click()
+ await expect(brief.locator('.brief-availability')).toContainText('3In')
+ await expect(brief.locator('[data-quick-reply]')).toBeHidden()
+ await page.screenshot({path:info.outputPath('captain.png'),animations:'disabled',scale:'css'})
+ await brief.getByRole('button',{name:'Plan lineup'}).click()
+ await expect(dialog.locator('h2')).toBeInViewport()
+ await dialog.getByRole('button',{name:'Add singles court'}).click()
+ await dialog.locator('[data-match-lineup-player="0:0"]').selectOption({label:'Alex · In'})
+ await dialog.getByRole('button',{name:'Add doubles court'}).click()
+ await dialog.locator('[data-match-lineup-player="1:0"]').selectOption({label:'Riley · In'})
+ await dialog.locator('[data-match-lineup-player="1:1"]').selectOption({label:'Casey · In'})
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await expect(dialog.locator('[data-review-publication]')).toBeInViewport()
+ const lastPlayer=dialog.locator('[data-match-lineup-player="1:1"]')
+ await expect(lastPlayer).toBeInViewport({ratio:.99})
+ const field=await lastPlayer.boundingBox(),action=await dialog.locator('[data-review-publication]').boundingBox()
+ expect(field!.y+field!.height).toBeLessThanOrEqual(action!.y)
+ await page.screenshot({path:info.outputPath('multi.png'),animations:'disabled',scale:'css'})
+ await dialog.locator('[data-save-lineup]').click()
+ await expect(dialog.locator('[data-lineup-receipt] h3')).toHaveText('Private lineup saved')
+ await dialog.getByRole('button',{name:'Back to team chat'}).click()
+ await expect(brief.getByRole('button',{name:'Review private lineup'})).toBeVisible()
+})
+test('Compete shares only a pending team read on a quick return',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
+ await expect(page.locator('.lab-today')).toBeVisible()
+ await page.evaluate(()=>{Reflect.get(window,'firstPartyTeamFixture').holdTeams=true})
+ const tab=(name:string)=>page.locator('.app-navigation [data-screen="'+name+'"]')
+ const team=page.locator('[data-compete-team]').first()
+ await tab('compete').click()
+ await expect(page.locator('.compete-teams-loading')).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>!!Reflect.get(window,'firstPartyTeamFixture').releaseTeams)).toBe(true)
+ await page.evaluate(()=>{
+  document.querySelector<HTMLButtonElement>('.app-navigation [data-screen=more]')!.click()
+  document.querySelector<HTMLButtonElement>('.app-navigation [data-screen=compete]')!.click()
+ })
+ await expect(page.locator('.compete-teams-loading')).toBeVisible()
+ const reads=()=>page.evaluate(()=>(Reflect.get(window,'firstPartyTeamFixture').requests as string[]).filter(op=>op==='teams').length)
+ await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').releaseTeams())
+ await expect(team).toBeVisible()
+ expect(await reads()).toBe(1)
+ await tab('more').click()
+ await tab('compete').click()
+ await expect(team).toBeVisible()
+ expect(await reads()).toBe(2)
+})
+
+test('Team conversation keeps the latest message or the current reading position across brief and keyboard resizing',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?manual-team-schedule=1&long-conversation=1')
+ await page.locator('.app-navigation [data-screen=teams]').click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const list=page.locator('.team-conversation')
+ const brief=page.locator('.chat-match-brief')
+ const composer=page.getByRole('textbox',{name:'Message your team'})
+ await expect(list.locator('[data-chat-message]')).toHaveCount(19)
+ await composer.fill('Meet at court three')
+ const gap=()=>list.evaluate(el=>Math.round(el.scrollHeight-el.clientHeight-el.scrollTop))
+ await list.evaluate(el=>{el.scrollTop=el.scrollHeight})
+ await expect.poll(gap).toBeLessThanOrEqual(1)
+ await brief.locator('summary').click()
+ await expect(brief.getByRole('button',{name:'Add match'})).toBeVisible()
+ await expect.poll(gap).toBeLessThanOrEqual(1)
+ await page.setViewportSize({width:390,height:576})
+ await expect.poll(gap).toBeLessThanOrEqual(1)
+ await expect(page.locator('#chat-first-unread')).toBeVisible()
+ await brief.locator('summary').click()
+ await page.setViewportSize({width:390,height:844})
+ await expect.poll(gap).toBeLessThanOrEqual(1)
+ await page.screenshot({path:info.outputPath('conversation.png'),scale:'css',animations:'disabled'})
+ await list.evaluate(el=>{el.scrollTop=120})
+ await brief.locator('summary').click()
+ await expect(brief.getByRole('button',{name:'Add match'})).toBeVisible()
+ await page.setViewportSize({width:390,height:600})
+ await expect.poll(()=>list.evaluate(el=>Math.round(el.scrollTop))).toBe(120)
+ await expect(composer).toHaveValue('Meet at court three')
+})
+
+async function backgroundTeamSetup(page:Page){
+ await page.evaluate(()=>{
+  for(const state of ['hidden','visible']){
+   Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>state})
+   document.dispatchEvent(new Event('visibilitychange'))
+  }
+  Reflect.deleteProperty(document,'visibilityState')
+ })
+}
+
+for(const invite of [true,false])test('Free team goes straight to scheduling '+(invite?'after invite':'from creation'),async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:invite?390:320,height:invite?844:640})
+ await page.goto(origin+'/?create-team=1&free-captain=1&manual-team-schedule=1'+(invite?'':'&large=1'))
+ await page.locator('.app-navigation [data-screen=teams]').click()
+ await chooseChatStart(page,'Create a team')
+ const setup=page.getByRole('dialog',{name:'Create a team',exact:true})
+ await setup.getByLabel('Team name').fill('Weekend Tennis')
+ await backgroundTeamSetup(page)
+ await expect(setup.getByLabel('Team name')).toHaveValue('Weekend Tennis')
+ await setup.locator('form button[type=submit]').evaluate((button:HTMLButtonElement)=>{button.click();button.click()})
+ await expect(setup.getByRole('button',{name:'Retry same team'})).toBeVisible()
+ await backgroundTeamSetup(page)
+ await setup.getByRole('button',{name:'Retry same team'}).click()
+ if(invite){
+  await setup.getByRole('button',{name:'Invite teammates'}).click()
+  const links=page.getByRole('dialog',{name:'Captain team invites'})
+  await links.getByRole('button',{name:'Review new invite'}).click()
+  await links.getByRole('button',{name:'Create invite',exact:true}).click()
+  await expect(links.getByRole('button',{name:'Share invite'})).toBeEnabled()
+  await expect(links.getByRole('button',{name:'Copy link'})).toBeEnabled()
+  await page.screenshot({path:info.outputPath('first-invite.png'),scale:'css',animations:'disabled'})
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true})
+   Object.defineProperty(navigator,'share',{configurable:true,value:async(data:ShareData)=>{
+    Reflect.set(window,'localTeamShare',data.url)
+    await new Promise<void>(resolve=>Reflect.set(window,'finishTeamShare',resolve))
+   }})
+  })
+  await links.getByRole('button',{name:'Share invite'}).click()
+  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'localTeamShare'))).toMatch(/\/team-room\/join\?token=44444444-/)
+  await backgroundTeamSetup(page)
+  await page.evaluate(()=>Reflect.get(window,'finishTeamShare')())
+  await expect(links.getByRole('status')).toContainText('Share sheet closed')
+ }
+ await page.getByRole('button',{name:'Plan first match',exact:true}).click()
+ const form=page.locator('[data-match-form]')
+ await expect(form.locator('[name=opponent]')).toBeFocused()
+ await form.locator('[name=opponent]').fill('Baseline Aces')
+ await form.locator('[name=date]').fill('2030-06-09')
+ await form.locator('[name=time]').fill('18:00')
+ await form.locator('[name=facility]').fill('Court 3')
+ await backgroundTeamSetup(page)
+ await expect(form.locator('[name=opponent]')).toHaveValue('Baseline Aces')
+ await expect(page.locator('[data-match-return-note]')).toContainText('Your edits are still here')
+ await expect(form.locator('[name=facility]')).toHaveValue('Court 3')
+ await expect(form.locator('[name=date]')).toHaveValue('2030-06-09')
+ await expect(form.locator('[name=time]')).toHaveValue('18:00')
+ expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('first-match.png'),scale:'css',animations:'disabled'})
+ await form.locator('[type=submit]').evaluate((button:HTMLButtonElement)=>{button.click();button.click()})
+ await page.locator('[data-match-retry]').click()
+ await expect(page.locator('.team-match-overview').first()).toContainText('Baseline Aces')
+ const attempts=await page.evaluate(()=>({
+  teams:(Reflect.get(window,'firstPartyTeamFixture').requests as string[]).filter(op=>op.startsWith('create:')),
+  matches:Reflect.get(window,'manualScheduleFixture').writes,posts:Reflect.get(window,'firstPartyTeamFixture').posts,
+ }))
+ for(const writes of [attempts.teams,attempts.matches]){
+  expect(writes).toHaveLength(2)
+  expect(writes[0]).toBe(writes[1])
+ }
+ expect(attempts.posts).toEqual([])
+})
+
 test('first-party captain creates a private team and opens its invite controls',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
@@ -12834,7 +13053,82 @@ test('team match brief drops stale counts on failure and a late response cannot 
  await expect(brief).toContainText('0 of 3 assignments confirmed')
 })
 
-test('player match brief shows only their published assignment and returns with their saved confirmation',async({page})=>{
+test('player match brief replies in chat and retries a lost receipt without a second decision',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+  captain:false,revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',reply:null,loseNextReply:true,
+  nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
+ }))
+ const requests=()=>page.evaluate(()=>{
+  const f=Reflect.get(window,'manualScheduleFixture')
+  return {reads:f.matchReads,writes:f.replyWrites}
+ })
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const composer=page.getByRole('textbox',{name:'Message your team',exact:true})
+ await composer.fill('Keep my message')
+ const brief=page.locator('.chat-match-brief'),quick=brief.locator('[data-quick-reply]')
+ const pick=(choice:string)=>quick.getByRole('button',{name:choice,exact:true})
+ const before=await requests()
+ await brief.locator('summary').click()
+ await expect(pick('In')).toBeInViewport()
+ await page.screenshot({path:info.outputPath('quick-reply.png'),animations:'disabled',scale:'css'})
+ await pick('In').evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click()})
+ await expect(quick.getByRole('status')).toContainText('unconfirmed')
+ await expect(pick('Out')).toBeDisabled()
+ expect((await requests()).writes).toHaveLength(1)
+ await pick('Retry In').click()
+ await expect(quick.getByRole('status')).toHaveText('Saved · In')
+ await expect(quick.locator('[data-choice=in]')).toHaveAttribute('aria-pressed','true')
+ await brief.locator('summary').click();await brief.locator('summary').click()
+ await expect(quick.getByRole('status')).toHaveText('Saved · In')
+ await expect(composer).toHaveValue('Keep my message')
+ await page.screenshot({path:info.outputPath('saved.png'),animations:'disabled',scale:'css'})
+ const after=await requests()
+ expect(after.writes).toHaveLength(2);expect(after.writes[0]).toBe(after.writes[1])
+ expect(after.reads).toEqual({schedule:before.reads.schedule+1,replies:before.reads.replies+2})
+ await page.setViewportSize({width:320,height:650})
+ await pick('Maybe').click()
+ await expect(quick.getByRole('status')).toHaveText('Saved · Maybe')
+ expect(await brief.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+ await page.screenshot({path:info.outputPath('small.png'),animations:'disabled',scale:'css'})
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+  revision:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',reply:null,
+  nextMatch:{opponent:'Revised Club',date:'2030-06-10',time:'17:00',facility:'Court 4',timeZone:'America/Chicago'},
+ }))
+ await pick('Out').click()
+ await expect(brief.getByRole('status')).toContainText('match or your reply changed')
+ await expect(quick).toBeHidden()
+ await brief.getByRole('button',{name:'Retry match brief'}).click()
+ await expect(brief).toContainText('Revised Club')
+ await expect(quick.getByRole('status')).toHaveText('Can you play?')
+ await expect(composer).toHaveValue('Keep my message')
+})
+test('player match brief stops confirmation when the court changes between chat and review',async({page})=>{
+ await openCaptainAssignmentFollowups(page,320,false)
+ await page.evaluate(()=>Reflect.get(window,'switchNavigationOwner')())
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:/^Chats/}).click()
+ await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ const brief=page.locator('.chat-match-brief')
+ await brief.locator('summary').click()
+ await expect(brief).toContainText('Your court · Singles 1')
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'manualScheduleFixture')
+  fixture.publishedLineup.version='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  fixture.publishedLineup.courts=[
+   {format:'doubles',players:['10000000-0000-4000-8000-000000000001','22222222-2222-4222-8222-222222222222']},
+   {format:'singles',players:['10000000-0000-4000-8000-000000000002']}]
+ })
+ await brief.getByRole('button',{name:'Review your assignment',exact:true}).click()
+ const match=page.getByRole('dialog',{name:'Next match',exact:true})
+ await expect(match.getByRole('heading',{name:'Review match updates'})).toBeFocused()
+ await expect(match.locator('.team-assignment-updates')).toContainText('Doubles 1')
+ await expect(match.locator('[data-confirm-assignment]')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'manualScheduleFixture').confirmationWrites)).toEqual([])
+})
+test('player match brief shows only their published assignment and returns with their saved confirmation',async({page},info)=>{
  await openCaptainAssignmentFollowups(page,390,false)
  await page.evaluate(()=>{
   const fixture=(window as unknown as {manualScheduleFixture:{loseNextConfirmation:boolean}}).manualScheduleFixture
@@ -12852,8 +13146,9 @@ test('player match brief shows only their published assignment and returns with 
  for(const text of ['Needs review','To confirm','Private edits'])await expect(brief).not.toContainText(text)
  await brief.getByRole('button',{name:'Review your assignment',exact:true}).click()
  const match=page.getByRole('dialog',{name:'Next match',exact:true})
- await expect(match.getByRole('heading',{name:'Published lineup',exact:true})).toBeFocused()
- await match.getByRole('button',{name:'Confirm my assignment',exact:true}).click()
+ await expect(match.getByRole('heading',{name:'Confirm your assignment',exact:true})).toBeFocused()
+ await expect(match.getByRole('button',{name:'Request a change',exact:true})).toBeEnabled()
+ await page.screenshot({path:info.outputPath('confirm.png'),animations:'disabled',scale:'css'})
  await match.getByRole('button',{name:'Confirm assignment',exact:true}).click()
  await expect(match.getByRole('status')).toHaveText('Your assignment is confirmed.')
  await match.getByRole('button',{name:'Back to team chat',exact:true}).click()

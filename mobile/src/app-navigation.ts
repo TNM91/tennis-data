@@ -139,7 +139,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
     ${group.keys.map(key=>{
      const tool=tools[key],league=key==='leagueDiscovery'
      return `<button type="button" class="secondary" data-app-destination="${tool.destination}" aria-label="${tool.title}" aria-haspopup="dialog" aria-describedby="compete-${key}">
-      <img src="./brand/tennis/${league?'leagues-v4':'results-v1'}.webp" alt="" width="1200" height="400">
+      <img src="./brand/tennis/${league?'leagues-v4':'results-v1'}.webp" alt="" width="1200" height="400" decoding="async">
       <strong>${league?'Leagues':'Tournaments'}</strong>
       <span id="compete-${key}">${league?'Teams & players':'Divisions & draws'}</span>
      </button>`

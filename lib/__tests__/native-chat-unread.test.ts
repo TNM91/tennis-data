@@ -58,6 +58,22 @@ describe('owner-scoped chat badges',()=>{
   send.mockImplementation(async()=>{currentOwner='other';return {status:200,data:{ok:true,...summary}}})
   await expect(loadChatUnread(client,owner,()=>true,send as never)).rejects.toThrow()
  })
+ it('shares navigation reads but always rechecks after a receipt arrives mid-read',async()=>{
+  const deliveries:((value:typeof summary)=>void)[]=[]
+  const load=vi.fn(()=>new Promise<typeof summary>(resolve=>deliveries.push(resolve)))
+  const counter=createChatUnreadCounter({} as SupabaseClient,vi.fn(),load,vi.fn(()=>({dispose:vi.fn(),isForeground:()=>true,retry:()=>{}})))
+  counter.setOwner(owner)
+  const first=counter.onVisit()
+  expect(counter.onVisit()).toBe(first)
+  deliveries[0](summary);await first
+  expect(load).toHaveBeenCalledTimes(1)
+  const next=counter.onVisit()
+  void counter.refresh()
+  deliveries[1](summary);await next
+  expect(load).toHaveBeenCalledTimes(3)
+  deliveries[2](summary);await counter.onVisit()
+  counter.clear()
+ })
  it('drops old-account responses and coalesces refresh bursts without clearing unread on a failed read',async()=>{
   const deliveries:((value:typeof summary)=>void)[]=[],load=vi.fn(()=>new Promise<typeof summary>(resolve=>deliveries.push(resolve))),dispose=vi.fn(),watch=vi.fn(()=>({dispose,isForeground:()=>true,retry:()=>{}})),changed=vi.fn()
   const counter=createChatUnreadCounter({} as SupabaseClient,changed,load,watch)
