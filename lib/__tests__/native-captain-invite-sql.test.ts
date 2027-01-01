@@ -101,7 +101,7 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
   await sql(`
     alter table profiles add column linked_player_id uuid;
     alter table internal_conversations add column conversation_type text, add column subject text,
-      add column created_by_user_id uuid, add column metadata jsonb;
+      add column created_by_user_id uuid, add column metadata jsonb, add column created_at timestamptz default now();
     create table native_personal_matches(id uuid, owner_user_id uuid);
     create table level_up_sessions(id uuid, player_user_id uuid);
     create table tactical_scenarios(id text primary key, user_id uuid, scenario_json jsonb, updated_at timestamptz);
@@ -109,6 +109,9 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
     grant select, insert, update on all tables in schema public to service_role;
     set role service_role;
   `)
+  await sql('reset role')
+  await sql(readFileSync('supabase/migrations/20270101000100_free_captain_team.sql', 'utf8'))
+  await sql('set role service_role')
   const scope = { teamName: 'Aces', leagueName: 'City', flight: '4.0' }
   const base = 'https://example.test/api/mobile/first-party/'
   const captainToken = 'fixture-captain', teammateToken = 'fixture-teammate'
@@ -527,14 +530,36 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
     const privateTeam = { ...details, leagueName: privateTeamLeagueKey(privateTeamId) }
     const create = (token: string, id = privateTeamId) => publish(token, { ...details, action: 'create_private_team', id })
     const teams = async (token: string) => (await teamRooms(request('team-rooms?op=teams', token))).json()
-    expect((await create(teammateToken)).status).toBe(403)
+    expect((await publish(teammateToken, { ...details, action: 'create_private_team', id: privateTeamId, pro: true })).status).toBe(400)
     expect(await (await create(captainToken)).json()).toMatchObject({ owner: captain, roomId: privateTeamId, team: privateTeam })
     expect((await create(captainToken)).status).toBe(200)
     expect((await create(captainToken, sameNameId)).status).toBe(409)
     expect(await teams(teammateToken)).toMatchObject({ teams: [] })
     expect(await ready()).toMatchObject({ captainChatSetup: 'ready', captainInviteTeams: [privateTeam] })
-    account.access.mockResolvedValueOnce(buildProductAccessState('member', { captainSubscriptionActive: true }))
+    expect(await (await create(teammateToken, sameNameId)).json()).toMatchObject({ ok: true, captainPlan: 'free' })
     expect((await create(teammateToken, sameNameId)).status).toBe(200)
+    const another = { ...details, teamName: 'Second team', action: 'create_private_team', id: waiting }
+    expect(await (await publish(teammateToken, another)).json()).toMatchObject({ code: 'free_team_limit' })
+    const myTeam = { teamName: details.teamName, leagueName: privateTeamLeagueKey(sameNameId), flight: details.flight }
+    expect(await (await teamRooms(request('team-rooms?op=captain-setup', teammateToken))).json()).toMatchObject({
+      captainChatSetup:'ready', captainInviteTeams:[myTeam],
+    })
+    expect((await invite(teammateToken, { ...myTeam, action: 'create', id: replyId })).status).toBe(200)
+    const ownScope = { ...myTeam, roomId: sameNameId }
+    const ownChange = { ...change, ...ownScope, revision: updatedReplyId }
+    expect((await publish(teammateToken, ownChange)).status).toBe(200)
+    const myQuery = new URLSearchParams({ team:myTeam.teamName, league:myTeam.leagueName, flight:myTeam.flight })
+    const ownRead = (op:string) => teamRooms(request('team-rooms?'+myQuery+'&op='+op,teammateToken))
+    expect(await (await ownRead('match-replies&revision='+updatedReplyId)).json()).toMatchObject({ captainPlan:'free', replies:{lineupRoster:[{id:owner}]} })
+    expect((await ownRead('season-history')).status).toBe(403)
+    expect((await ownRead('score-checks')).status).toBe(403)
+    const ownLineup = { ...lineup, ...ownScope, revision: updatedReplyId, version: sameNameId,
+      courts: [{format:'singles',players:[owner]}], publish:true }
+    expect((await publish(teammateToken, ownLineup)).status).toBe(200)
+    const ownResult = { ...postResult, ...ownScope, fixtureId:updatedReplyId,revision:removedMember }
+    expect((await publish(teammateToken, ownResult)).status).toBe(409)
+    await db.query("update native_team_next_fixtures set fixture = jsonb_set(fixture,'{date}',to_jsonb('2020-02-01'::text)) where room_id=$1", [sameNameId])
+    expect((await publish(teammateToken, ownResult)).status).toBe(200)
     expect(await teams(teammateToken)).toMatchObject({ teams: [{ ...details, leagueName: privateTeamLeagueKey(sameNameId) }] })
 
     const privateScope = { teamName: details.teamName, leagueName: privateTeam.leagueName, flight: details.flight }
@@ -550,6 +575,18 @@ it('connects first-party invites, Team Rally, and captain fixtures to real team 
       expect.objectContaining({ ...privateTeam, canManage: false, activityAt: expect.any(String) }),
       expect.objectContaining({ ...details, leagueName: privateTeamLeagueKey(sameNameId), canManage: false, activityAt: expect.any(String) }),
     ]) })
+    // Joined teams never count. Pro can add a second team, and on expiry
+    // only the oldest open one remains manageable. No memberships are changed.
+    account.access.mockResolvedValueOnce(buildProductAccessState('member', { captainSubscriptionActive: true }))
+    expect((await publish(teammateToken, another)).status).toBe(200)
+    const other = {teamName:another.teamName,leagueName:privateTeamLeagueKey(another.id),flight:details.flight}
+    expect((await invite(teammateToken,{...other, action:'list'})).status).toBe(403)
+    expect((await invite(teammateToken,{...myTeam, action:'list'})).status).toBe(200)
+    await db.query("update internal_conversations set status='closed' where id=$1",[sameNameId])
+    expect((await invite(teammateToken,{...other, action:'list'})).status).toBe(200)
+    for(const signature of ['native_free_captain_room(uuid)','create_native_free_team(uuid,uuid,text,text,text)']){
+      expect((await db.query("select has_function_privilege('authenticated',$1,'execute') or has_function_privilege('anon',$1,'execute') as allowed",[signature])).rows).toEqual([{allowed:false}])
+    }
   } finally {
     vi.unstubAllEnvs()
     await sql('reset role')
@@ -576,7 +613,8 @@ async function firstPartyFixtureFetch(input: RequestInfo | URL, options?: Reques
       : name === 'save_native_team_result_with_players' ? ['p_owner', 'p_room', 'p_team', 'p_league', 'p_flight', 'p_fixture', 'p_expected', 'p_revision', 'p_won', 'p_lost', 'p_allow_current', 'p_court_scores', 'p_court_players']
       : name === 'read_native_team_results' ? ['p_room', 'p_can_edit']
       : name === 'read_native_team_result_players' ? ['p_room', 'p_fixtures']
-      : name === 'create_native_private_team' ? ['p_owner', 'p_id', 'p_team', 'p_label', 'p_flight'] : []
+      : name === 'native_free_captain_room' ? ['p_owner']
+      : name === 'create_native_private_team' || name === 'create_native_free_team' ? ['p_owner', 'p_id', 'p_team', 'p_label', 'p_flight'] : []
     if (!keys.length) throw Error('Unexpected fixture RPC')
     const args = JSON.parse(String(options.body))
     const placeholders = keys.map((_, index) => '$' + (index + 1)).join(',')

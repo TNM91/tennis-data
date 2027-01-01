@@ -1,3 +1,4 @@
+import { teamCaptainPlan } from '@/lib/native-captain-plan'
 import { loadReviewedTeamLinks, readReviewedTeamRooms } from '@/lib/first-party-team-scopes'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { loadPlayerAccess } from '@/lib/player-api-auth'
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
     ])
     if (room.error) return denied(503)
     if (!membership.ok) return denied(membership.status)
-    if (!access.canUseCaptainWorkflow || room.data?.id !== target) return denied(403)
+    if (room.data?.id !== target || !await teamCaptainPlan(service, owner, team, access)) return denied(403)
     if (chatRoomId !== undefined) {
       const opened = await namedTeamChatRooms(service, owner, team, 'open', target, undefined, team.roomId)
       if (!opened.ok) return denied(opened.status)

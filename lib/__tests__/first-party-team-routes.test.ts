@@ -211,9 +211,18 @@ it('checks captain setup privately and never grants access or returns the unrevi
   auth.mockResolvedValueOnce(null)
   expect((await room(request())).status).toBe(401)
   access.mockResolvedValueOnce({ canUseCaptainWorkflow: false })
+  rpc.mockReturnValueOnce({ retry: async () => ({ data: null, error: null }) })
   const noAccess = await room(request())
+  expect(rpc).toHaveBeenCalledWith('native_free_captain_room', {p_owner: owner})
+  access.mockResolvedValueOnce({canUseCaptainWorkflow: true})
+  expect(await (await room(new Request(root+'?op=team-plan'))).json()).toEqual({
+    ok: true, owner, releaseScope:'first-party', captainPlan:'pro',
+  })
+  access.mockResolvedValueOnce({canUseCaptainWorkflow:false})
+  rpc.mockReturnValueOnce({ retry: async () => ({ data:null, error:{message:'offline'} }) })
+  expect((await room(new Request(root+'?op=team-plan'))).status).toBe(503)
   expect(noAccess.headers.get('cache-control')).toBe('private, no-store')
-  expect(await noAccess.json()).toEqual({ ok: true, owner, releaseScope: 'first-party', captainChatSetup: 'needs-captain-access' })
+  expect(await noAccess.json()).toEqual({ ok: true, owner, releaseScope: 'first-party', captainChatSetup: 'needs-team', captainPlan:'free', freeTeamInUse:false })
   expect(from).not.toHaveBeenCalled()
 
   access.mockResolvedValue({ canUseCaptainWorkflow: true })

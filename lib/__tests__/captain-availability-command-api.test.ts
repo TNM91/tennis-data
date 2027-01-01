@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), service: vi.fn() }))
 vi.mock('@/lib/captain-api-auth', () => ({ getCaptainApiAuth: mocks.auth }))
@@ -57,10 +57,30 @@ const patchRequest = (status: string) => new Request('https://example.test/api/c
 
 beforeEach(() => {
   vi.resetAllMocks()
+  // Exercise the scheduled match while its availability request is still open.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-09-12T16:00:00.000Z'))
   mocks.auth.mockResolvedValue({ ok: true, userId: 'captain' })
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('captain availability reply updates', () => {
+  it('rejects a reply at the exact expiration time before looking up or writing player data', async () => {
+    vi.setSystemTime(new Date(savedRequest.expires_at))
+    const service = database({
+      captain_availability_requests: [{ data: [savedRequest] }],
+    })
+    mocks.service.mockReturnValue(service)
+
+    const response = await PATCH(patchRequest('in'))
+    expect(response.status).toBe(404)
+    expect(await response.json()).toMatchObject({ ok: false, message: expect.stringContaining('expired') })
+    expect(service.queries.map(query => query.table)).toEqual(['captain_availability_requests'])
+  })
+
   it('saves a captain-entered yes to both the reply inbox and lineup availability', async () => {
     const service = database({
       captain_availability_requests: [{ data: [savedRequest] }],

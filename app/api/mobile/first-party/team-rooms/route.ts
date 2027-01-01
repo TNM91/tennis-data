@@ -1,3 +1,4 @@
+import { freeCaptainRoom, teamCaptainPlan } from '@/lib/native-captain-plan'
 import { seasonChange, seasonRows, validLineupWatch } from '@/lib/team-season-contract'
 import { scheduleMatchScorePush } from '@/lib/native-match-score-push'
 import { isCaptainChange, readHubChange, readSeasonDesk } from '@/lib/team-season-hub'
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     const allowed = ['op', ...fields, ...(['room', 'updates', 'message'].includes(op) ? ['chatRoom'] : []),
       ...(op === 'room' || scopedOps.includes(op) ? scopeKeys : [])]
     const selecting = params.has('chatRoom') || scopeKeys.some(key => params.has(key)) || scopedOps.includes(op)
-    if (!['room', 'teams', 'unread', 'captain-setup', ...scopedOps].includes(op) ||
+    if (!['room', 'teams', 'unread', 'captain-setup', 'team-plan', ...scopedOps].includes(op) ||
         [...params.keys()].some(key => !allowed.includes(key) || params.getAll(key).length !== 1) ||
         selecting && scopeKeys.some(key => !params.has(key)) ||
         params.has('chatRoom') && !namedChatRoomId(chatRoomId) ||
@@ -79,12 +80,14 @@ export async function GET(request: Request) {
     if (!key) return denied(503)
     const service = accountClient(key), owner = account.user.id
     const presetsOnly = request.headers.get(chatIconModeHeader) === chatIconModePresets
-    if (op === 'captain-setup') {
+    if (op === 'captain-setup' || op === 'team-plan') {
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      const setup = access.canUseCaptainWorkflow
-        ? await loadCaptainChatSetup(service, owner, readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS))
-        : { captainChatSetup: 'needs-captain-access' }
-      return json({ ok: true, owner, ...setup })
+      // Creating a team never needs to enumerate a Pro captain's other teams.
+      if (op === 'team-plan' && access.canUseCaptainWorkflow) return json({ ok: true, owner, captainPlan: 'pro' })
+      const freeRoom = access.canUseCaptainWorkflow ? undefined : await freeCaptainRoom(service, owner)
+      const setup = freeRoom === null ? { captainChatSetup: 'needs-team' }
+        : await loadCaptainChatSetup(service, owner, readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS), freeRoom)
+      return json({ ok: true, owner, ...setup, ...(!access.canUseCaptainWorkflow ? { captainPlan: 'free', freeTeamInUse: !!freeRoom } : {}) })
     }
     const approvals = readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS)
     const teams = await loadReviewedTeamLinks(service, owner, approvals)
@@ -143,14 +146,15 @@ export async function GET(request: Request) {
       if (selected.scheduleLeagueId) return denied(403)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      const canEdit = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      const plan = selected.isCaptain ? await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)) : null
+      const canEdit = !!plan
       if (op === 'season-history') {
-        if (!canEdit) return denied(403)
+        if (plan !== 'pro') return denied(403)
         return json({ ok: true, owner, roomId: selected.roomId,
           results: await loadCaptainHistoryPage(service, selected, owner, params.get('after')) })
       }
       if (op === 'score-checks') {
-        if (!canEdit) return denied(403)
+        if (plan !== 'pro') return denied(403)
         const {roomId,teamName,leagueName,flight}=selected
         const {data,error}=await service.rpc('native_captain_score_check',{
           p_owner:owner,p_action:'dashboard',p_input:{source:{roomId,teamName,leagueName,flight}},
@@ -164,16 +168,17 @@ export async function GET(request: Request) {
         if (!canEdit) return denied(403)
         return json({ ok: true, owner, roomId: selected.roomId, players: await loadTeamResultRoster(service, selected, owner) })
       }
-      return json({ ok: true, owner, roomId: selected.roomId, results: await loadTeamResults(service, selected, owner, canEdit) })
+      return json({ ok: true, owner, roomId: selected.roomId, captainPlan: plan, results: await loadTeamResults(service, selected, owner, canEdit) })
     }
     if (op === 'match-replies' || op === 'match-check-in') {
       if (selected.scheduleLeagueId) return denied(403)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      const plan = selected.isCaptain ? await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)) : null
+      const captain = !!plan
       if (op === 'match-check-in') {
         const target = arrivalRevision && arrivalVersion ? { revision: arrivalRevision, lineupVersion: arrivalVersion } : undefined
-        const result = await teamCourtCheckIn(service, owner, selected, captain, target)
+        const result = await teamCourtCheckIn(service, owner, selected, plan === 'pro', target)
         return result.ok ? json({ ...result, owner, roomId: selected.roomId }) : denied(result.status)
       }
       const schedule = await loadManualTeamNextMatch(service, selected, true)
@@ -181,9 +186,9 @@ export async function GET(request: Request) {
       const [replies, confirmations, checkIn, permission] = await Promise.all([
         loadTeamMatchReplies(service, selected, owner, schedule.revision, captain),
         loadTeamLineupReplies(service, selected, owner, schedule.revision, schedule.publishedLineup, captain),
-        params.has('arrivals') && schedule.publishedLineup ? teamCourtCheckIn(service, owner, selected, captain,
+        params.has('arrivals') && schedule.publishedLineup ? teamCourtCheckIn(service, owner, selected, plan === 'pro',
           { revision: schedule.revision, lineupVersion: schedule.publishedLineup.version }) : null,
-        request.headers.get(lineupAccessHeader)==='1' ? service.rpc('native_match_lineup_access',{
+        plan !== 'free' && request.headers.get(lineupAccessHeader)==='1' ? service.rpc('native_match_lineup_access',{
           p_owner:owner,p_room:selected.roomId,p_team:selected.teamName,p_league:selected.leagueName,p_flight:selected.flight,
           p_revision:schedule.revision,p_change:{kind:'read'},
         }).retry(false) : null,
@@ -202,7 +207,7 @@ export async function GET(request: Request) {
         collaboration={grant,roster:lineupRoster,
           ...(plan?{draft:{version:plan.version,courts:plan.courts,names:plan.names}}:{})}
       }
-      return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision, ...(collaboration?{collaboration}:{}),
+      return json({ ok: true, owner, roomId: selected.roomId, revision: schedule.revision, captainPlan: plan, ...(collaboration?{collaboration}:{}),
         replies: { ...replies, ...confirmations, ...(checkIn?.snapshot ? { arrivals: checkIn.snapshot.arrivals } : {}),
           ...(captain && schedule.lineup ? { savedLineup: schedule.lineup } : {}),
           ...(captain && schedule.revisedCourts ? { revisedCourts: schedule.revisedCourts } : {}),
@@ -232,12 +237,13 @@ export async function GET(request: Request) {
         inboxOptions(),
         chatRoom ? loadTeamLogoUrls(service, [chatRoom.id], 'team_room_chat', presetsOnly).catch(() => new Map<string, string>()) : null,
       ])
-      const canManage = access?.canUseCaptainWorkflow === true
+      const plan = await teamCaptainPlan(service, owner, selected, access)
+      const canManage = !!plan
       const teamLogoUrl = brandedTeams[teams.indexOf(selected)]?.teamLogoUrl
       const chatLogoUrl = chatRoom ? chatLogos?.get(chatRoom.id) : undefined
       const teamPractices = privateTeamRoomId(selected.leagueName) === selected.roomId
       return json({ ...result, owner, teams: brandedTeams, room: {
-        ...result.room,
+        ...result.room, ...(plan ? { captainPlan: plan } : {}),
         ...(teamLogoUrl ? { teamLogoUrl } : {}),
         ...(chatRoom ? { chatLogoUrl, canManageTeamLogo: canManage } : {}),
         ...(!chatRoom && selected.isCaptain ? { canInviteTeammates: canManage, canManageTeamLogo: canManage } : {}),
@@ -267,14 +273,14 @@ export async function POST(request: Request) {
       const input = readPrivateTeamInput(body)
       if (!input || Object.keys(body).length !== 5) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      if (!access.canUseCaptainWorkflow) return denied(403)
       const { id, teamName, leagueLabel, flight } = input
-      const { data: status, error } = await service.rpc('create_native_private_team', {
+      const { data: status, error } = await service.rpc(access.canUseCaptainWorkflow ? 'create_native_private_team' : 'create_native_free_team', {
         p_owner: owner, p_id: id, p_team: teamName, p_label: leagueLabel, p_flight: flight,
       }).retry(false)
-      if (error || ![200, 400, 409, 429].includes(status)) return denied(503)
+      if (error || ![200, 400, 403, 409, 429].includes(status)) return denied(503)
+      if (status === 403 && !access.canUseCaptainWorkflow) return json({ ok: false, code: 'free_team_limit' }, 403)
       if (status !== 200) return denied(status)
-      return json({ ok: true, owner, roomId: id, team: { teamName, leagueName: privateTeamLeagueKey(id), leagueLabel, flight } })
+      return json({ ok: true, owner, roomId: id, captainPlan: access.canUseCaptainWorkflow ? 'pro' : 'free', team: { teamName, leagueName: privateTeamLeagueKey(id), leagueLabel, flight } })
     }
     const approvals = readReviewedTeamRooms(process.env.TIQ_FIRST_PARTY_TEAM_ROOMS)
     const teams = await loadReviewedTeamLinks(service, owner, approvals)
@@ -287,11 +293,12 @@ export async function POST(request: Request) {
       if (!change || Object.keys(body).length !== 6) return denied(400)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      if (isCaptainChange(change) && (!selected.isCaptain ||
-        !(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow)) return denied(403)
+      const plan = isCaptainChange(change) && selected.isCaptain ? await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)) : null
+      if (isCaptainChange(change) && !plan) return denied(403)
+      if ((change.kind === 'sync-lineup' || change.kind === 'approve-lineup') && plan !== 'pro') return denied(403)
       const token = change.kind === 'rotate' ? createCalendarFeedToken() : null
       const draftAction=change.kind==='sync-lineup'||change.kind==='approve-lineup'
-      const collaboration=draftAction||change.kind==='desk'&&request.headers.get(seasonLineupsHeader)==='1'
+      const collaboration=draftAction||plan==='pro'&&change.kind==='desk'&&request.headers.get(seasonLineupsHeader)==='1'
       const href=draftAction?'/team-room?'+new URLSearchParams({
         team:selected.teamName,league:selected.leagueName,flight:selected.flight,seasonLineup:change.id
       }):null
@@ -332,7 +339,7 @@ export async function POST(request: Request) {
         row.match.opponent.toLowerCase() === selected.teamName.trim().toLowerCase())) return denied(400)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow) return denied(403)
+      if (!await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner))) return denied(403)
       const links = change.notify ? Object.fromEntries(change.fixtures.filter(row => row.id).map(row =>
         [row.id, '/team-room?' + matchReminderQuery(selected, row.id!, undefined, true)])) : {}
       const {data,error} = await service.rpc(change.fills?'captain_season_complete':'captain_season_setup', {
@@ -350,7 +357,7 @@ export async function POST(request: Request) {
       if (!change || Object.keys(body).length !== 6) return denied(400)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      if (!(await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow) return denied(403)
+      if (!await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner))) return denied(403)
       const { data, error } = await service.rpc('captain_roster_action', {
         p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName,
         p_flight: selected.flight, p_change: change,
@@ -382,7 +389,7 @@ export async function POST(request: Request) {
       if (!change || Object.keys(body).length !== 6) return denied(400)
       const access = await checkTeamChatAccess(service, owner, selected.roomId, false)
       if (!access.ok) return denied(access.status)
-      const captain = selected.isCaptain && (await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)).canUseCaptainWorkflow
+      const captain = selected.isCaptain && !!(await teamCaptainPlan(service, owner, selected, await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)))
       if (!captain && change.kind !== 'list' && change.kind !== 'reply') return denied(403)
       if (change.kind === 'publish' && change.matches.some(match => !upcomingTeamMatch(match))) return denied(400)
       const {data,error} = await service.rpc('team_season_action', {
@@ -487,7 +494,26 @@ export async function POST(request: Request) {
       const change = readTeamLineupChange(body)
       if (!change || Object.keys(body).length !== 9 + Number(change.tactics !== undefined) + Number(change.publish !== undefined) + Number(!!change.notifyChanges) + Number(!!change.reviewedReplies)) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      if (!access.canUseCaptainWorkflow) return denied(403)
+      if (!await teamCaptainPlan(service, owner, selected, access)) return denied(403)
+      if (change.tactics && !access.canUseCaptainWorkflow) return denied(403)
+      // A team may have started live play before Pro expired. Check the same
+      // guard as the Pro board without exposing the captain dashboard to Free.
+      if (!access.canUseCaptainWorkflow && change.publish) {
+        const latest = await loadManualTeamNextMatch(service, selected, true)
+        if (latest.revision !== change.revision) return denied(409)
+        if (latest.publishedLineup) {
+          const { data, error } = await service.rpc('native_team_match_day_v3', {
+            p_owner: owner, p_room: selected.roomId, p_team: selected.teamName, p_league: selected.leagueName,
+            p_flight: selected.flight, p_captain: true, p_revision: change.revision, p_version: latest.publishedLineup.version,
+            p_change: { kind: 'read' }, p_href: null,
+          }).retry(false)
+          if (error) return denied(503)
+          const day = data?.day
+          if (data?.status !== 200 || !day?.captain || !Array.isArray(day.progress) || !Array.isArray(day.requests) ||
+              day.progress.some((court: {phase: string}) => ['playing','finished'].includes(court.phase)) ||
+              day.requests.some((request: {pending: boolean}) => request.pending)) return denied(409)
+        }
+      }
       let tactics = change.tactics ? await loadSharedTacticsBoard(service, owner, change.tactics) : null
       if (change.tactics && !tactics) {
         const latest = await loadManualTeamNextMatch(service, selected, true)
@@ -560,7 +586,7 @@ export async function POST(request: Request) {
       const change = readTeamResultChange(body)
       if (!change || Object.keys(body).length !== 10 + Number(change.courtScores !== undefined) + Number(change.courtPlayerIds !== undefined)) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      if (!access.canUseCaptainWorkflow) return denied(403)
+      if (!await teamCaptainPlan(service, owner, selected, access)) return denied(403)
       const status = await saveTeamResult(service, selected, owner, change)
       if (status !== 200) return denied(status)
       return json({ ok: true, owner, roomId: selected.roomId, fixtureId: change.fixtureId,
@@ -586,7 +612,7 @@ export async function POST(request: Request) {
       const change = readTeamNextMatchChange(body)
       if (!change || change.nextMatch && !upcomingTeamMatch(change.nextMatch)) return denied(400)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      if (!access.canUseCaptainWorkflow) return denied(403)
+      if (!await teamCaptainPlan(service, owner, selected, access)) return denied(403)
       const status = await saveManualTeamNextMatch(service, owner, selected, change)
       if (status !== 200) return denied(status)
       return json({ ok: true, owner, roomId: selected.roomId, revision: change.revision, nextMatch: change.nextMatch })

@@ -1,3 +1,4 @@
+import { teamCaptainPlan } from '@/lib/native-captain-plan'
 import { accountClient, accountResponse, readAccountJson, verifiedAccount } from '@/lib/mobile-account-auth'
 import { findReviewedTeamConversation, loadReviewedTeamLinks, readReviewedTeamRooms, resolveFirstPartyTeamRoom } from '@/lib/first-party-team-scopes'
 import { actOnCaptainInvite } from '@/lib/native-captain-invites'
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
         link.teamName === body.teamName && link.leagueName === body.leagueName && link.flight === body.flight)
       if (!team?.isCaptain || !await findReviewedTeamConversation(service, team)) return denied(403)
       const access = await loadPlayerAccess(accountClient(supabaseKey, account.token), owner)
-      if (!access.canUseCaptainWorkflow) {
+      if (!await teamCaptainPlan(service, owner, team, access)) {
         return json({ ok: false, message: 'Captain access is required for this team.' }, 403)
       }
       const result = await actOnCaptainInvite(service, owner, body, team.roomId)
