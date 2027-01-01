@@ -437,9 +437,9 @@ jobs:
     runs-on: ubuntu-24.04
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
-    # Keep general WebKit navigation below the job limit even on slow runners.
-    # Reserve time for runner variability, browser installation and cleanup.
-    timeout-minutes: ${{ matrix.navigation_group == 'general' && 35 || (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}
+    # Use the same limit for all navigation jobs, including browser setup and cleanup.
+    # Build 498 timings put each general group near 28 minutes with one worker.
+    timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}
     strategy:
       fail-fast: false
       matrix:
@@ -640,10 +640,10 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
-          # Use each case's slowest observed time across the 497 WebKit runs.
-          # Replay covers 1,482 general cases in seven groups of about 29 minutes.
+          # Use the build 498 WebKit timings, averaging repeat samples for group five.
+          # Replay covers 1,485 general cases in seven groups of about 28 minutes.
           # Validate actual discovery with node scripts/verify-navigation-shards.mjs.
-          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '319:150:140:199:272:253:149' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '315:196:177:221:194:230:152' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts

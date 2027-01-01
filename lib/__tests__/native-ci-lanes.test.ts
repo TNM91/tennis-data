@@ -7,7 +7,7 @@ type MatrixRow={name:string;suite:string;browsers:string;project?:string;workers
 type Job={name:string;steps:Step[];'runs-on':string;'timeout-minutes':number|string;if?:string;needs?:unknown;'continue-on-error'?:boolean;strategy?:{'fail-fast':boolean;matrix:{include:MatrixRow[]}}}
 const {load}=createRequire(import.meta.url)('js-yaml') as {load:(text:string)=>{jobs:Record<string,Job>}}
 const jobs=load(readFileSync('.github/workflows/ci.yml','utf8')).jobs
-const mobileTimeout="${{ matrix.navigation_group == 'general' && 35 || (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}"
+const mobileTimeout="${{ (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}"
 const lanes=['captain-weekly-continuity','native-league-browser','native-match-readiness-browser','native-tournament-browser'] as const
 const steps=lanes.flatMap(key=>jobs[key].steps)
 const suites=[
