@@ -28,12 +28,15 @@ async function open(page:Page,large=false,studioScreenshot?:string){
  await expect(list).toHaveCSS('border-top-left-radius', '18px')
  await expect(list.getByRole('button',{name:/Students & assignments/})).toBeVisible()
  await expect(list.getByRole('button',{name:/Lesson planner/})).toHaveCSS('border-top-width', '1px')
- await expect(list.locator('[data-app-destination="coach-tactics"]')).toHaveCount(0)
+ const tactics=list.locator('[data-app-destination="coach-tactics"]')
+ await expect(studio.locator('[data-app-destination="coach-tactics"]')).toHaveCount(1)
+ await expect(tactics).toBeVisible()
+ await expect(tactics).toHaveAccessibleName(/Tactics/)
  if(studioScreenshot){
   await studio.evaluate(section=>section.scrollIntoView({block:'start'}))
   await page.screenshot({path:studioScreenshot,scale:'css'})
  }
- await studio.locator('[data-app-destination="coach-tactics"]').click()
+ await tactics.click()
  const d=page.getByRole('dialog',{name:'Tactics',exact:true});await expect(d.locator('[data-tiq-studio]')).toBeVisible();return d
 }
 async function fits(page:Page){expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(await page.getByRole('dialog',{name:'Tactics',exact:true}).evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
