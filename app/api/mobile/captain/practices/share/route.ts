@@ -9,9 +9,9 @@ export const runtime='nodejs'
 export const maxDuration=30
 const json=(value:unknown,status:number)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'}})
 const scope=(r:Request)=>{const p=new URL(r.url).searchParams;return {teamName:p.get('team')||'',leagueName:p.get('league')||'',flight:p.get('flight')||''}}
-export async function GET(request:Request){const auth=await getCaptainApiAuth(request);if(!auth.ok)return auth.response;try{const r=await loadNativePracticeSharing(getCaptainAvailabilityServiceClient(),auth.userId,scope(request),new URL(request.url).searchParams.get('eventId'));if(!r.ok)return json(r,r.status);if(r.practice.status==='completed')return json({ok:false},409);return json({ok:true,owner:r.owner,scope:r.scope,practice:r.practice,rsvpPath:r.rsvpPath},200)}catch{return json({ok:false},503)}}
+export async function GET(request:Request){const auth=await getCaptainApiAuth(request,scope(request));if(!auth.ok)return auth.response;try{const r=await loadNativePracticeSharing(getCaptainAvailabilityServiceClient(),auth.userId,scope(request),new URL(request.url).searchParams.get('eventId'));if(!r.ok)return json(r,r.status);if(r.practice.status==='completed')return json({ok:false},409);return json({ok:true,owner:r.owner,scope:r.scope,practice:r.practice,rsvpPath:r.rsvpPath},200)}catch{return json({ok:false},503)}}
 export async function POST(request:Request){
- const auth=await getCaptainApiAuth(request)
+ const auth=await getCaptainApiAuth(request,scope(request))
  if(!auth.ok)return auth.response
  let body:Record<string,unknown>
  try{

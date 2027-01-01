@@ -1,6 +1,10 @@
 import {requiresSocialAccess,restrictedSocialResponse,socialAccess} from './native-social-access'
 import {withAppleAccess} from './apple-effective-access'
 import 'server-only'
+import { privateTeamRoomId } from './private-team-contract'
+import { freeCaptainRoom } from './native-captain-plan'
+import { getCaptainAvailabilityServiceClient } from './captain-availability-request-server'
+import type { TeamRoomScope } from './team-room'
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { buildProductAccessState } from './access-model-core'
@@ -27,7 +31,7 @@ type ProfileEntitlementRow = {
   tiq_individual_league_creator_enabled?: boolean | null
 }
 
-export async function getCaptainApiAuth(request: Request): Promise<CaptainApiAuth> {
+export async function getCaptainApiAuth(request: Request, practiceScope?: TeamRoomScope): Promise<CaptainApiAuth> {
   const token = getBearerToken(request)
   if (!token) {
     return {
@@ -84,6 +88,20 @@ export async function getCaptainApiAuth(request: Request): Promise<CaptainApiAut
   }))}catch{return {ok:false,response:Response.json({ok:false,message:'Account access is temporarily unavailable.'},{status:503})}}
   if (row.role === 'admin') void cacheServerAccountRole(userId, 'admin')
 
+  // Only the basic practice endpoints opt in. Their existing team-role and
+  // event checks still run against this same scope after account verification.
+  if (!access.canUseCaptainWorkflow && practiceScope) {
+    const room = privateTeamRoomId(practiceScope.leagueName)
+    if (room) {
+      try {
+        if (await freeCaptainRoom(getCaptainAvailabilityServiceClient(), userId) === room) {
+          return { ok: true, supabase, userId, isAdmin: false }
+        }
+      } catch {
+        return { ok: false, response: Response.json({ ok: false }, { status: 503 }) }
+      }
+    }
+  }
   if (!access.canUseCaptainWorkflow) {
     return {
       ok: false,

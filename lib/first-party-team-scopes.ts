@@ -114,10 +114,10 @@ export async function loadActiveReviewedTeamRoomActivity(service: SupabaseClient
     participating.has(link.roomId) && !removed.has(link.roomId)).map(link => [link.roomId, String(open.get(link.roomId)?.updated_at ?? '')]))
 }
 
-export async function loadCaptainChatSetup(service: SupabaseClient, owner: string, rooms: ReadonlyMap<string, ReviewedTeamRoom>) {
+export async function loadCaptainChatSetup(service: SupabaseClient, owner: string, rooms: ReadonlyMap<string, ReviewedTeamRoom>, onlyRoom?: string) {
   const links = await loadFirstPartyTeamLinks(service, owner)
   if (!links.some(link => link.isCaptain)) return { captainChatSetup: 'needs-team' }
-  const reviewed = (await matchReviewedTeamLinks(service, links, rooms)).filter(link => link.isCaptain)
+  const reviewed = (await matchReviewedTeamLinks(service, links, rooms)).filter(link => link.isCaptain && (!onlyRoom || onlyRoom === link.roomId))
   if (!reviewed.length) return { captainChatSetup: 'needs-review' }
   const eligible = new Set(await loadEligibleCaptainRoomIds(service, owner, reviewed))
   if (!eligible.size) return { captainChatSetup: 'needs-room-access' }
