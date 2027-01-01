@@ -32062,7 +32062,7 @@ test('First-party guest welcome describes the public tools before sign-in',async
  const browse=page.getByRole('button',{name:'Explore without signing in'})
  await expect(browse).toHaveAccessibleDescription('Find courts, clubs and local leagues')
  await expect(page.getByText('Know who’s in, where to play and what to practice next.')).toBeVisible()
- await expect(page.getByRole('button',{name:'Sign in or join free',exact:true})).toHaveAccessibleDescription('Join teams, captain one for free and track your game.')
+ await expect(page.getByRole('button',{name:'Sign in or join free',exact:true})).toHaveAccessibleDescription('Play for free. Captain one team. Coach one student.')
  await browse.click()
  await expect(page.locator('#browse-public')).toHaveCount(0)
  await expect(page.getByRole('heading',{name:/Play near you|Explore/}).first()).toBeVisible()

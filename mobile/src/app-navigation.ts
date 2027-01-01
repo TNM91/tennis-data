@@ -2,6 +2,7 @@ import websiteUi from '../generated/website-ui.json'
 import {nativeActionIcon} from './native-action-icons'
 import {html} from './match-details'
 import {APP_STORY} from '../../lib/product-story'
+import {rememberCoachLane} from './coach-shortcut'
 import {firstPartyBuild} from './build-scope'
 import './compete-finder.css'
 import {bindMoreShortcuts,moreShortcutsHtml} from './more-tools'
@@ -49,9 +50,9 @@ const tools:Record<string,Tool>={
  inbox:{destination:'training-inbox',title:'Your coach & weekly plans',detail:'Open assignments, send a check-in and review saved weeks.',icon:'inbox'},
  connection:{destination:'coach-connection',title:'Accept coach invitation',detail:'Connect your account using the link your coach shared.',icon:'inbox'},
  progress:{destination:'training-progress',title:'Training progress',detail:'Review the sessions and proof you have saved.',icon:'progress'},
- coachDesk:{destination:'coach-workspace',title:'Students & assignments',detail:'Assign drills and review player check-ins between lessons.',icon:'coach'},
+ coachDesk:{destination:'coach-workspace',title:'Students & assignments',detail:APP_STORY.freeCoach,icon:'coach'},
  tactics:{destination:'coach-tactics',title:'Tactics',detail:'A full-screen court for patterns, movement and match plans.',icon:'tactics'},
- lessons:{destination:'coach-lessons',title:'Lesson planner',detail:'Session plans, development lessons and practice packs.',icon:'coach'},
+ lessons:{destination:'coach-lessons',title:'Lesson planner',detail:'Session plans, development lessons and practice packs.',icon:'inbox'},
  lessonDates:{destination:'coach-dates',title:'Lesson dates',detail:'Shared lessons and follow-up dates.',icon:'calendar'},
  calendar:{destination:'coach-calendar',title:'Coach calendar',detail:'Lessons, follow-up dates and calendar subscriptions.',icon:'calendar'},
  weeks:{destination:'coach-weeks',title:'Shared weeks',detail:'Guide the next rep, answer questions and adjust practice.',icon:'catalog'},
@@ -70,13 +71,12 @@ const moreLabels:Record<string,string>={
  coach:'Coaching',training:'Drills',teams:'Chats',leagueDraft:'League setup',tournamentDesk:'Event desk',tournaments:'Events',
  membership:'Pro plan',opening:'Start tab',signin:'Sign-in',controls:'Controls',notifications:'Alerts',
 }
-function toolHtml(t:Tool,featured=false,moreKey?:string){
+function toolHtml(t:Tool,moreKey?:string){
  const route=moreKey&&settings[moreKey]?'data-more-section="'+moreKey+'"':'data-app-destination="'+t.destination+'"'
  const key=moreKey?' data-more-key="'+moreKey+'"':''
  const label=moreKey?moreLabels[moreKey]||t.title:''
- return '<button type="button" class="secondary app-tool'+(featured?' app-tool-featured':'')+'" '+route+key+' data-tool-search="'+html([t.title,t.detail,t.keywords||'',label].join(' '))+'">'
-  +(featured?'<span class="app-tool-court-atmosphere" aria-hidden="true"><img class="app-tool-court" src="./brand/courts/tiq-native-ace-deuce-refined-20261031-v3.png" alt="" width="1727" height="911"></span>':'')
-  +'<span class="app-tool-icon" aria-hidden="true">'+(moreKey==='controls'?nativeActionIcon('settings'):moreKey==='account'?nativeActionIcon('profile'):websiteUi.icons[t.icon])+'</span>'
+ return '<button type="button" class="secondary app-tool" '+route+key+' data-tool-search="'+html([t.title,t.detail,t.keywords||'',label].join(' '))+'">'
+  +'<span class="app-tool-icon" aria-hidden="true">'+(t.destination==='coach-workspace'?nativeActionIcon('members'):t.destination==='coach-video'?nativeActionIcon('camera'):moreKey==='controls'?nativeActionIcon('settings'):moreKey==='account'?nativeActionIcon('profile'):websiteUi.icons[t.icon])+'</span>'
   +(moreKey?'<span class="more-label">'+html(label)+'</span>':'')+'<span class="app-tool-copy">'
   +'<strong>'+t.title+'</strong><span>'+t.detail+'</span>'+(t.web?'<small>Opens website</small>':'')+'</span>'
   +'<span class="app-tool-arrow" aria-hidden="true">'+(t.web?'↗':'›')+'</span></button>'
@@ -106,7 +106,7 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
     {title:'Your season',keys:['competitionCalendar','leagueEntries','tournamentEntries']},
     {title:'Organize',keys:firstPartyBuild?['leagueDraft','tournamentDesk']:['office'],lead:organizeFirst}]
   :hub==='coach'
-   ?[{title:'Your game plan',keys:['lessonDates','inbox','connection','training','progress'],lane:'player'},{title:'Coach studio',keys:['tactics','coachDesk','lessons','calendar','weeks','proof','video'],lane:'studio'}]
+   ?[{title:'Your game plan',keys:['lessonDates','inbox','connection','training','progress'],lane:'player'},{title:'Coach studio',keys:['coachDesk','tactics','lessons','calendar','weeks','proof','video'],lane:'studio'}]
    :more?[{title:'Play & improve',keys:['personalCalendar','training','teams','coach','tactics']},
      {title:'Account & settings',keys:['account',...(platform==='ios'||platform==='android'?['membership']:[]),'opening',...(notifications?['notifications']:[]),...(platform==='ios'?['signin']:[]),'controls','updates']},
      {title:'Competitions',keys:['leagues','tournaments','leagueDraft','tournamentDesk']}]
@@ -150,8 +150,8 @@ export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,noti
   const lane=group.lane?` id="coach-${group.lane}-tools" data-coach-lane${studio===studioFirst?'':' hidden'}`:''
   return `<section class="native-section-group app-hub-group"${lane}${discovery?' data-compete-discovery aria-labelledby="compete-discovery-title"':''}>
    ${group.lane==='player'?'<div class="coach-next-assignment" data-coach-next-assignment hidden></div><div class="coach-latest-feedback" data-coach-latest-feedback hidden></div>':''}
-   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${finder&&group.keys.includes('leagueDraft')?`<p class="rating-context">Enter a league or tournament without Pro. ${html(APP_STORY.organizer)}</p>`:''}${studio?toolHtml(tools.tactics,true):''}
-   <div class="app-hub-tools">${group.keys.filter(key=>!studio||key!=='tactics').map(key=>toolHtml(directory[key],false,more?key:undefined)).join('')}</div></section>`
+   <h2${discovery?' id="compete-discovery-title"':''}>${group.title}</h2>${finder&&group.keys.includes('leagueDraft')?`<p class="rating-context">Enter a league or tournament without Pro. ${html(APP_STORY.organizer)}</p>`:''}
+   <div class="app-hub-tools">${group.keys.map(key=>toolHtml(directory[key],more?key:undefined)).join('')}</div></section>`
  })
  const toolFinder=hub==='more'?`<div class="app-tool-finder" role="search" aria-label="Tools">
   <label for="app-tool-query" class="sr-only">Find a tool</label>
@@ -222,6 +222,7 @@ export function bindAppDestinations(host:HTMLElement,open:(destination:AppDestin
  for(const lane of lanes)lane.onclick=()=>{
   lanes.forEach(button=>button.setAttribute('aria-pressed',String(button===lane)))
   panels.forEach(panel=>panel.hidden=panel.id!==lane.getAttribute('aria-controls'))
+  if(owner)rememberCoachLane(owner,lane.getAttribute('aria-controls')==='coach-studio-tools')
   lane.focus({preventScroll:true})
  }
  for(const button of host.querySelectorAll<HTMLButtonElement>('[data-more-section]'))button.onclick=()=>open('account',button)

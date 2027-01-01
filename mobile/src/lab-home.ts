@@ -21,10 +21,10 @@ export function labTrainingActionsHtml(){
  </section>`
 }
 
-export function labQuickActions(){
- const items=[['matches','matchup','Matches'],['drills','catalog','Drills'],['trophies','tournaments','Trophies']] as const
+export function labQuickActions(studio=false){
+ const items=[['matches','matchup','Matches'],['drills','catalog','Drills'],['trophies','tournaments','Trophies'],...(studio?[['students','coach','Students'] as const]:[])] as const
  return `<nav class="lab-fast" aria-label="My Lab shortcuts">${items.map(([action,icon,title])=>
-  `<button type="button" class="secondary" data-lab-fast="${action}"><span aria-hidden="true">${websiteUi.icons[icon]}</span>${title}</button>`).join('')}</nav>`
+  `<button type="button" class="secondary" data-lab-fast="${action}"><span aria-hidden="true">${action==='students'?nativeActionIcon('members'):websiteUi.icons[icon]}</span>${title}</button>`).join('')}</nav>`
 }
 
 export function labScoreboardHtml(profile:LabProfile|null,justConnected=false){

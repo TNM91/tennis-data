@@ -108,6 +108,15 @@ if(fullApp&&!android&&distribution==='internal'){
 }
 await writeFile(theme,compactTheme.code)
 await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.css', output))
+// Pack only local launch sheets. Keep the original cascade and relative URLs.
+if(compact){
+  for(const file of ['style.css','website-ui.css','website-parity.css','app-atmosphere.css']){
+    const path=new URL(file,output)
+    const result=await transform(await readFile(path,'utf8'),{loader:'css',minifyWhitespace:true,legalComments:'inline'})
+    if(result.warnings.length) throw Error(file+' '+result.warnings[0].text)
+    await writeFile(path,result.code)
+  }
+}
 await mkdir(new URL('brand/tennis/',output),{recursive:true})
 // Invitations are shipped inside the app. No preview server or remote image requests.
 const invitationCards=JSON.parse(await readFile(new URL('../../lib/invitation-cards.json',import.meta.url),'utf8'))

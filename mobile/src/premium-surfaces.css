@@ -11837,3 +11837,4 @@ body dialog.team-match-planning-sheet[data-free-editor]>[data-review-publication
 @media(forced-colors:active){
  body .chat-match-brief [data-quick-reply] [aria-pressed=true] {outline:2px solid Highlight;outline-offset:-4px}
 }
+.studio-scene { --studio-equipment:url("./brand/tennis/training-v4.webp"); }

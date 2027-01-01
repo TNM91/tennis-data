@@ -9,7 +9,7 @@ import {readCoachInvitations, coachInviteShareable, coachInviteMatches, type Coa
 const transport: CoachSend = (method, options) => method === 'GET' ? CapacitorHttp.get(options) : CapacitorHttp.post(options)
 export async function coachInvitationsRequest(client: SupabaseClient, owner: string, current: () => boolean, student: string, intent: CoachInviteIntent | null, send: CoachSend = transport) {
  const session = await scenarioOwner(client, owner, current)
- const result = await send(intent ? 'POST' : 'GET', {url: 'https://www.tenaceiq.com/api/mobile/coach/invites' + (intent ? '' : '?' + new URLSearchParams({student})), headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', 'Cache-Control': 'no-store'}, disableRedirects: true, webFetchExtra: {cache: 'no-store'}, responseType: 'json', connectTimeout: 12000, readTimeout: 30000, ...(intent ? {data: intent} : {})})
+ const result = await send(intent ? 'POST' : 'GET', {url: 'https://www.tenaceiq.com/api/mobile/coach/invites' + (intent ? '' : '?' + new URLSearchParams({student})), headers: {'X-TenAceIQ-Studio':'1', Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', 'Cache-Control': 'no-store'}, disableRedirects: true, webFetchExtra: {cache: 'no-store'}, responseType: 'json', connectTimeout: 12000, readTimeout: 30000, ...(intent ? {data: intent} : {})})
  await scenarioOwner(client, owner, current)
  if (result.status !== 200) throw new CoachWorkspaceError(result.status)
  const snapshot = readCoachInvitations(result.data, owner, student)

@@ -87,6 +87,7 @@ import {labTrainingOverview} from './lab-training-overview'
 import {showExplore as showPlayerDetail} from './explore'
 import {openLevelUp,type MatchFormRow} from './level-up-view'
 import {createTeamNavigationGuard} from './navigation-warning'
+import {showStudioShortcut,preferCoachLane} from './coach-shortcut'
 import {labQuickActions,labIdentityHtml,labActionsHtml,labFirstScorecardHtml,labScoreboardHtml,labTrainingActionsHtml,showLabWarmupReceipt} from './lab-home'
 import {createNativePush} from './native-push'
 import {recapReminders,mountRecapReminder} from './recap-reminder'
@@ -873,7 +874,7 @@ function openDestination(destination:AppDestination,trigger:HTMLButtonElement){
  if(destination==='matchup'){openMatchup();return}
  if(destination==='coach'){guardNavigation(()=>showHub('coach',{fromLab:Boolean(trigger.closest('.lab-shortcuts'))}));return}
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
- if(destination==='coach-workspace'){if(!coachWorkspace?.isOpen())coachWorkspace=openCoachWorkspace(client,owner,current,undefined,trigger);return}
+ if(destination==='coach-workspace'){if(!coachWorkspace?.isOpen())coachWorkspace=openCoachWorkspace(client,owner,current,undefined,trigger,undefined,()=>{if(current())launchAccount(trigger)});return}
  if(destination==='coach-connection'){if(!coachWorkspace?.isOpen())coachWorkspace=openCoachConnection(client,owner,current,trigger);return}
  if(destination==='coach-lessons'){if(!coachWorkspace?.isOpen())coachWorkspace=openCoachLessons(client,owner,current,trigger);return}
  if(destination==='coach-calendar'||destination==='coach-weeks'||destination==='coach-proof'){if(!coachWorkspace?.isOpen())coachWorkspace=openCoachResources(client,owner,current,destination==='coach-calendar'?'calendar':destination==='coach-weeks'?'weeks':'proof',trigger);return}
@@ -923,7 +924,7 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
  teamRoom?.dispose();teamRoom=null;comparison?.dispose();comparison=null;following?.dispose();following=null
  explore?.dispose();explore=null;profileOpen=false;connection?.dispose();connection=null
  recovery?.dispose();recovery=null;details?.dispose();details=null
- ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role,
+ ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role:role??(next==='coach'&&preferCoachLane(session.user.id)?'coach':undefined),
   notifications:next==='more'&&nativePush.supportsCoachAlerts(),platform:next==='more'?Capacitor.getPlatform():undefined})
  const back=app.querySelector<HTMLButtonElement>('[data-coach-back]')
  if(back)back.onclick=()=>{void lab('coach')}
@@ -1579,10 +1580,11 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         }else openDestination(action==='students'?'coach-workspace':action,button)
       },()=>hasLoggedMatch,labAgenda)
       const labHeader=app.querySelector('.lab-scoreboard')
-      labHeader?.insertAdjacentHTML('beforeend',labQuickActions())
+      labHeader?.insertAdjacentHTML('beforeend',labQuickActions(showStudioShortcut(current.user.id)))
       labHeader?.querySelectorAll<HTMLButtonElement>('[data-lab-fast]').forEach(button=>button.onclick=event=>{
         if(!active()||document.querySelector('dialog[open]'))return
         const action=button.dataset.labFast
+        if(action==='students'){openDestination('coach-workspace',button);return}
         if(action==='drills'){button.focus({preventScroll:true});openDestination('training',button);return}
         const target=action==='matches'?matchLog.querySelector<HTMLElement>('#personal-matches-title'):trophies.querySelector<HTMLElement>('.lab-trophy-case>summary')
         if(!target)return

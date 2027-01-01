@@ -1,0 +1,84 @@
+/* Coach Studio uses the same photography, scale and controls as the player hubs. */
+body .coach-workspace-dialog.studio-ready {
+  padding:clamp(14px,4vw,23px);
+  background:linear-gradient(160deg,#0d2240,#061429 58%);
+}
+body dialog.coach-workspace-dialog.studio-ready > .coach-workspace-header {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  row-gap:3px; column-gap:10px; padding:0; margin:0 0 17px;
+  background:transparent; border:0; border-radius:0; box-shadow:none; min-height:0; min-block-size:0;
+
+}
+body .studio-ready .coach-workspace-header :is(h2,small) { grid-column:1; margin:0; padding:0; overflow-wrap:anywhere }
+body .studio-ready .coach-workspace-header h2 { font-size:1.5rem; line-height:1.13 }
+body .studio-ready .coach-workspace-header [data-coach-close] {
+  position:static; grid-column:2; grid-row:1/3; min-height:44px; width:auto; margin:0;
+}
+body .studio-ready :is(.studio-roster,.studio-next,.studio-upgrade) {
+  min-width:0; margin:0 0 16px; padding:16px; border:1px solid #375c87; border-radius:21px;
+  background:linear-gradient(140deg,#132f55,#0b1e38); overflow-wrap:anywhere;
+}
+body .studio-ready :is(.studio-roster,.studio-next,.studio-picker,.studio-add) { display:grid; grid-template-columns:minmax(0,1fr); gap:14px }
+body .studio-ready .studio-scene {
+  display:grid; align-content:space-between; gap:24px; min-height:136px;
+  margin:-16px -16px 0; padding:18px 16px 16px; border-radius:20px 20px 0 0;
+  background:linear-gradient(90deg,rgba(5,19,39,.97),rgba(6,22,45,.78) 45%,rgba(6,22,45,.04) 93%),
+    var(--studio-equipment) right center/cover no-repeat,#081b35;
+}
+body .studio-ready :is(.studio-scene,.studio-next)>small {
+  color:#c1f368; font-size:.76rem; font-weight:780; line-height:1.35; letter-spacing:.09em; text-transform:uppercase;
+}
+body .studio-ready :is(.studio-roster,.studio-next,.studio-upgrade,.studio-add) :is(p,button,h3,label,select,details) { min-width:0; margin:0 }
+body .studio-ready :is(.studio-roster,.studio-next,.studio-upgrade) h3 { color:#f5faff; font-size:1.23rem; line-height:1.17 }
+body .studio-ready .studio-scene h3 { max-width:72%; font-size:1.52rem; text-wrap:balance; text-shadow:0 1px 6px #041026 }
+body .studio-ready :is(.studio-roster,.studio-next,.studio-upgrade) p,body .studio-ready .studio-history { color:#c7dbf2; font-size:.94rem; line-height:1.45 }
+body .studio-ready .studio-roster .studio-guide { font-size:.85rem; color:#b5cde9 }
+body .studio-ready :is(.studio-roster,.studio-next,.studio-upgrade,.studio-add) :is(button,select,input) { width:100%; max-width:100%; min-height:48px }
+body .studio-ready :is(.studio-add,.studio-next) details { padding:0; border:0; background:transparent }
+body .studio-ready details.studio-upgrade { padding:6px 16px; background:#0b213d }
+body .studio-ready :is(.studio-upgrade,.studio-next,.studio-add) summary { padding:11px 0; min-height:46px; font-weight:700; color:#e8f3ff; cursor:pointer }
+body .studio-ready .studio-upgrade[open] > :is(h3,p,button) { margin:6px 0 12px }
+body .studio-ready .studio-picker { gap:10px }
+body .studio-ready .studio-picker label { font-size:.9rem; font-weight:650 }
+body .studio-ready .studio-picker select {
+  appearance:none; -webkit-appearance:none; border:1px solid #4b719b; border-radius:14px;
+  padding:12px 38px 12px 14px; color:#f4f9ff; font:inherit; line-height:1.4;
+  background:linear-gradient(45deg,transparent 50%,#aedbff 51%) right 21px center/6px 6px no-repeat,
+             linear-gradient(135deg,#aedbff 49%,transparent 50%) right 15px center/6px 6px no-repeat,#081a31;
+}
+body .studio-ready .studio-picker select option { background:#0c203a }
+body .studio-ready .studio-next ~ .coach-student-actions [data-coach-assign] {
+  background:#102948; border:1px solid #41658e; color:#f3f8ff; box-shadow:none;
+}
+body .studio-ready .studio-scene small { font-size:.71rem; max-width:72% }
+body .studio-ready #coach-workspace-status:empty { display:none }
+body .studio-ready #coach-workspace-status:not(:empty) { border-radius:14px; padding:12px 14px; border:1px solid #3d6686; background:#102c46; color:#d5e8ff }
+body .studio-ready .coach-student-actions {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+body .studio-ready .coach-student-actions button { min-height:48px; overflow-wrap:anywhere }
+body .studio-ready .coach-student-actions+details { margin-top:16px }
+body .studio-ready :is(button,summary,select,input):focus-visible { outline:2px solid #98d9ff; outline-offset:2px }
+
+body[data-screen="lab"] .lab-fast:has([data-lab-fast="students"]) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+@media(max-width:23rem) {
+ body[data-screen="lab"] .lab-fast:has([data-lab-fast="students"]) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ body[data-screen="lab"] .lab-fast:has([data-lab-fast="students"]) button.secondary {flex-direction:row}
+ .lab-fast:has([data-lab-fast="students"]) button:nth-child(3)::before {display:none}
+}
+.studio-loading {display:grid;gap:14px;margin:16px 0}
+.studio-loading i {height:54px;border-radius:16px;background:linear-gradient(105deg,#132d51,#1c426b 70%,#132d51)}
+.studio-loading i:first-child {height:106px}
+.studio-ready [data-coach-save] {min-height:50px;width:100%}
+body .studio-ready .studio-manage {border-block:1px solid #375274;border-inline:0;border-radius:0;background:none;box-shadow:none;padding:0}
+body .studio-ready .studio-manage summary {padding:14px 2px;min-height:48px;color:#c3dafa}
+body .studio-ready .studio-manage button {width:100%;margin:0 0 10px}
+body .studio-ready [data-coach-form] :is(input,textarea,select) {scroll-margin-block:86px}
+@media(min-height:32rem) {
+ body .studio-ready form[data-coach-form] button[data-review-practice] {
+  position:sticky;bottom:0;z-index:1;min-height:50px;box-shadow:0 0 0 6px #07162a,0 -8px 18px #07162a;
+ }
+ body .studio-ready:has([data-review-practice]) {scroll-padding-bottom:78px}
+}
+@media(max-width:23rem) {
+ .app-tools-hub[data-hub="coach"] .coach-hub-messages .app-tool-copy>span {display:none}
+ .app-tools-hub[data-hub="coach"] .coach-hub-messages button.app-tool {min-height:54px;padding-block:6px}
+}

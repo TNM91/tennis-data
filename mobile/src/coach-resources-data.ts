@@ -7,7 +7,7 @@ import type {CoachSend} from './coach-workspace-data'
 export type CoachResources={workspace:NativeCoachSnapshot;weeks:WeeklyLevelUpPlan[];proof:{id:string;title:string;focus:string;rating:number;note:string;completedAt:string;elapsedSeconds:number;feeling:string;starterRead:{starterProofCue:string;starterSmartNext:string}|null;assignmentId:string|null}[];feed:{created_at:string;last_used_at:string|null;updated_at:string}|null;moreWeeks:boolean;moreProof:boolean}
 export async function coachResourceRequest(client:SupabaseClient,owner:string,current:()=>boolean,student:string,data?:Record<string,unknown>,send?:CoachSend){
  const session=await scenarioOwner(client,owner,current)
- const method=data?'POST':'GET',options={url:'https://www.tenaceiq.com/api/mobile/coach/resources?'+new URLSearchParams({student:coachId(student)}),headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json','Cache-Control':'no-store'},responseType:'json' as const,disableRedirects:true,webFetchExtra:{cache:'no-store' as const},connectTimeout:12000,readTimeout:30000,...(data?{data}:{})}
+ const method=data?'POST':'GET',options={url:'https://www.tenaceiq.com/api/mobile/coach/resources?'+new URLSearchParams({student:coachId(student)}),headers: {'X-TenAceIQ-Studio':'1', Authorization:'Bearer '+session.access_token,'Content-Type':'application/json','Cache-Control':'no-store'},responseType:'json' as const,disableRedirects:true,webFetchExtra:{cache:'no-store' as const},connectTimeout:12000,readTimeout:30000,...(data?{data}:{})}
  const response=send?await send(method,options):data?await CapacitorHttp.post(options):await CapacitorHttp.get(options)
  await scenarioOwner(client,owner,current)
  const r=coachRecord(response.data)

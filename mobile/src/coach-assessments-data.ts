@@ -22,7 +22,7 @@ async function request(client: SupabaseClient, owner: string, current: () => boo
   const search = !draft && student ? '?' + new URLSearchParams({ student }) : ''
   const response = await send(draft ? 'POST' : 'GET', {
     url: 'https://www.tenaceiq.com/api/mobile/coach/assessments' + search,
-    headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    headers: {'X-TenAceIQ-Studio':'1', Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     webFetchExtra: { cache: 'no-store' }, disableRedirects: true, responseType: 'json', connectTimeout: 12000, readTimeout: 20000,
     ...(draft ? { data: draft } : {}),
   })

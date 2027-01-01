@@ -40,3 +40,16 @@ it('medal cards only show recognized awards and escaped practice titles',()=>{
  expect(markup).toContain('Most Improved')
  expect(markup).not.toMatch(/<img>|Private feedback|Invalid/)
 })
+
+it('allows quick entry only for one connected, unpaused and matching student',()=>{
+ const one={...coachSnapshot('student-one'),ok:true,studio:{plan:'pro'}}
+ const first=one.students[0]
+ expect(readNativeCoach(one,coachOwner,'',true).detail?.student.id).toBe(first.id)
+ expect(()=>readNativeCoach(one,coachOwner)).toThrow()
+ for(const changes of [{moreStudents:true},{students:[first,{...first,id:'student-two'}]},
+  {students:[{...first,status:'paused'}]},{students:[{...first,linked:false}]},
+  {detail:{...one.detail,student:{...first,id:'student-two'}}},{studio:undefined}]){
+  expect(()=>readNativeCoach({...one,...changes},coachOwner,'',true)).toThrow()
+ }
+ expect(readNativeCoach({...one,detail:null},coachOwner,'',true).detail).toBeNull()
+})

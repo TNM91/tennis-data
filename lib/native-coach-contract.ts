@@ -9,7 +9,9 @@ export type NativeCoachStudent = {
   id: string; name: string; level: string; identity: string; status: CoachStudentStatus
   linked: boolean; notes: string; updatedAt: string; email?:string;phone?:string;contactPreference?:string
 }
+export type CoachStudioPlan = {plan:'free';occupied:boolean;more:boolean} | {plan:'pro'}
 export type NativeCoachSnapshot = {
+  studio?:CoachStudioPlan
   owner: string; checkedAt: string; students: NativeCoachStudent[]; moreStudents: boolean
   detail: {student: NativeCoachStudent; assignments: CoachAssignment[]; moreAssignments: boolean} | null
 }
@@ -54,17 +56,27 @@ function assignment(v: unknown, selected: string): CoachAssignment {
   if (r.studentLinkId !== selected || !['draft', 'assigned', 'completed', 'archived'].includes(String(r.status)) || JSON.stringify(data).length > 32000) throw Error('Invalid coach assignment')
   return {id: coachId(r.id), studentLinkId: selected, title: text(r.title, 300, true), focus: text(r.focus, 1000), dueDate: date(r.dueDate), status: r.status as CoachAssignment['status'], assignment: data, updatedAt: stamp(r.updatedAt)}
 }
-export function readNativeCoach(value: unknown, owner: string, selected = ''): NativeCoachSnapshot {
+export function readNativeCoach(value: unknown, owner: string, selected = '', quick=false): NativeCoachSnapshot {
   const r = coachRecord(value)
   if (r.ok !== true || !owner || r.owner !== owner || !Array.isArray(r.students) || r.students.length > 100 || JSON.stringify(r).length > 600000) throw Error('Coach account changed')
   const students = unique(r.students.map(student))
+  if (quick && !selected && r.detail && r.studio && students.length===1 && r.moreStudents===false && students[0].linked && students[0].status!=='paused') selected=students[0].id
   let detail: NativeCoachSnapshot['detail'] = null
   if (selected) {
     const d = coachRecord(r.detail), s = student(d.student)
-    if (s.id !== selected || !Array.isArray(d.assignments) || d.assignments.length > 100) throw Error('Coach selection changed')
+    if (s.id !== selected || quick && (!s.linked || s.status==='paused') || !Array.isArray(d.assignments) || d.assignments.length > 100) throw Error('Coach selection changed')
     detail = {student: s, assignments: unique(d.assignments.map(v => assignment(v, selected))), moreAssignments: bool(d.moreAssignments)}
   } else if (r.detail !== null) throw Error('Unexpected coach detail')
-  return {owner, checkedAt: stamp(r.checkedAt), students, moreStudents: bool(r.moreStudents), detail}
+  let studio:CoachStudioPlan|undefined
+  if(r.studio!==undefined){
+    const tier=coachRecord(r.studio)
+    if(tier.plan==='free'){
+      if(students.length>1||r.moreStudents||detail&&students.length&&students[0].id!==detail.student.id)throw Error('Invalid free roster')
+      studio={plan:'free',occupied:bool(tier.occupied),more:bool(tier.more)}
+    }else if(tier.plan==='pro')studio={plan:'pro'}
+    else throw Error('Unexpected coach plan')
+  }
+  return {owner, checkedAt: stamp(r.checkedAt), students, moreStudents: bool(r.moreStudents), detail,...(studio?{studio}:{})}
 }
 export function readCoachCreate(value: unknown): CoachCreate {
   const r = coachRecord(value), id = coachId(r.id)

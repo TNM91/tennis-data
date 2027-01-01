@@ -586,7 +586,7 @@ window.fetch=async(input,init)=>{
   return Response.json({ok:true,owner,band:familyFixture.band,offices,links})
  }
  if(tiqUrl.pathname==='/api/mobile/email'&&new URL(location.href).searchParams.has('launch-audit'))return Response.json({ok:true},{status:202})
- if(tiqUrl.pathname==='/api/mobile/coach/overview'&&new URL(location.href).searchParams.has('coach-challenge')){
+ if(tiqUrl.pathname==='/api/mobile/coach/overview'&&(new URL(location.href).searchParams.has('coach-challenge')||new URL(location.href).searchParams.get('studio')==='pro')){
   return Response.json({ok:true,owner:currentNavigationOwner(),day:tiqUrl.searchParams.get('day'),checkedAt:new Date().toISOString(),
    more:false,limited:false,counts:{feedback:0,plan:0,reassess:0},rows:[],priorities:[]})
  }
@@ -2052,7 +2052,7 @@ window.fetch=async(input,init)=>{
   if(!url.searchParams.has('student')){const value=await response.json();value.connections.push({id:updateCoachStudent,name:'Taylor Morgan',role:'coach'});return Response.json(value)}
   return response
  }
- if(url.pathname==='/api/mobile/coach')return coachPreviewRequest(init?.method||'GET',url,init?.body)
+ if(url.pathname==='/api/mobile/coach')return coachPreviewRequest(init?.method||'GET',url,init?.body,new Headers(init?.headers).get('X-TenAceIQ-Roster'))
  if(url.pathname==='/api/mobile/coach/invites')return coachPreviewInvitesRequest(init?.method||'GET',url,init?.body)
  if(url.pathname==='/api/mobile/coach/connection'){
   familyFixture.coachReads++

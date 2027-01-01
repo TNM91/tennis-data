@@ -26,3 +26,10 @@ test('palette keeps public properties and never shortcuts a scoped override or a
   assert.ok(result.includes('--premium-ice:blue'))
   assert.ok(result.includes('border:var(--premium-line);color:var(--q1);background:var(--premium-lime)'))
 })
+
+test('short repeated screen labels keep their values and property keys',async()=>{
+  const source='const state={"team":1};export default [state.team,"team","team","team","team","team","team"]'
+  const packed=poolStrings(source)
+  assert.ok(packed.length<source.length)
+  assert.deepEqual((await import('data:text/javascript;base64,'+Buffer.from(packed).toString('base64'))).default,[1,...Array(6).fill('team')])
+})

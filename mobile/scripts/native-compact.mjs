@@ -9,7 +9,7 @@ export function poolStrings(source) {
   function visit(node,parent) {
     if(ts.isIdentifier(node))names.add(node.text)
     // Only replace expressions. Keep keys, directives and module specifiers literal.
-    if(ts.isStringLiteral(node)&&node.text.length>=6&&parent.name!==node&&
+    if(ts.isStringLiteral(node)&&node.text.length>=4&&parent.name!==node&&
       !ts.isExpressionStatement(parent)&&!ts.isImportDeclaration(parent)&&!ts.isExportDeclaration(parent)&&
       !ts.isImportSpecifier(parent)&&!ts.isExportSpecifier(parent)&&
       !(ts.isCallExpression(parent)&&parent.expression.kind===ts.SyntaxKind.ImportKeyword)){

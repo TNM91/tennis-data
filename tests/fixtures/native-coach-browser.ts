@@ -14,6 +14,13 @@ if (new URL(location.href).searchParams.has('coach-roster')) {
 }
 const assignments = new Map<string, CoachAssignment[]>([['student-one', seed.detail!.assignments]])
 const practiceParams = new URL(location.href).searchParams
+const previewStudio = practiceParams.get('studio')
+if (previewStudio === 'empty') students.splice(0)
+if (previewStudio === 'linked') {
+ students.splice(1)
+ students[0] = {...students[0], linked:true, status:'active'}
+ assignments.clear()
+}
 if (practiceParams.has('coach-challenge')) seed.detail!.assignments[0].title='Challenge · Return depth'
 if (practiceParams.has('coach-review-detail')) {
  const row = seed.detail!.assignments[0]
@@ -91,10 +98,11 @@ export function coachPreviewControls(host: HTMLElement) {
  host.querySelector('[data-coach-race]')?.addEventListener('click', () => {race = true})
  host.querySelector('[data-coach-deny]')?.addEventListener('click', () => {denied = true})
 }
-export function coachPreviewRequest(method: string, url: URL, body?: BodyInit | null): Response {
+export function coachPreviewRequest(method: string, url: URL, body?: BodyInit | null, mode?:string|null): Response {
  if (practiceTracker && method === 'GET') practiceFixture.reads++
  if (denied) return Response.json({ok: false}, {status: 403})
  let selected = url.searchParams.get('student') || ''
+ if (mode==='quick' && previewStudio && !selected && students.length===1 && students[0].linked && students[0].status!=='paused') selected=students[0].id
  if (method !== 'GET') {
   writes++; const counter = document.querySelector('[data-coach-writes]'); if (counter) counter.textContent = 'Coach writes: ' + writes
   if (method === 'POST') {
@@ -139,7 +147,7 @@ export function coachPreviewRequest(method: string, url: URL, body?: BodyInit | 
  if (selected && !s) return Response.json({ok: false}, {status: 404})
  const q=(url.searchParams.get('q')||'').toLocaleLowerCase(),status=url.searchParams.get('status'),connection=url.searchParams.get('connection')
  const roster=students.filter(s=>(!q||s.name.toLocaleLowerCase().includes(q))&&(!status||s.status===status)&&(!connection||(connection==='connected'?s.linked:!s.linked)))
- return Response.json({ok: true, owner: seed.owner, checkedAt: new Date().toISOString(), students:roster.slice(0,100), moreStudents: roster.length>100, detail: selected && s ? {student: s, assignments: (assignments.get(selected) || []).map(omitAssignmentBoard), moreAssignments: practiceTracker && selected === 'student-one' && practiceParams.has('coach-practice-more')} : null})
+ return Response.json({ok: true, owner: seed.owner, checkedAt: new Date().toISOString(), ...(previewStudio?{studio:previewStudio==='pro'?{plan:'pro'}:{plan:'free',occupied:students.some(row=>row.status!=='paused'),more:false}}:{}), students:roster.slice(0,100), moreStudents: roster.length>100, detail: selected && s ? {student: s, assignments: (assignments.get(selected) || []).map(omitAssignmentBoard), moreAssignments: practiceTracker && selected === 'student-one' && practiceParams.has('coach-practice-more')} : null})
 }
 
 export function coachPreviewPlayerPractice(owner:string, url:URL, method:string, body?:BodyInit|null) {
