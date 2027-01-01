@@ -16,16 +16,32 @@ export function browserOptionalSourceText(text){
  return text.replace(/^([ \t]*)(deb(?:-src)?[ \t]+(?:\[[^\]\r\n]*\][ \t]+)?https:\/\/packages\.microsoft\.com\/ubuntu\/24\.04\/prod\/?[ \t]+[^\r\n]*)/gm,'$1# Browser CI: $2')
 }
 
-export async function reachableUbuntuArchive(probe){
- for(const archive of ubuntuArchives){
-  try{if(await probe(archive+'/dists/noble/InRelease'))return archive}catch{/* Try the next official archive once. */}
+// A reachable mirror delivered the browser packages at 167 kB/s on build 498.
+// Only race a second signed index when the first is slow or fails.
+export async function reachableUbuntuArchive(probe,headStartMs=1500){
+ const stop=new AbortController()
+ const [primary,backup]=ubuntuArchives
+ const check=async archive=>{
+  if(!await probe(archive+'/dists/noble/InRelease',stop.signal))throw Error('Invalid Ubuntu index')
+  return archive
  }
- throw new Error('Official Ubuntu archives are unreachable; browser checks cannot start')
+ let timer
+ try{
+  const first=check(primary)
+  const delay=new Promise(resolve=>{timer=setTimeout(resolve,headStartMs)})
+  const fallback=Promise.race([first,delay]).catch(()=>null).then(winner=>winner||check(backup))
+  return await Promise.any([first,fallback])
+ }catch{
+  throw new Error('Official Ubuntu archives are unreachable; browser checks cannot start')
+ }finally{
+  clearTimeout(timer)
+  stop.abort()
+ }
 }
 
 async function main(){
- const archive=await reachableUbuntuArchive(async url=>{
-  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)})
+ const archive=await reachableUbuntuArchive(async (url,stop)=>{
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.any([stop,AbortSignal.timeout(12000)])})
   if(!response.ok){await response.body?.cancel();return false}
   return (await response.text()).startsWith('-----BEGIN PGP SIGNED MESSAGE-----')
  })

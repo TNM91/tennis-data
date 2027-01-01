@@ -75,23 +75,41 @@ export async function retryUnclaimed(options,api=github,unused=requireUnused){
   gates.jobs.every(j=>j.conclusion==='success'),'Missing or unsuccessful release checks.')
  // Require that the target is still the newest signing dispatch. Never start
  // a second workflow or approve an environment on the user's behalf.
- const latest=await api('actions/workflows/'+signing+'/runs?per_page=10')
- requireState(String(latest.workflow_runs[0]?.id)===id && latest.workflow_runs.every(r=>r.status==='completed'),
-  'Newer or unfinished signing run found.')
- const ref=await api('git/ref/heads/'+branch)
- requireState(ref.object?.sha===sha,'Release branch moved.')
+ const checkTarget=async()=>{
+  const latest=await api('actions/workflows/'+signing+'/runs?per_page=10')
+  requireState(String(latest.workflow_runs[0]?.id)===id && latest.workflow_runs.every(r=>r.status==='completed'),
+   'Newer or unfinished signing run found.')
+  const ref=await api('git/ref/heads/'+branch)
+  requireState(ref.object?.sha===sha,'Release branch moved.')
+ }
+ await checkTarget()
  await unused(options.build)
+ await checkTarget()
  await checkRun()
  // Never retry an ambiguous POST. The caller must observe a new attempt first.
  await api('actions/jobs/'+jobs.at(-1).id+'/rerun','POST')
 }
 
+// Only the ordinary status poll can survive a transient read failure. Never
+// repeat a write or continue with an incomplete approval or safety check.
+function temporaryReadError(error){
+ return error?.code==='ETIMEDOUT'||/\bHTTP (?:502|503|504)\b/.test(String(error?.stderr??''))
+}
+
 export async function watch(options,{api=github,unused=requireUnused,sleep=pause,log=console.error}={}){
  const {id}=options
- let previous='',requested=0
+ let previous='',requested=0,readFailures=0
  const started=Date.now()
  for(let poll=0;poll<45 && Date.now()-started<90*60*1000;poll++){
-  const run=await api('actions/runs/'+id)
+  let run
+  try{run=await api('actions/runs/'+id)}
+  catch(error){
+   if(!temporaryReadError(error)||readFailures>=2)throw error
+   readFailures++
+   log('GitHub status temporarily unavailable. Waiting for the next read. No action taken.')
+   await sleep(120000)
+   continue
+  }
   checkIdentity(run,options)
   const state='Attempt '+run.run_attempt+' · '+(run.conclusion||run.status)
   if(state!==previous)log(state+(run.status==='waiting'?' · Review the protected environment in GitHub.':''))
@@ -99,6 +117,7 @@ export async function watch(options,{api=github,unused=requireUnused,sleep=pause
   if(run.status==='completed' && run.run_attempt>requested){
    if(run.conclusion==='success')return
    requireState(options.retry && run.run_attempt<maxAttempts,'Signing stopped. Review the run before any further action.')
+   requireState(run.conclusion==='failure','Signing was cancelled. No retry requested.')
    await sleep(run.run_attempt*60000)
    await retryUnclaimed({...options,attempt:run.run_attempt},api,unused)
    requested=run.run_attempt
@@ -113,9 +132,9 @@ async function main(){
  const {values}=parseArgs({options:{ci:{type:'string'},run:{type:'string',multiple:true},
   sha:{type:'string'},build:{type:'string'},watch:{type:'boolean'},'retry-unclaimed':{type:'boolean'}}})
  const ids=values.run??[]
- requireState(ids.length>0 && ids.length<=10 && new Set(ids).size===ids.length &&
+ requireState(ids.length<=10 && new Set(ids).size===ids.length &&
   [values.ci,...ids].every(x=>/^[1-9]\d{0,15}$/.test(x)),
-  'Provide --ci ID and --run ID for each signing workflow. See docs/ios-release-efficiency.md.')
+  'Provide --ci ID and optionally --run ID for each signing workflow. See docs/ios-release-efficiency.md.')
  const retry=values['retry-unclaimed']
  requireState(!retry||values.watch,'Automatic recovery requires --watch.')
  if(values.watch){

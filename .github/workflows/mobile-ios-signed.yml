@@ -97,6 +97,15 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             mobile/package-lock.json
+      - name: Reject a duplicate internal TestFlight upload before building
+        if: inputs.upload && inputs.distribution == 'internal' && inputs.profile == 'first-party-full' && inputs.app_version == '1.1' && !inputs.schools_beta
+        env:
+          API_KEY: ${{ secrets.APPLE_UPLOAD_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.APPLE_UPLOAD_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_UPLOAD_API_ISSUER_ID }}
+          TIQ_CHECK_BUILD_NUMBER: ${{ inputs.build_number }}
+          TIQ_ASSIGN_PREVIOUS_GROUP: 'false'
+        run: node mobile/scripts/check-offline-testflight.mjs --require-unused
       - name: Check iOS SDK
         run: |
           xcodebuild -version

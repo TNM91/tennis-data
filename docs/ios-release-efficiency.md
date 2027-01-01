@@ -18,13 +18,37 @@ Use a focused test for the feature being changed. Look for clipped or competing 
 ## Prepare a candidate
 
 - Use the complete release gates in [Deployment workflow](deployment-workflow.md). For the final candidate run `npm run verify`, the mobile release safeguards and affected browser and packaging checks. Keep GitHub CI on the exact revision before signing.
-- Check changes to navigation tests with `node scripts/verify-navigation-shards.mjs`. It compares actual Playwright discovery with the union of eight Safari jobs, detecting omissions and duplicate assignments. The seventh general shard and the separate coach/practice job have different responsibilities.
+- Check changes to navigation tests with `node scripts/verify-navigation-shards.mjs`. It compares actual Playwright discovery with the union of eight Safari jobs, detecting omissions and duplicate assignments.
 - Reuse setup-node's existing npm cache. Prefer locally available packages, fetch misses and retain locked installs. Browser workers reuse only static files. Account and response data stay isolated. No extra hosted jobs, paid runners or cloud caches are required.
 - Run `node --test mobile/scripts/ios-release.test.mjs` to simulate the retry decisions without writing to Apple or GitHub.
 
-### Timing baseline
+### Navigation and signing after build 498
 
-Builds 491–493 provided timings for the seven general WebKit groups. The new weights use contiguous chunks of 245, 210, 161, 174, 237, 216 and 154 cases out of 1,397. For each historical build we matched passing cases by title, using the 493 duration for new cases, and minimized the largest replayed group. These estimates exclude setup and the separate coach/practice group.
+Keep the 20 required checks. The eight WebKit navigation jobs use the same
+Ubuntu hosts and the same 40-minute limits. Six jobs split the general
+cases by their build 498 timings, with two isolated workers on each host.
+The seventh runs extended journeys on one worker. The eighth runs the
+remaining coach and practice journeys on one worker. This protects long
+flows such as the weekly recaps, which hit their 60-second deadlines
+when run together in the local stress test. Keep the existing per-test
+deadlines, visual checks, test selection, failure artifacts and retry policy.
+
+On the release PC with two logical processors available to the test process,
+the same 21 WebKit cases took 291 seconds sequentially and 168 seconds with
+two workers. This is a local comparison, not a forecast for an entire release.
+The slowest group, other parallel jobs and availability of a signing Mac
+determine actual delivery time.
+
+If the preferred official Ubuntu archive fails or takes more than 1.5 seconds
+to deliver the signed index, try the other official archive once. The first
+valid response wins. This adds at most one small index request per browser
+job on a slow connection. Only one package installation runs. APT still
+verifies the distribution signature and package hashes. A quick index
+response cannot guarantee sustained speed for all package downloads.
+
+### Historical timing baseline
+
+Builds 491–493 provided timings for the former seven general WebKit groups. At that time, the revised weights used contiguous chunks of 245, 210, 161, 174, 237, 216 and 154 cases out of 1,397. For each historical build we matched passing cases by title, using the 493 duration for new cases, and minimized the largest replayed group. These estimates exclude setup and the separate coach/practice group.
 
 | Timing sample | Slowest group with previous weights | Slowest group with new weights |
 |---|---:|---:|
@@ -36,15 +60,48 @@ The tradeoff is a longer group on the 491 sample for a smaller worst case across
 
 ## Measure and monitor
 
-Reports use the GitHub CLI's existing authenticated account. They read only workflow and job metadata. Supply the CI run ID and one or more signed build run IDs on that same revision. Redirect the output to an ignored local Markdown file for comparisons.
+Reports use the GitHub CLI's existing authenticated account and read only
+workflow and job metadata. For a delayed or failed CI run, diagnose it before
+retrying. No signing ID or Apple credential is needed for this check.
 
 ```sh
-node mobile/scripts/ios-release.mjs --ci 52763660571 --run 52781100426 --run 52790135513 --run 52798852686
+node mobile/scripts/ios-release.mjs --ci 53089114986
 ```
 
-The report separates CI including reruns, waiting for a Mac, work on the Mac, upload and group verification. The elapsed time includes gaps between runs. Job times are not invoices. Check GitHub billing independently before making any spend decision.
+Check the browser installation time and cancelled WebKit groups. Inspect
+the failed job before retrying. For a confirmed transient infrastructure
+failure, rerun only that job on the same commit. Fix an assertion failure
+locally. Do not rerun a whole workflow for a single timeout.
+
+After signing, supply one or more signed build run IDs on the same revision.
+Compare elapsed time and runner minutes separately against the last release.
+
+```sh
+node mobile/scripts/ios-release.mjs --ci 53100520440 --run 53107894518
+```
+
+The report separates CI including reruns, waiting for a Mac, work on the Mac, upload and group verification. The elapsed time includes gaps between runs. Compare the sum of CI job durations and the portion spent on retries with the previous release. Parallel jobs overlap in elapsed time and count separately in the sum. Check GitHub billing independently before making any spend decision.
+
+For comparison, build 498's [successful CI run](https://github.com/TNM91/tennis-data/actions/runs/53100520440) took 69m 58s elapsed and 480m 08s summed across runners. One WebKit job ran again for 29m 12s. Through [TestFlight assignment](https://github.com/TNM91/tennis-data/actions/runs/53107894518) the total was 78m 50s. These figures exclude the [earlier cancelled revision](https://github.com/TNM91/tennis-data/actions/runs/53089114986). Check both elapsed time and total work on the next normal release before adjusting weights again.
 
 ### Optional Mac recovery for an authorized internal release
+
+The signed internal 1.1 workflow checks Apple's builds and pending uploads
+before installing dependencies. A matching record or uncertain answer stops
+the run. The probe makes three reads and never writes. If Apple already has
+the build, check its state instead of signing again. For a missing T1 link on
+a valid internal-only build, use the existing status workflow with the same
+version, number, profile and branch, upload off, check_testflight on and
+assign_previous_group on. Confirm the internal group has install access.
+
+During 1.1 group verification, transient Apple read failures have a shared
+budget of two extra GETs with two and five seconds of backoff. An ambiguous
+assignment response leads to read-back only, never another assignment POST.
+Approval, upload, polling limits and public submission settings are unchanged.
+The local monitor tolerates up to two temporary GitHub status read failures
+within its existing observation budget. A recovery checks the branch and
+latest run again after the Apple probe, adding two metadata reads per
+eligible recovery. It cannot force GitHub to supply a Mac.
 
 Start the normal manually authorized internal 1.1 upload from `codex/ios-first-party-release` once. Use the existing protected environment. A release operator can then watch that specific workflow from the local workstation. The run must carry the new internal-only display title. Older workflows can still be measured.
 

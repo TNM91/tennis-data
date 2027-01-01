@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {coachPracticeNavigationTag,navigationGroupFilters} from '../../tests/fixtures/mobile-navigation-groups'
+import {coachPracticeNavigationTag,extendedNavigationTag,navigationGroupFilters} from '../../tests/fixtures/mobile-navigation-groups'
 
 it('keeps the local default and Chromium all-group unfiltered',()=>{
  expect(navigationGroupFilters()).toEqual({})
@@ -19,6 +19,17 @@ it('partitions tagged coach/practice cases without matching a longer, unrelated 
   expect(practice.grep!.test(title)).toBe(tagged)
   expect(general.grepInvert!.test(title)).toBe(tagged)
  }
+})
+
+it('sends only full extended tags to the single-worker group and keeps them out of both other groups',()=>{
+ const extended=navigationGroupFilters('extended')
+ for(const title of ['Recap '+extendedNavigationTag,extendedNavigationTag+' Recap','Player '+extendedNavigationTag+' recap']){
+  expect(extended.grep!.test(title)).toBe(true)
+  expect(navigationGroupFilters('general').grepInvert!.test(title)).toBe(true)
+  expect(navigationGroupFilters('coach-practice').grep!.test(title)).toBe(false)
+ }
+ for(const title of ['Recap '+extendedNavigationTag+'-extra','Recap',coachPracticeNavigationTag])
+  expect(extended.grep!.test(title)).toBe(false)
 })
 
 it('fails loudly on unknown or blank groups instead of silently changing coverage',()=>{

@@ -438,7 +438,8 @@ jobs:
     # Leave time for WebKit and artifact cleanup on the longer navigation and assessment lanes.
     # Event Day groups share the three already-installed WebKit runners below.
     # Use the same limit for all navigation jobs, including browser setup and cleanup.
-    # Build 498 timings put each general group near 28 minutes with one worker.
+    # Two isolated browser workers share each general navigation runner.
+    # Keep time for installs, per-case variability and cleanup on slower hosts.
     timeout-minutes: ${{ (matrix.tournament_player_results == true || matrix.tournament_event_day == true || matrix.suite == 'navigation') && 40 || matrix.shard == '2/3' && 30 || 25 }}
     strategy:
       fail-fast: false
@@ -483,56 +484,56 @@ jobs:
             workers: 2
             shard: 1/1
             navigation_group: all
-          # Seven weighted general shards and one dedicated coach/practice job.
+          # Six general groups plus two single-worker groups for longer journeys.
           - name: Native navigation (WebKit 1/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 1/7
+            workers: 2
+            shard: 1/6
             navigation_group: general
           - name: Native navigation (WebKit 2/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 2/7
+            workers: 2
+            shard: 2/6
             navigation_group: general
           - name: Native navigation (WebKit 3/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 3/7
+            workers: 2
+            shard: 3/6
             navigation_group: general
           - name: Native navigation (WebKit 4/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 4/7
+            workers: 2
+            shard: 4/6
             navigation_group: general
           - name: Native navigation (WebKit 5/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 5/7
+            workers: 2
+            shard: 5/6
             navigation_group: general
           - name: Native navigation (WebKit 6/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
-            workers: 1
-            shard: 6/7
+            workers: 2
+            shard: 6/6
             navigation_group: general
           - name: Native navigation (WebKit 7/8)
             suite: navigation
             browsers: webkit
             project: mobile-webkit
             workers: 1
-            shard: 7/7
-            navigation_group: general
+            shard: 1/1
+            navigation_group: extended
           - name: Native navigation (WebKit 8/8)
             suite: navigation
             browsers: webkit
@@ -640,10 +641,10 @@ jobs:
           PLAYWRIGHT_WORKERS: ${{ matrix.workers }}
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_NAVIGATION_GROUP: ${{ matrix.navigation_group }}
-          # Use the build 498 WebKit timings, averaging repeat samples for group five.
-          # Replay covers 1,485 general cases in seven groups of about 28 minutes.
+          # Build 498 timings with the long cases moved to single-worker jobs.
+          # Split 1,450 general cases by time, with the same two workers per host.
           # Validate actual discovery with node scripts/verify-navigation-shards.mjs.
-          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '315:196:177:221:194:230:152' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.navigation_group == 'general' && '332:201:230:258:252:177' || '' }}
         # These fixtures isolate every browser/account and block external services.
         run: >-
           npx playwright test --config=tests/playwright.native-navigation.config.ts

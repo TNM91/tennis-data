@@ -42,7 +42,7 @@ import {registerAssignmentPracticeReturnCases} from '../fixtures/mobile-assignme
 import {registerAssignmentPracticePlanCases} from '../fixtures/mobile-assignment-practice-plan-cases'
 import {registerAssignmentPracticeCompletionCases} from '../fixtures/mobile-assignment-practice-completion-cases'
 import {registerCoachRoundCheckInCases} from '../fixtures/mobile-coach-round-check-in-cases'
-import {coachPracticeNavigationTag} from '../fixtures/mobile-navigation-groups'
+import {coachPracticeNavigationTag,extendedNavigationTag} from '../fixtures/mobile-navigation-groups'
 import {chooseChatStart} from '../fixtures/mobile-chat-start-helpers'
 import {registerFirstPracticeCases} from '../fixtures/mobile-first-practice-cases'
 import {registerPracticeCopyCases} from '../fixtures/mobile-practice-copy-cases'
@@ -119,8 +119,8 @@ registerNotificationStatusCases(useFirstPartyNavigation)
 registerMatchUpdateReturnCases(useFirstPartyNavigation)
 registerMatchResumeCases(useFirstPartyNavigation)
 registerPracticeCourtCases(useFirstPartyNavigation)
-// Keep the long completion/share journeys in the existing practice lane.
-test.describe('Practice completion and coach sharing',{tag:coachPracticeNavigationTag},()=>{
+// Keep long completion and sharing journeys on a single worker.
+test.describe('Practice completion and coach sharing',{tag:extendedNavigationTag},()=>{
  registerPracticeCompletionCases(useFirstPartyNavigation)
 })
 registerFeedbackHistoryCases(useFirstPartyNavigation)
@@ -1516,7 +1516,7 @@ async function openScoutingFixture(page:Page,width:number,timed=false){
  await nav.getByRole('button',{name:'My Lab',exact:true}).click()
 }
 
-for(const width of [320,390])test('Game plan card follows the selected matchup through warm-up and between sets at '+width,async({page},info)=>{
+for(const width of [320,390])test('Game plan card follows the selected matchup through warm-up and between sets at '+width,{tag:extendedNavigationTag},async({page},info)=>{
  test.slow()
  await useFirstPartyNavigation(page)
  await openScoutingFixture(page,width)
@@ -5431,7 +5431,7 @@ test('Quick Play compares a partner’s offered times privately before confirmat
  })
  await bounded(page)
 })
-test('a direct hitting proposal and a suggested change update the calendar only after acceptance',async({page},info)=>{
+test('a direct hitting proposal and a suggested change update the calendar only after acceptance',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(75000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:800})
@@ -5563,7 +5563,7 @@ test('a hit reminder opens the confirmed plan and its directions during a propos
  await expect(reminder.getByRole('button',{name:'Open hitting plan',exact:true})).toBeFocused()
 })
 
-test('private rematch game plan carries the last score, tactics and practice from Calendar to Chats',async({page},info)=>{
+test('private rematch game plan carries the last score, tactics and practice from Calendar to Chats',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.clock.setFixedTime(new Date('2026-12-24T16:00:00Z'))
@@ -5743,7 +5743,7 @@ test('private opening feedback changes the next confirmed hit with the same play
  await expect(chat).not.toContainText(/Did it work|Send the first two returns|6-3 6-4/)
 })
 
-test('past confirmed hits open a private prefilled scorecard and reopen the saved result',async({page},info)=>{
+test('past confirmed hits open a private prefilled scorecard and reopen the saved result',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
@@ -6726,7 +6726,7 @@ test('exhibition alerts open the right court, request a sub privately and handle
  await expect(dialog.getByRole('status')).toContainText('no longer upcoming')
 })
 
-test('group exhibitions fill a fourth spot, preserve drafts and keep scores out of chat',async({page},info)=>{
+test('group exhibitions fill a fourth spot, preserve drafts and keep scores out of chat',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(75000)
  page.setDefaultTimeout(8000)
  await useFirstPartyNavigation(page)
@@ -6827,7 +6827,7 @@ test('group exhibitions fill a fourth spot, preserve drafts and keep scores out 
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing.length)).toBe(0)
 })
 
-test('group practice sign-up privately checks the latest time and routes only to a listed club',async({page},info)=>{
+test('group practice sign-up privately checks the latest time and routes only to a listed club',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(85000)
  page.setDefaultTimeout(9000)
  await useFirstPartyNavigation(page)
@@ -6887,7 +6887,7 @@ test('group practice sign-up privately checks the latest time and routes only to
  expect(await page.evaluate(()=>Reflect.get(window,'playerChatFixture').outgoing)).toEqual([])
 })
 
-test('group practice reminders let only confirmed players adjust timing without losing a place',async({page},info)=>{
+test('group practice reminders let only confirmed players adjust timing without losing a place',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(90000)
  page.setDefaultTimeout(12000)
  await useFirstPartyNavigation(page)
@@ -6931,7 +6931,7 @@ test('group practice reminders let only confirmed players adjust timing without 
  expect(state.outgoing).toEqual([])
 })
 
-test('group practice calendar checks the confirmed spot, notices edits and only sends the reviewed event',async({page},info)=>{
+test('group practice calendar checks the confirmed spot, notices edits and only sends the reviewed event',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(90000)
  page.setDefaultTimeout(11000)
  await useFirstPartyNavigation(page)
@@ -7038,7 +7038,7 @@ test('group practice calendar offers a file without the Apple editor and stops o
  await expect(dialog.locator('[data-group-calendar]')).toHaveCount(0)
 })
 
-test('group practice poll ranks availability, handles changed votes and opens a separate signup',async({page},info)=>{
+test('group practice poll ranks availability, handles changed votes and opens a separate signup',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(105000)
  page.setDefaultTimeout(9000)
  await useFirstPartyNavigation(page)
@@ -7386,7 +7386,7 @@ test('weekly group practice overview links to each date and the first unfinished
  await expect(dialog.locator('.weekly-attendance > summary')).toBeFocused()
 })
 
-test('weekly group practice lets players review several dates and join together without changing other replies',async({page},info)=>{
+test('weekly group practice lets players review several dates and join together without changing other replies',{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(90000)
  await useFirstPartyNavigation(page)
  await page.clock.setFixedTime(new Date('2026-11-18T23:50:00Z'))
@@ -7587,7 +7587,7 @@ test('weekly group practice reminder opens the correct later date for a player',
  await expect(dialog.locator('.chat-plan-facts')).toContainText('Court 1')
 })
 
-test('a pinned group practice accepts a reply from the chat and shows the sign-up list',async({page},info)=>{
+test('a pinned group practice accepts a reply from the chat and shows the sign-up list',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:844})
  await page.clock.setFixedTime(new Date('2026-11-13T19:00:00Z'))
@@ -8415,7 +8415,7 @@ test('first-party calendar starts a fresh scorecard when the opponent changes', 
  await expect(page.getByLabel('Score',{exact:true})).toHaveValue('')
 })
 
-test('first-party captain doubles corrections survive a lost receipt and count once', async ({page},info) => {
+test('first-party captain doubles corrections survive a lost receipt and count once',{tag:extendedNavigationTag}, async ({page},info) => {
  test.setTimeout(40_000)
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?captain-courts=retry-correction')
@@ -9076,7 +9076,7 @@ test.describe('Practice visual quality',{tag:coachPracticeNavigationTag},()=>{
  })
 })
 
-for(const width of [320,390])test(`first-party captain can create and post a practice RSVP list and update their team chat icon at ${width}px`,async({page},info)=>{
+for(const width of [320,390])test(`first-party captain can create and post a practice RSVP list and update their team chat icon at ${width}px`,{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(45_000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
@@ -10726,7 +10726,7 @@ async function teamMatchSectionPhoneLayout(page:Page,info:TestInfo,name:string,s
  }}finally{await page.setViewportSize(originalViewport);await dialog.evaluate((el,value)=>{el.scrollTop=value},scroll)}
 }
 
-test('captain readiness distinguishes a ready published team, private edits and responses that need rechecking',async({page},info)=>{
+test('captain readiness distinguishes a ready published team, private edits and responses that need rechecking',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.goto(origin+'/?manual-team-schedule=1')
@@ -10880,7 +10880,7 @@ test('first-party match readiness shows uncertainty and rechecks changed availab
  expect(await page.evaluate(()=>(window as unknown as {firstPartyTeamFixture:{posts:string[]}}).firstPartyTeamFixture.posts)).toEqual([])
 })
 
-test('first-party shared court highlights the player and partner without exposing captain readiness',async({page},info)=>{
+test('first-party shared court highlights the player and partner without exposing captain readiness',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
  await page.goto(origin+'/?manual-team-schedule=1')
@@ -10974,7 +10974,7 @@ test('first-party captain shares a lineup and tactics board with a teammate',asy
  await expect(match.getByRole('button',{name:/Open tactics board/})).toBeFocused()
 })
 
-for(const width of [320,390])test(`first-party lineup publication, confirmations and replacements at ${width}px`,async({page},info)=>{
+for(const width of [320,390])test(`first-party lineup publication, confirmations and replacements at ${width}px`,{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(45000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
@@ -13851,7 +13851,7 @@ for(const change of ['schedule','lineup'])test(`player reviews a ${change} chang
  expect(writes.replyWrites).toHaveLength(1);expect(writes.confirmationWrites).toEqual([])
 })
 
-test('first-party captain saves a lineup and uses its court count for score entry',async({page},info)=>{
+test('first-party captain saves a lineup and uses its court count for score entry',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?manual-team-schedule=1&large=1')
@@ -16259,7 +16259,7 @@ for(const mode of ['totals','defaults'] as const)test(`captain match wrap-up doe
  expect(state.writes).toHaveLength(1);expect(state.score?.courtPlayers).toBeUndefined()
 })
 
-test('first-party captain posts and corrects a team score and teammates can review it',async({page},info)=>{
+test('first-party captain posts and corrects a team score and teammates can review it',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?manual-team-schedule=1&large=1')
@@ -17520,7 +17520,7 @@ test('captain backup lineup cancels a delayed apply after backgrounding',async({
  expect(await writes()).toEqual([])
 })
 
-for(const width of [320,390])test('captain courtside handoff keeps private names and sharing separate at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('captain courtside handoff keeps private names and sharing separate at '+width+'px',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
  await page.clock.setFixedTime(new Date('2026-11-01T19:00:00Z'))
@@ -17679,7 +17679,7 @@ test('captain jumps to unfinished courts and records private names in place',asy
  expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
 })
 
-test('first-party captain enters court scores and the team tally follows the court winners',async({page},info)=>{
+test('first-party captain enters court scores and the team tally follows the court winners',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:720})
  await page.goto(origin+'/?manual-team-schedule=1&large=1')
@@ -25550,7 +25550,7 @@ for(const width of [320,390])test('Captain lineup board connects optional match 
  await expect(cue).toContainText('Morgan')
 })
 
-for(const width of [320,390])test('Captain lineup board moves and suggests players privately at '+width,async({page},info)=>{
+for(const width of [320,390])test('Captain lineup board moves and suggests players privately at '+width,{tag:extendedNavigationTag},async({page},info)=>{
  const {match}=await openCaptainAssignmentFollowups(page,width)
  await page.evaluate(()=>{
   const results=Reflect.get(window,'teamResultFixture')
@@ -27425,7 +27425,7 @@ for(const width of [320,390])test('My Week suggests a private drill from recent 
  await expect(page.locator('[data-drill-version]')).toHaveValue(width===320?'control':'pressure')
 })
 
-for(const width of [320,390])test('Your month in tennis links progress, priorities and a private coach draft at '+width,async({page},info)=>{
+for(const width of [320,390])test('Your month in tennis links progress, priorities and a private coach draft at '+width,{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(120000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
@@ -27662,7 +27662,7 @@ for(const width of [320,390])test('Match adjustment · private return cue and ro
  await bounded(page)
 })
 
-for(const width of [320,390])test('Adjustment review · save a drill and check the next match at '+width,async({page},info)=>{
+for(const width of [320,390])test('Adjustment review · save a drill and check the next match at '+width,{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  const {open,board,follow}=await matchFollowupWeek(page,width,true,width===320)
  await open()
@@ -27821,7 +27821,7 @@ for(const width of [320,390])test('My leaderboard · repeat the same setup and k
  await bounded(page)
 })
 
-for(const width of [320,390])test('Personal weekly recap previews only selected results at '+width,async({page},info)=>{
+for(const width of [320,390])test('Personal weekly recap previews only selected results at '+width,{tag:extendedNavigationTag},async({page},info)=>{
  test.setTimeout(60000)
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width,height:844})
@@ -28133,7 +28133,7 @@ for(const width of [320,390])test('Weekly practice priorities link coach, TiQ an
  await expect(dialog.locator('[data-coach-assignment-focus]')).toContainText('Return depth under pressure')
 })
 
-test('Weekly priorities schedule, reschedule and export one private reminder',async({page},info)=>{
+test('Weekly priorities schedule, reschedule and export one private reminder',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.addInitScript(()=>localStorage.setItem('practice-month:v1:11111111-1111-4111-8111-111111111111',JSON.stringify({goal:{month:'2026-12',days:[],target:6},wins:{}})))
  await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
@@ -30895,7 +30895,7 @@ test('series RSVP warns before releasing a confirmed spot and refreshes stale ch
  await expect(sheet.locator('[aria-pressed=true]')).toHaveText(['In'])
 })
 
-for(const multi of [false,true])test('practice courts balance, swap and review before privately sharing'+(multi?' across rounds':''),async({page},info)=>{
+for(const multi of [false,true])test('practice courts balance, swap and review before privately sharing'+(multi?' across rounds':''),{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:320,height:740})
  await page.goto(origin+'/?private-team-tools=captain&practice-reminder=1'+(multi?'&practice-rotations=1':''))

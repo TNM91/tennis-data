@@ -24,12 +24,13 @@ const suites=[
 ] as const
 
 describe('independent native browser CI lanes',()=>{
- it('keeps complete Chromium coverage and balances general and coach/practice work across eight Safari lanes',()=>{
+ it('keeps complete Chromium coverage and balances general, extended and coach/practice work across eight Safari lanes',()=>{
   const job=jobs['native-mobile-browser']
   const navigation=job.strategy?.matrix.include.filter(row=>row.suite==='navigation')
   expect(navigation).toEqual([
    {name:'Native navigation (Chromium)',suite:'navigation',browsers:'chromium',project:'mobile-chrome',workers:2,shard:'1/1',navigation_group:'all'},
-   ...Array.from({length:7},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:`${i+1}/7`,navigation_group:'general'})),
+   ...Array.from({length:6},(_,i)=>({name:`Native navigation (WebKit ${i+1}/8)`,suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:2,shard:`${i+1}/6`,navigation_group:'general'})),
+   {name:'Native navigation (WebKit 7/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'extended'},
    {name:'Native navigation (WebKit 8/8)',suite:'navigation',browsers:'webkit',project:'mobile-webkit',workers:1,shard:'1/1',navigation_group:'coach-practice'},
   ])
   expect(job['runs-on']).toBe('ubuntu-24.04');expect(job['timeout-minutes']).toBe(mobileTimeout)
@@ -41,7 +42,7 @@ describe('independent native browser CI lanes',()=>{
   expect(checks[0].env).toEqual({
    PLAYWRIGHT_BASE_URL:'http://127.0.0.1:4283',PLAYWRIGHT_PROJECT:'${{ matrix.project }}',PLAYWRIGHT_WORKERS:'${{ matrix.workers }}',
    PLAYWRIGHT_SHARD:'${{ matrix.shard }}',PLAYWRIGHT_NAVIGATION_GROUP:'${{ matrix.navigation_group }}',
-   PWTEST_SHARD_WEIGHTS:expect.stringMatching(/^\$\{\{ matrix\.navigation_group == 'general' && '[1-9]\d*(?::[1-9]\d*){6}' \|\| '' \}\}$/),
+   PWTEST_SHARD_WEIGHTS:expect.stringMatching(/^\$\{\{ matrix\.navigation_group == 'general' && '[1-9]\d*(?::[1-9]\d*){5}' \|\| '' \}\}$/),
   })
   for(const step of job.steps)expect(step['continue-on-error']).toBeUndefined()
  })

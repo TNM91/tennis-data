@@ -28,13 +28,31 @@ function token(scope){
  return `${header}.${claims}.${signature}`
 }
 
+const unusedProbe=process.argv.includes('--require-unused')
+const internalRelease=targetVersion==='1.1'&&shouldAssign&&!unusedProbe
+// One shared budget per assignment run, never a retry per polling cycle.
+let spareReads=internalRelease?2:0
+const transient=error=>[502,503,504].includes(error?.status)||error?.name==='TimeoutError'||
+ ['ECONNRESET','EAI_AGAIN','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET'].includes(error?.cause?.code)
 async function read(path,query){
+ for(;;){
+  try{return await readOnce(path,query)}
+  catch(error){
+   if(!spareReads||!transient(error))throw error
+   spareReads--
+   console.warn('Temporary Apple read failure. Rechecking TestFlight only.')
+   await sleep(spareReads===1?2000:5000)
+  }
+ }
+}
+
+async function readOnce(path,query){
  const url = new URL(path,origin)
  url.search = new URLSearchParams(query).toString()
  const scope = `GET ${url.pathname}${decodeURIComponent(url.search)}`
  // Apple's buildUploads endpoint rejects scope claims for this key. Only
- // the local read-only probe uses the standard short-lived token here.
- const probeUploads=process.argv.includes('--require-unused')&&url.pathname==='/v1/apps/6826324431/buildUploads'
+ // the read-only unused-build probe uses the standard short-lived token here.
+ const probeUploads=unusedProbe&&url.pathname==='/v1/apps/6826324431/buildUploads'
  const response = await fetch(url,{
   headers:{Authorization:`Bearer ${token(probeUploads?undefined:scope)}`},redirect:'error',signal:AbortSignal.timeout(10000),
  })
@@ -50,7 +68,8 @@ async function addBuildToGroup(buildId,groupId){
  })
  // Another reviewer may have added the build between the read and the update.
  // A conflict still requires the same relationship check as a success.
- if(response.status!==204 && response.status!==409)throw new Error(`Apple returned HTTP ${response.status} while assigning build ${buildNumber} to the previous group.`)
+ if(response.status!==204 && response.status!==409)throw Object.assign(
+  new Error(`Apple returned HTTP ${response.status} while assigning build ${buildNumber} to the previous group.`),{status:response.status})
 }
 
 const apps = await read('/v1/apps',{'filter[bundleId]':bundleId,'fields[apps]':'bundleId',limit:'2'})
@@ -59,7 +78,7 @@ if(apps.data.length!==1 || app.attributes.bundleId!==bundleId)throw new Error('C
 
 // The local release monitor must fail closed even while Apple is processing
 // an upload that hasn't appeared in /builds. Never reach assignment here.
-if(process.argv.includes('--require-unused')){
+if(unusedProbe){
  if(shouldAssign||targetVersion!=='1.1'||app.id!=='6826324431')throw Error('Expected read-only internal preflight for TenAceIQ 1.1.')
  for(const [path,query] of [
   ['/v1/builds',{'filter[app]':app.id,'filter[version]':buildNumber,limit:'1'}],
@@ -67,7 +86,7 @@ if(process.argv.includes('--require-unused')){
  ]){
   const result=await read(path,query)
   if(!Array.isArray(result.data)||result.data.length||result.links?.next||result.meta?.paging?.total!==0)
-   throw Error('Apple has a record or could not confirm an unused build. Inspect TestFlight before continuing.')
+   throw Error('Apple has a record or could not confirm an unused build. Check the existing upload and group in TestFlight before continuing. Do not re-upload to repair assignment.')
  }
  console.log('Unused internal build '+buildNumber)
  process.exit(0)
@@ -162,8 +181,13 @@ for(let attempt=0;attempt<attempts;attempt++){
  }
  if(shouldAssign&&!assignedByWorkflow&&!assigned&&result.processing==='VALID'&&
   result.audience==='INTERNAL_ONLY'&&['READY_FOR_BETA_TESTING','IN_BETA_TESTING'].includes(result.internalState)){
-  await addBuildToGroup(current.id,group.id)
   assignedByWorkflow=true
+  try{await addBuildToGroup(current.id,group.id)}
+  catch(error){
+   // A lost response may still have committed. Verify access by GET only.
+   if(!internalRelease||!transient(error))throw error
+   console.warn('Assignment response unavailable. Verifying the existing TestFlight build without repeating the write.')
+  }
   // Re-read immediately after assignment, even on the last polling attempt.
   attempt--
   continue

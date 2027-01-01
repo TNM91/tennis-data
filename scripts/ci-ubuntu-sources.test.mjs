@@ -42,3 +42,25 @@ test('fails closed when both official archives are unavailable',async()=>{
  await assert.rejects(reachableUbuntuArchive(async()=>{calls++;return false}),/unreachable/)
  assert.equal(calls,2)
 })
+
+test('slow primary races the other official index once and cancels unfinished work',async()=>{
+ const calls=[]
+ let cancelled=false
+ const selected=await reachableUbuntuArchive(async (url,signal)=>{
+  calls.push(url)
+  if(calls.length===2)return true
+  return new Promise(resolve=>signal.addEventListener('abort',()=>{cancelled=true;resolve(false)}))
+ },1)
+ assert.deepEqual(calls,ubuntuArchives.map(a=>a+'/dists/noble/InRelease'))
+ assert.equal(selected,ubuntuArchives[1])
+ assert.equal(cancelled,true)
+})
+test('a slow but valid primary can win even if the faster backup is invalid',async()=>{
+ let finish
+ const selected=await reachableUbuntuArchive(async url=>{
+  if(url.startsWith(ubuntuArchives[0]))return new Promise(resolve=>{finish=resolve})
+  setImmediate(()=>finish(true))
+  return false
+ },1)
+ assert.equal(selected,ubuntuArchives[0])
+})
