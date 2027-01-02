@@ -17,6 +17,14 @@ export function agendaStart(item:CalendarOccurrence){
  return (item.timeZone?eventCalendarStart(item.date,time,item.timeZone):new Date(item.date+'T'+time))?.getTime()??Infinity
 }
 
+// Today's untimed matches follow all confirmed starts. On later dates
+// use the end of the venue's day, even when the player is travelling.
+function calendarOrder(item:CalendarOccurrence,start:number,today:boolean){
+ if(Number.isFinite(start)||today)return start
+ const lastMinute=item.timeZone?eventCalendarStart(item.date,'23:59',item.timeZone):new Date(item.date+'T23:59')
+ return lastMinute?lastMinute.getTime()+59_999:Infinity
+}
+
 // Match Day stays separate from the upcoming agenda. A warm calendar may
 // cross first serve while a player is looking at the lineup.
 export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'startedTeamMatches'>,now:Date){
@@ -33,7 +41,7 @@ export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'star
   const start=agendaStart(item)
   if(item.date<today||item.time&&!Number.isFinite(start))return []
   const day=item.date===today
-  return [{item,team,day,started:day&&start<now.getTime(),start:Number.isFinite(start)?start:Date.parse(item.date+'T23:59:59')}]
+  return [{item,team,day,started:day&&start<now.getTime(),start:calendarOrder(item,start,day)}]
  }).sort((a,b)=>Number(b.day)-Number(a.day)||a.start-b.start)
 }
 
@@ -47,7 +55,7 @@ export function labPriorities(remaining:CalendarOccurrence[],now:Date,confirmedM
   const zone=item.timeZone
   if(zone&&!venueDays.has(zone))venueDays.set(zone,todayDateKey(now,zone))
   const today=item.date===(zone?venueDays.get(zone):local)
-  const order=Number.isFinite(start)||today?start:Date.parse(item.date+'T23:59:59')
+  const order=calendarOrder(item,start,today)
   return {item,order,today}
  }).sort((a,b)=>Number(b.today)-Number(a.today)||a.order-b.order)
  const day=current.filter(row=>row.today).map(row=>row.item)

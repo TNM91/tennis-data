@@ -25,6 +25,16 @@ describe('My Lab court priorities',()=>{
   expect(labTeamFixtures({teamMatches:[next],startedTeamMatches:[game]},during)).toEqual(labTeamFixtures({teamMatches:[game,next]},during))
   expect(labTeamFixtures(week,new Date('2026-12-19T06:00:00Z')).map(r=>r.team.roomId)).toEqual(['next'])
  })
+ it('keeps untimed future fixtures after a late court and before the following morning in the venue zone',()=>{
+  const tbd=slot('tbd',{date:'2026-12-19',time:'',timeZone:'America/Los_Angeles'})
+  const late=slot('late',{...tbd,key:'late',id:'late',time:'23:59'})
+  const morning=slot('morning',{...tbd,key:'morning',id:'morning',date:'2026-12-20',time:'00:01'})
+  const entries=[morning,tbd,late]
+  const teamMatches=entries.map(({id,date,time})=>({roomId:id,revision:id,scope:{teamName:id,leagueName:'City',flight:'4.0'},
+   match:{opponent:'Spinners',date,time,facility:'Park',timeZone:'America/Los_Angeles'}}))
+  expect(labTeamFixtures({teamMatches},now).map(row=>row.team.roomId)).toEqual(['late','tbd','morning'])
+  expect(plan(entries).lead).toBe(late)
+ })
  it('surfaces a reply on an open day while keeping the earlier booking accessible',()=>{
   const booking=slot('practice',{date:'2026-12-19',kind:'practice'})
   const invite=slot('away',{date:'2026-12-20',readiness:'No reply yet'})
