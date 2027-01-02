@@ -1,4 +1,5 @@
 import {firstWeek} from './first-week'
+import './first-journey.css'
 import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {formatCalendarDay} from '../../lib/calendar-date'
