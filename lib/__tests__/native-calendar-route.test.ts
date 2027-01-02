@@ -7,13 +7,13 @@ const state=vi.hoisted(()=>({verified:true,owner:'11111111-1111-4111-8111-111111
 vi.mock('../mobile-account-auth',async original=>({...await original<typeof import('../mobile-account-auth')>(),verifiedAccount:async()=>state.verified?{user:{id:state.owner},token:'test-token'}:null,accountClient:()=>state.client}))
 vi.mock('../supabase-public-config',()=>({supabaseKey:'test-key'}))
 vi.mock('../native-calendar',async original=>({...await original<typeof import('../native-calendar')>(),loadNativeCalendar:vi.fn(),calendarPersonal:vi.fn(),writeCalendarPersonal:vi.fn(),respondNativeCalendar:vi.fn()}))
-vi.mock('../first-party-team-schedule',()=>({loadCalendarTeamMatches:vi.fn()}))
+vi.mock('../first-party-team-schedule',()=>({loadCalendarTeamMatches:vi.fn(),loadSeasonCalendar:vi.fn()}))
 import {GET,POST} from '../../app/api/mobile/calendar/route'
 import {GET as scopedGet,POST as scopedPost} from '../../app/api/mobile/first-party/calendar/route'
 import {CalendarFault,loadNativeCalendar,calendarPersonal,writeCalendarPersonal,respondNativeCalendar} from '../native-calendar'
 import {loadFirstPartyCalendarCompetitions} from '../first-party-calendar'
-import {loadCalendarTeamMatches} from '../first-party-team-schedule'
-import {calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE} from '../native-calendar-contract'
+import {loadCalendarTeamMatches,loadSeasonCalendar} from '../first-party-team-schedule'
+import {calendarTeamMatchesHeader,seasonHeader,matchDayHeader,TEAM_MATCH_DATES_UNAVAILABLE} from '../native-calendar-contract'
 import {calendarPracticeFocusHeader,scorecardFocusOptions} from '../level-up/scorecard-practice'
 import {tiqSkills} from '../tiq-assessment-skills'
 import type {PlayerCalendarItem} from '../player-calendar-items'
@@ -119,6 +119,23 @@ it('loads private team dates only for opted-in first-party range reads and keeps
  expect(loadCalendarTeamMatches).toHaveBeenCalledWith(state.client,state.owner,{from:'2026-10-26',to:'2026-11-01'})
  vi.mocked(loadCalendarTeamMatches).mockRejectedValueOnce(Error('private fixture data'))
  expect(await (await scopedGet(new Request(scoped+window,{headers}))).json()).toMatchObject({ok:true,personal:[],warnings:[TEAM_MATCH_DATES_UNAVAILABLE]})
+})
+
+it('only returns started fixtures for opted-in first-party team calendar reads',async()=>{
+ vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','test-service-role')
+ const url='https://synthetic.invalid/api/mobile/first-party/calendar'+window
+ const headers={[calendarTeamMatchesHeader]:'1',[seasonHeader]:'1'}
+ const started=[{roomId:crypto.randomUUID(),revision:crypto.randomUUID(),
+  scope:{teamName:'Aces',leagueName:'City',flight:'4.0'},
+  match:{opponent:'Spinners',date:'2026-10-27',time:'08:00',timeZone:'America/Chicago',facility:'Park'}}]
+ vi.mocked(loadSeasonCalendar).mockResolvedValue({live:[],season:[],started})
+ const modern={...headers,[matchDayHeader]:'1'}
+ for(const request of [new Request(url,{headers:{[matchDayHeader]:'1'}}),new Request(url,{headers})]){
+  expect(await (await scopedGet(request)).json()).not.toHaveProperty('startedTeamMatches')
+ }
+ expect(await (await GET(new Request(base+window,{headers:modern}))).json()).not.toHaveProperty('startedTeamMatches')
+ expect(await (await scopedGet(new Request(url,{headers:modern}))).json()).toMatchObject({startedTeamMatches:started,teamMatches:[],seasonMatches:[]})
+ expect(vi.mocked(loadSeasonCalendar).mock.calls.map(args=>args[4])).toEqual([false,true])
 })
 
 it('returns only confirmed practice details to compatible calendar requests and isolates outages',async()=>{
