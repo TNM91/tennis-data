@@ -185,14 +185,15 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
  scroll-padding-block:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-bottom));
 }
 .day-expanded :is(.court-check-heading,.team-day){max-inline-size:720px;margin-inline:auto}
-.day-expanded .team-day{gap:10px;align-content:start;margin-block-start:8px}
+.day-expanded .team-day{container:live-day/inline-size;gap:10px;align-content:start;margin-block-start:8px}
 .day-expanded .team-day .day-strip:not(:has(span)){display:none}
 .day-expanded .team-day .md-tools{margin-bottom:0}
 .day-expanded .team-day .md-tools:has(time){grid-template-columns:minmax(0,1fr) minmax(0,1.11fr) minmax(0,.95fr);gap:6px}
 .team-day .md-tools small{align-self:center;display:grid;gap:2px;color:#acd2f5;font-size:.8rem;font-weight:600;line-height:1.25}
 .team-day .md-tools time{color:#f2f8ff;font-size:.93rem;font-weight:720;font-variant-numeric:tabular-nums}
 .day-expanded .team-day .md-tools:has(time) button{padding-inline:4px}
-@media(max-width:18rem){
+/* Measure after safe-area padding and respect the player's text size. */
+@container live-day (max-width:18rem){
  .day-expanded .team-day .md-tools:has(time){grid-template-columns:repeat(2,minmax(0,1fr))}
  .team-day .md-tools small{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
 }

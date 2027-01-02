@@ -26278,6 +26278,11 @@ for(const width of [320,390])test('My Lab team ticket opens scores directly and 
  await expect(board).toContainText('Doubles 1')
  await expect(board.locator('.md-tally h3')).toBeFocused()
  await expect(board.locator('.md-tools time')).toBeVisible()
+ // At 320px the fixture uses 22px text. Give the timestamp its own row even
+ // on platforms whose narrower system font would just fit all three columns.
+ const statusAboveButtons=await board.locator('.md-tools').evaluate(tools=>
+  tools.querySelector('small')!.getBoundingClientRect().bottom<=tools.querySelector('button')!.getBoundingClientRect().top)
+ expect(statusAboveButtons).toBe(width===320)
  expect(await board.locator('.md-tools button').evaluateAll(buttons=>buttons.every(button=>{
   const range=document.createRange()
   range.selectNodeContents(button)
