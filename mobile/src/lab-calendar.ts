@@ -5,7 +5,7 @@ import {html} from './match-details'
 import {calendarRequest,calendarOccurrences,calendarTournamentEntry,isCurrentCalendarOccurrence,isPracticeInProgress,isScheduledCompetitionMatch,localCalendarDate,shiftCalendarDay,type CalendarOccurrence,type CalendarPractice,type CalendarTournamentEntry} from './calendar-data'
 import {loadCalendarSources} from './calendar-practices-data'
 import {needsCalendarReply,scheduleSummary} from './calendar-planner'
-import {declinedDate,labPriorities,labTeamFixtures} from './lab-priorities'
+import {declinedDate,labPriorities,labTeamFixtures,nextLabTeamChange} from './lab-priorities'
 import {readCalendarWeeklyReps} from './calendar-weekly-reps'
 import {formatCaptainPracticeTimeRange} from '../../lib/captain-practice-invite'
 import type {CalendarTeamMatch,NativeCalendar} from '../../lib/native-calendar-contract'
@@ -82,8 +82,40 @@ type CalendarHighlightShortcuts={
  practice?:(button:HTMLButtonElement,practice:CalendarPractice,event:CalendarOccurrence,startNow?:boolean)=>void
  scorecard?:(seed:CalendarScorecardSeed)=>void
 }
+// Only wake at a real change to the match card. Keep the current controls
+// mounted while a dialog owns focus, including dialogs removed without close().
+function watchTeamChange(at:number,active:()=>boolean,update:()=>void){
+ let dialogWatch:MutationObserver|undefined
+ let timer:number
+ const check=()=>{
+  dialogWatch?.disconnect()
+  if(!active())return
+  if(document.hidden){
+   document.addEventListener('visibilitychange',check,{once:true})
+   return
+  }
+  const remaining=at-Date.now()
+  if(remaining>0){timer=window.setTimeout(check,remaining);return}
+  const dialog=document.querySelector('dialog[open]')
+  if(dialog?.parentNode){
+   dialogWatch=new MutationObserver(check)
+   dialogWatch.observe(dialog,{attributes:true,attributeFilter:['open']})
+   dialogWatch.observe(dialog.parentNode,{childList:true})
+   return
+  }
+  update()
+ }
+ timer=window.setTimeout(check,Math.max(0,at-Date.now()))
+ return ()=>{
+  clearTimeout(timer)
+  document.removeEventListener('visibilitychange',check)
+  dialogWatch?.disconnect()
+ }
+}
 export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>string|undefined){
  let version=0
+ let stopClock:(()=>void)|undefined
+ const stopTeamClock=()=>{stopClock?.();stopClock=undefined}
  let cached:{owner:string;from:string;today:string;expires:number;read:Promise<NativeCalendar|null>;value?:NativeCalendar|null}|null=null
  const clear=()=>{version++;cached=null}
  let refreshPractice=(calendarChanged:boolean)=>{if(calendarChanged)clear()}
@@ -176,10 +208,16 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    const incomplete=!calendar||calendar.warnings.length>0
    const events=calendar?calendarOccurrences(calendar):[]
    const expanded=!!host.querySelector('.daily-teams[open]')
+   const focusedMatch=document.activeElement===button&&event?.source==='team'&&event.kind==='match'?event.key:undefined
    const focusedAction=host.contains(document.activeElement)&&document.activeElement?.closest('[data-lab-team]')?document.activeElement as HTMLElement:null
    host.querySelectorAll('[data-lab-team]').forEach(el=>el.remove())
    // Season dates also use source "team" but have no Match Day room.
    const fixtures=shortcuts?.team&&calendar?labTeamFixtures(calendar,now):[]
+   if(shortcuts?.team){
+    stopTeamClock()
+    const change=nextLabTeamChange(fixtures,now)
+    if(change!==undefined)stopClock=watchTeamChange(change,()=>active()&&currentOwner()===owner,()=>paint(calendar))
+   }
    const startedCount=fixtures.filter(f=>f.started).length
    completedPractice=practice?events.filter(item=>item.practiceCompletion?.state==='completed').sort((a,b)=>a.practiceCompletion?.state==='completed'&&b.practiceCompletion?.state==='completed'?b.practiceCompletion.completedAt.localeCompare(a.practiceCompletion.completedAt):0)[0]:undefined
    if(completedPractice){completedButton.textContent='Completed practice: '+completedPractice.title+' · View saved session';if(!completedButton.isConnected)host.append(completedButton)}
@@ -445,11 +483,11 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     mountTicket(first,fixtures.filter(f=>f!==featured&&f!==first))
     if(featured&&featured!==first)mountTicket(featured,[])
    }
-   if(focusedAction){
-    const key=focusedAction.closest<HTMLElement>('.lab-fixture')?.dataset.eventKey
+   if(focusedAction||(focusedMatch&&focusedMatch!==event?.key)){
+    const key=focusedMatch??focusedAction?.closest<HTMLElement>('.lab-fixture')?.dataset.eventKey
     const row=Array.from(host.querySelectorAll<HTMLElement>('.lab-fixture')).find(el=>el.dataset.eventKey===key)
-    const destination=focusedAction.matches('summary')?host.querySelector<HTMLElement>('.daily-teams summary'):
-     row?.querySelector<HTMLElement>('[data-team-action="'+focusedAction.dataset.teamAction+'"]')??row?.querySelector('button')
+    const destination=focusedAction?.matches('summary')?host.querySelector<HTMLElement>('.daily-teams summary'):
+     row?.querySelector<HTMLElement>('[data-team-action="'+(focusedAction?.dataset.teamAction??'check-in')+'"]')??row?.querySelector('button')
     const more=destination?.closest('details')
     if(more&&!destination?.matches('summary'))more.open=true
     const restore=destination??(event?button:today?.querySelector('h2'))
@@ -594,5 +632,6 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    })
   }
  }
- return {mount,mountLesson,clear,refreshPractice:(calendarChanged:boolean)=>refreshPractice(calendarChanged)}
+ return {mount,mountLesson,clear,stopTeamClock,expire:()=>{if(cached)cached.expires=0},
+  refreshPractice:(calendarChanged:boolean)=>refreshPractice(calendarChanged)}
 }

@@ -8,7 +8,7 @@ import {CapacitorHttp} from '@capacitor/core'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import {boardHeader,clinchingCourt,dayTotals,disruptions,isScoreCorrection,phases,type DayAction,type MatchDay} from '../../lib/team-match-day'
-import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreEntry} from './team-day-center'
+import {boardControls,boardOverview,boardUpdate,courtTools,dayReceipt,scoreDayStarted,scoreEntry,ticketScore} from './team-day-center'
 import {mountScorePads} from './match-score-pad'
 import {mountDraftRecovery} from './match-day-recovery'
 import type {TeamScoreDraftSession} from './team-score-drafts'
@@ -17,7 +17,7 @@ import {courtLabels} from './team-match-lineup'
 import {firstPartyTeamRooms,matchesTeamReleaseScope} from './first-party-team-transport'
 import type {TeamMatchRoom} from './team-room-data'
 import {html} from './html'
-import {eventCalendarStart,formatCalendarDay} from '../../lib/calendar-date'
+import {formatCalendarDay} from '../../lib/calendar-date'
 import {nextMatchTime} from './team-match-time'
 import './team-match-day.css'
 
@@ -42,7 +42,8 @@ export async function requestMatchDay(client:SupabaseClient,owner:string,room:Te
 
 export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,snap:CourtCheckInSnapshot,
  current:()=>boolean,back:()=>void,results:(()=>void)|undefined,loadCover:LoadCover,drafts?:TeamScoreDraftSession,target?:string,courtPlayer=target,review?:(player:string,reserve:string,stamp:string,withdrawal?:{sharedStamp:string|null})=>void,
- scoreAlert?:import('../../lib/match-score-alerts').ScoreAlertKind){
+ scoreAlert?:import('../../lib/match-score-alerts').ScoreAlertKind,onPosted?:()=>void,
+ ticket?:{initial?:{day:MatchDay;checkedAt:number};action?:ReturnType<typeof ticketScore>}){
  const {lineup,match}=snap,labels=courtLabels(lineup.courts)
  const session=drafts?.owner===owner?drafts:undefined
  const key=teamResultScorecardKey(room.id,snap.revision)
@@ -50,6 +51,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
  let backups:Backups|undefined
  let sharedStamp:string|null=null
  let day:MatchDay|undefined,busy=false,closed=false,notice='',timer=0,budget=10
+ let generation=0,writing=false,checkedAt=0
  const active=()=>!closed&&current()&&host.isConnected
  const sheet=host.closest('dialog')
  sheet?.classList.add('day-expanded')
@@ -112,15 +114,43 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   if(Date.now()>=due)refreshIfDue()
   else timer=window.setTimeout(refreshIfDue,due-Date.now())
  }
- function schedule(){
+ function schedule(delay=60000){
   stopTimer()
   if(budget<=0||!active())return
-  due=Date.now()+60000
-  if(!document.hidden)timer=window.setTimeout(refreshIfDue,60000)
+  due=Date.now()+delay
+  if(!document.hidden)timer=window.setTimeout(refreshIfDue,delay)
  }
- async function sync(change:DayAction,quiet=false){
+ const updateTime=()=>new Date(checkedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+ // Courts reorder when another score comes in. Stay on the court being
+ // read without moving focus onto a different player's controls.
+ function refreshInPlace(){
+  const control=document.activeElement instanceof HTMLElement&&host.contains(document.activeElement)?document.activeElement:null
+  const focused=control?.closest<HTMLElement>('article[data-line]')
+  const visible=[...host.querySelectorAll<HTMLElement>('article[data-line]')].filter(row=>{
+   const rect=row.getBoundingClientRect()
+   return rect.bottom>0&&rect.top<window.innerHeight
+  })
+  const anchor=focused&&visible.includes(focused)?focused:visible[0]
+  const top=anchor?.getBoundingClientRect().top
+  const action=control?.dataset.day
+  const keepPosition=!!sheet?.scrollTop
+  render()
+  const court=(row:HTMLElement)=>host.querySelector<HTMLElement>('article[data-line="'+row.dataset.line+'"]')
+  const restore=action?host.querySelector<HTMLElement>('[data-day="'+CSS.escape(action)+'"]'):null
+  const target=restore??(focused?court(focused):null)
+  target?.focus({preventScroll:true})
+  if(sheet&&anchor&&top!==undefined&&keepPosition){
+   const after=court(anchor)
+   if(after)sheet.scrollTop+=after.getBoundingClientRect().top-top
+  }
+ }
+ async function sync(change:DayAction,quiet=false,entry?:typeof ticket){
   if(!active()||busy)return
-  busy=true;stopTimer()
+  // A background read must never swallow a tap or replace a newer write.
+  const attempt=++generation
+  const currentRead=()=>active()&&attempt===generation
+  if(!quiet){busy=true;writing=change.kind!=='read'}
+  stopTimer()
   const state=host.querySelector<HTMLElement>('[role=status]')
   if(!quiet&&state)state.textContent=change.kind==='read'?'Loading Match Day…':'Saving…'
   if(!quiet)host.querySelectorAll<HTMLButtonElement|HTMLInputElement>('button,input').forEach(b=>b.disabled=true)
@@ -128,14 +158,17 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    change.kind==='stage'&&change.phase==='finished'&&reviewing?'final':undefined
   if(scoreKind)void session?.flush()
   try{
-   const [result]=await Promise.all([requestMatchDay(client,owner,room,snap,change,active),session?.load()])
-   if(!active())return
+   const request:ReturnType<typeof requestMatchDay>=entry?.initial?Promise.resolve({day:entry.initial.day}):
+    requestMatchDay(client,owner,room,snap,change,currentRead)
+   const [result]=await Promise.all([request,session?.load()])
+   if(!currentRead())return
    if(quiet&&editing()){schedule();return}
    if(change.kind!=='read'&&!result.conflict)void Haptics.notification({type:NotificationType.Success}).catch(()=>{})
    if(result.accepted){back();return}
    if(result.posted){
     session?.matchDay.reconcile(key,[])
     void session?.flush()
+    if(onPosted){onPosted();return}
     host.innerHTML=`<div class="md-tally day-post-receipt"><small>${html(formatCalendarDay(match.date))}</small>
      <h3 tabindex="-1">Result posted</h3><p>${html(room.teamName)} vs ${html(match.opponent)}</p></div>
      <p>Players can review their courts in My Lab.</p>${results?btn('results',day?.captain?'Review & share recap':'Review team result',true):''}${btn('back','Back to check-in')}`
@@ -144,6 +177,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    if(result.conflict){
     day=undefined;notice=change.kind==='report'?'This court changed, another score was submitted or the match date hasn’t arrived. Refresh before trying again.':'Details changed or this action is no longer available. Reload the lineup before continuing.'
    }else{
+    const received=entry?.initial?.checkedAt??Date.now()
     const unchanged=quiet&&JSON.stringify(day)===JSON.stringify(result.day)
     const gaps=result.day.captain&&!result.day.draft&&result.day.requests.some(r=>!r.pending&&!r.offered)
     if(gaps&&!unchanged){
@@ -157,14 +191,18 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      }
      const [saved,records]=await Promise.all([!quiet||!backups?loadPlan():{stamp:sharedStamp,picks:backups},
       !details&&dayBench(result.day,lineup.courts).length?loadCover():details])
-     if(!active())return
+     if(!currentRead())return
      if(quiet&&editing()){schedule();return}
      backups=saved?.picks;sharedStamp=saved?.stamp??null;details=records
     }else if(!gaps){backups=undefined;sharedStamp=null}
     day=result.day
-    if(unchanged&&budget>0){
+    checkedAt=received
+    if(unchanged){
      const time=host.querySelector('time')
-     if(time)time.textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
+     if(time){
+      time.textContent=updateTime()
+      if(!budget)time.after(' · Tap Refresh for updates')
+     }
      schedule();return
     }
     notice=dayReceipt(change.kind)||(change.kind==='withdraw'?'Marked Out · Your captain can find cover.':change.kind==='return'?'You’re back in the lineup.':change.kind==='offer'?'Private request sent.':
@@ -172,11 +210,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
      change.kind==='available'?'Your captain has your reply. Wait for the published lineup.':
      change.kind==='unavailable'?'You declined privately.':change.kind==='retract'?'Invitation closed.':
      target&&!day.requests.some(r=>r.player===target)&&!day.invitations?.some(r=>r.player===target)?'This request is no longer active.':'')
-    schedule()
+    schedule(entry?.initial?Math.max(0,60000-(Date.now()-checkedAt)):60000)
    }
   }catch{
+   if(!currentRead())return
    if(quiet&&editing()){schedule();return}
-   if(!active())return
    day=undefined
    notice='Couldn’t confirm the latest match. Refresh to try again.'
    if(scoreKind&&'court' in change){
@@ -186,12 +224,25 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
     notice='Couldn’t confirm your score.'+where+' Refresh to check the court before sending again.'
    }
   }finally{
-   busy=false
+   if(!quiet)busy=writing=false
   }
-  if(!active())return
+  if(!currentRead())return
   if(!day)void session?.flush()
+  if(quiet&&day){refreshInPlace();return}
   render()
   if(!quiet){
+   if(entry?.action&&day){
+    const action=ticketScore(day,snap,owner)
+    const row=host.querySelector<HTMLElement>('article[data-line="'+entry.action.court+'"]')
+    if(action&&row&&action.court===entry.action.court&&action.label===entry.action.label){
+     const section=action.edit?row.querySelector('[data-board="report"]')?.closest('details'):null
+     if(section)section.open=true
+     const destination=section?.querySelector('summary')??row
+     destination.focus({preventScroll:true});row.scrollIntoView({block:'start'});return
+    }
+    host.querySelector<HTMLElement>('[role=status]')!.textContent='Court updated. Check the latest scores.'
+    focus();return
+   }
    if(change.kind==='read'&&scoreAlert&&day){
     const row=host.querySelector<HTMLElement>('article[data-focus-court]')
     const form=row?.querySelector<HTMLFormElement>('[data-board="report"]')
@@ -225,7 +276,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const recovery=recoveryHtml(gaps,labels,lineup.names,courtPlayer,alert,!!sharedStamp)
   const clinch=won>lost+remaining?'Match clinched':lost>won+remaining?'Opponent clinched':''
   const live=day.progress.filter(p=>p.phase==='playing').length
-  const canReport=(eventCalendarStart(match.date,'00:00',match.timeZone)?.getTime()??Infinity)<=Date.now()
+  const canReport=scoreDayStarted(match)
   const board=day.board,decision=clinchingCourt(day,labels.length)
   const rows=lineup.courts.map(({players},i)=>{
    const n=i+1,record=day!.progress.find(p=>p.court===n),phase=record?.phase
@@ -290,7 +341,7 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
     return `<button type="button" class="secondary" data-day="jump/${i+1}" data-state="${state}" aria-label="Go to ${html(labels[i])} · ${state}">
      <b>${court.format==='singles'?'S':'D'}${labels[i].split(' ').at(-1)}</b><span>${state}</span></button>`
    }).join('')}</nav>
-   </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))}</time></small>
+   </section><small>${budget?'Updated':'Tap Refresh · Last update'} <time>${html(updateTime())}</time></small>
    ${boardOverview(day,snap,owner,labels)}
    ${cap&&board?boardControls(board):''}
    ${cap&&day.draft?'<p>Resolve your private lineup draft before posting.</p>':''}
@@ -402,6 +453,6 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   }
  }
  document.addEventListener('visibilitychange',resume)
- render();void sync({kind:'read'})
- return {dispose,busy:()=>busy}
+ render();void sync({kind:'read'},false,ticket)
+ return {dispose,busy:()=>writing}
 }

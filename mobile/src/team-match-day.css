@@ -21,6 +21,18 @@
 .team-day .md-tally h3 span{display:block;color:#c3dcfa;font-size:.9em;font-weight:500}
 .team-day .md-tally>strong{font-size:clamp(2.4rem,12vw,4.3rem);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .team-day .md-tally>strong span{color:#7eade0}
+.md-final-recap [data-recap-body]{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.md-final-recap .md-final-score{margin:0;gap:0;padding-bottom:4px}
+.md-final-score .md-art small{text-transform:uppercase;letter-spacing:.11em}
+.md-final-score time{display:block;margin-top:3px;text-transform:none;font-weight:560;letter-spacing:normal;color:#e1ecff}
+.md-final-score [data-winner]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-weight:700;line-height:1.3}
+.md-final-score [data-winner]+[data-winner]{border-top:1px solid #8fbaf937}
+.md-final-score strong{color:#e4efff;font-size:1.45rem;font-variant-numeric:tabular-nums}
+.md-final-score [data-winner=true] strong{color:#bcf052}
+.md-final-recap .team-result-personal-court{margin:0;padding:0;border:0}
+.md-final-recap .team-result-personal-score strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
+.md-final-recap .md-recap-note{color:#bbd0eb;font-size:.9rem;line-height:1.45}
+.md-final-recap .team-result-court-list{border-top:1px solid #304960}
 .team-day .md-tally .md-jump{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.7rem),1fr));
  gap:6px;margin-top:.85rem;border-top:1px solid #b2d6ff40;padding-top:.85rem
@@ -222,6 +234,24 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .team-day .day-strip,.md-pass .day-pass-state{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;color:#c8def9;font-size:.9rem;line-height:1.45}
 .md-pass .day-pass-state{margin-block:.75rem;border-block:1px solid #39597d;padding-block:.65rem;font-variant-numeric:tabular-nums}
 .md-pass .day-pass-state strong,.team-day .day-games{color:#9bd8ff}
+.md-pass .day-ticket-links{
+ display:grid;gap:8px;margin-block:.65rem .85rem;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,7.7rem),1fr))
+}
+.team-next-match-dialog .day-ticket-links button{
+ margin:0;width:100%;min-width:0;padding:.6rem .45rem;min-height:48px;
+ font-size:.9rem;font-weight:740;line-height:1.3;border-radius:15px;white-space:normal;overflow-wrap:anywhere
+}
+.team-next-match-dialog .day-ticket-links button.md-open{
+ background:linear-gradient(115deg,#143762,#0c2342);border-color:#456997;color:#f1f7ff
+}
+.team-next-match-dialog .day-ticket-links button[data-ticket-score]{
+ color:#051529;background:linear-gradient(118deg,#d0f878,#b3eb48);border-color:transparent
+}
+.day-ticket-links button.md-open span{color:#a6e5ff;padding-inline-start:4px}
+.team-next-match-dialog .md-pass:has([data-day="ack"]) button[data-ticket-score]{
+ color:#e1fca9;border:1px solid #9ccb55;background:#102444
+}
 .day-expanded .day-controls,.team-day .day-report,.day-notice{border:1px solid #436582;padding:12px 14px;border-radius:16px;background:linear-gradient(115deg,#11335b,#091b34)}
 .day-expanded .team-day details.day-controls{padding-block:3px;border:1px solid #385678}
 .day-expanded .team-day details[open]{padding-block-end:12px}
@@ -318,6 +348,47 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .captain-recap .day-recap[open] summary::after{content:'−'}
 .captain-recap .day-recap canvas{display:block;width:100%;height:auto;border-radius:16px}
 .captain-recap .day-recap button{width:100%}
+/* Captain-only follow-up after a team result. */
+.captain-recap button[data-team-follow-up],.team-results-sheet .captain-follow-up > summary {
+ display:flex;align-items:center;justify-content:space-between;gap:10px;min-block-size:48px;
+ padding:12px 14px;line-height:1.3;font-weight:720;color:var(--premium-white);text-align:start;
+}
+.team-results-sheet .captain-follow-up,.captain-recap button[data-team-follow-up] {
+ background:linear-gradient(135deg,#183c69,#0a203c);border:1px solid #4a719e;border-radius:18px;
+}
+.captain-recap button[data-team-follow-up] span,.team-results-sheet .captain-follow-up > summary::after {
+ content:'+';font-size:1.35rem;color:var(--premium-lime);line-height:1;
+}
+.team-results-sheet .captain-follow-up[open] > summary::after { content:'−'; }
+.team-results-sheet .captain-follow-up { margin-block:14px;scroll-margin-block-start:12px;overflow-wrap:anywhere; }
+.team-results-sheet .captain-follow-up > summary {list-style:none;cursor:pointer}
+.team-results-sheet .captain-follow-up > summary::-webkit-details-marker {display:none}
+.captain-follow-up .follow-action {
+ display:grid;gap:10px;grid-template-columns:minmax(0,1fr);padding:14px;border-top:1px solid #8abfff55
+}
+.team-results-sheet .follow-action :is(p,label,select,button,details){margin:0;max-inline-size:100%;min-inline-size:0}
+.team-results-sheet .follow-action label:not([hidden]){display:grid;gap:8px;font-weight:680}
+.team-results-sheet .follow-action :is(button,select){inline-size:100%;min-block-size:46px}
+.follow-pick{display:grid;grid-template-columns:minmax(0,1fr);align-items:center}
+.follow-pick::after{content:'';grid-area:1/1;justify-self:end;margin-inline-end:17px;pointer-events:none;width:8px;height:8px;border:solid #abe2ff;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+body dialog.team-results-sheet .follow-pick select{
+ grid-area:1/1;appearance:none;-webkit-appearance:none;font:inherit;font-size:1rem;text-overflow:ellipsis;
+ padding:12px 40px 12px 13px;line-height:1.3;border:1px solid #5683b2;border-radius:14px;background:#081a32;color:#f2f8ff
+}
+.follow-action .md-art{display:grid;align-items:center;grid-template-columns:minmax(0,1fr);margin:-14px -14px 3px;background:#06152a;--pad:14px}
+.team-results-sheet .md-art small strong{display:block;text-transform:none;letter-spacing:normal}
+.team-results-sheet .follow-action button[data-plan-follow-up]{background:linear-gradient(150deg,#cff873,#a9e03e);color:#081a32;border:1px solid transparent;font-weight:760}
+.team-results-sheet .follow-action [data-tag-choice][hidden]{display:none}
+.team-results-sheet .follow-action label[data-tag-choice]:not([hidden]){display:flex;align-items:center;gap:10px;min-block-size:44px}
+.team-results-sheet .follow-action [data-praise-tags]{margin:0;flex:0 0 22px;height:22px;min-height:0;accent-color:#bcef58}
+.team-results-sheet .follow-action small { color:var(--premium-lime);font-size:.78rem;font-weight:760;text-transform:uppercase;letter-spacing:.08em; }
+.team-results-sheet .follow-action strong { color:var(--premium-white);font-size:1.12rem;line-height:1.28; }
+.team-results-sheet .follow-action p { color:#d5e6fa;font-size:.93rem;line-height:1.45;text-wrap:pretty; }
+.team-results-sheet [data-praise-preview] { border-inline-start:2px solid var(--premium-ice);padding-inline-start:10px; }
+.team-results-sheet .follow-action summary { padding-block:10px;min-block-size:44px;cursor:pointer;color:#addeff; }
+.team-results-sheet [data-follow-status]:empty {display:none}
+.team-results-sheet [data-follow-status]:not(:empty) {padding:0 14px 14px}
+.team-results-sheet .captain-follow-up :is(summary,button,select,input):focus-visible { outline:2px solid var(--premium-ice);outline-offset:2px; }
 @media (min-width:720px){
  .day-expanded .team-day .md-tally{padding:26px}
 }

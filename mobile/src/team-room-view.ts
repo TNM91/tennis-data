@@ -387,9 +387,14 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   const messageId=trigger.closest<HTMLElement>('[data-chat-message]')?.dataset.chatMessage
   closeMessageMenus()
   trigger.focus({preventScroll:true})
-  teamDialog=openTeamResults(client,userId,matchRoom,current,results.drafts,(message,kind,reply)=>{
+  teamDialog=openTeamResults(client,userId,matchRoom,current,results.drafts,(message,kind,reply,praise)=>{
    teamDialog=null
    if(!current())return
+   if(praise&&canDraftTeamUpdate(room)&&!room.chatRoom){
+    draft.mentions=praise.mentions
+    composeTeamUpdate(room,praise.message,'Visible to the whole team. Review before sending.')
+    return
+   }
    if(reply&&canDraftTeamUpdate(room)){
     tab='Conversation';findOpen=false;chatFilter='all';searchText=''
     draft.reply=reply;draft.notice='Add your reply, then tap Send.'

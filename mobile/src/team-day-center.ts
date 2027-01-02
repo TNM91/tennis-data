@@ -2,6 +2,7 @@ import {dayAction,dayTotals,disruptions,isScoreCorrection,scoreCorrections,type 
 import type {CourtCheckInSnapshot} from '../../lib/native-team-court-check-in'
 import {html} from './html'
 import {nextMatchTime} from './team-match-time'
+import {eventCalendarStart} from '../../lib/calendar-date'
 
 export function dayReceipt(kind:DayAction['kind']){
  const labels:Partial<Record<DayAction['kind'],string>>={
@@ -23,7 +24,7 @@ export function boardUpdate(day:MatchDay,snap:CourtCheckInSnapshot,owner:string,
  const match=effectiveFixture(snap.match,day.board)
  const assigned=snap.lineup.courts.flatMap(c=>c.players)
  const outstanding=assigned.filter(id=>!note.seen?.includes(id))
- const summary=compact?'':[note.venue,note.time&&nextMatchTime(match)].filter(Boolean).join(' · ')
+ const summary=compact&&note.mine?'':[note.venue,note.time&&nextMatchTime(match)].filter(Boolean).join(' · ')
  return `<div class="day-notice" data-paused="${!!note.paused}">
   <strong>${disruptions[note.reason]}</strong>
   ${note.paused&&note.paused!==note.reason?'<span>'+disruptions[note.paused]+'</span>':''}
@@ -127,6 +128,31 @@ export function scoreEntry(form:HTMLFormElement,day:MatchDay,labels:string[]){
  }
 }
 
+export function scoreDayStarted(match:CourtCheckInSnapshot['match']){
+ return (eventCalendarStart(match.date,'00:00',match.timeZone)?.getTime()??Infinity)<=Date.now()
+}
+
+// The ticket can point at a score, never approve or submit it. Re-evaluate
+// this choice on the live board before expanding anyone's score form.
+export function ticketScore(day:MatchDay|undefined,snap:CourtCheckInSnapshot,owner:string){
+ const board=day?.board
+ if(!day||!board||board.notice?.paused)return
+ if(day.captain){
+  const pending=board.reports.filter(r=>!r.returned)
+  if(pending.length)return {court:pending[0].court,label:pending.length===1?'Review score':'Review '+pending.length+' scores',edit:false}
+  return
+ }
+ const court=snap.lineup.courts.findIndex(c=>c.players.includes(owner))+1
+ if(!court)return
+ const phase=day.progress.find(p=>p.court===court)?.phase
+ const report=board.reports.find(r=>r.court===court)
+ if(phase==='finished')return {court,label:'Your result',edit:false}
+ if(report&&!report.returned)return {court,label:'View score',edit:false}
+ if(!scoreDayStarted(snap.match)||day.requests.some(r=>snap.lineup.courts[court-1].players.includes(r.player)))return
+ if(report)return report.player===owner?{court,label:'Correct score',edit:true}:undefined
+ if(phase==='playing')return {court,label:'Report score',edit:true}
+}
+
 export function passState(day:MatchDay|undefined,snap:CourtCheckInSnapshot,owner:string){
  if(!day?.board)return ''
  const {board}=day
@@ -136,7 +162,7 @@ export function passState(day:MatchDay|undefined,snap:CourtCheckInSnapshot,owner
  const score=day.progress.find(p=>p.court===court)
  const games=board.games.find(p=>p.court===court)
  const {won,lost}=dayTotals(day,snap.lineup.courts.length)
- const tag=score?.score?(score.won?'Won':'Lost')+' · '+score.score:report?.returned?'Correction requested':report?'Score under review':games?'Playing · '+games.score:''
+ const tag=score?.score?(score.won?'Won':'Lost')+' · '+score.score:report?.returned?'Correction requested':report?'Score under review':games?'Live · '+games.score:''
  return `${boardUpdate(day,snap,owner,true)}<div class="day-pass-state">
    <span>Team · ${won}–${lost}</span>${number?'<strong>Court '+number+'</strong>':''}
    ${tag?'<b>'+html(tag)+'</b>':''}

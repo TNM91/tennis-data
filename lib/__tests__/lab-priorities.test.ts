@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest'
 import {dailyActivities} from '../../mobile/src/daily-focus'
-import {labPriorities,labTeamFixtures} from '../../mobile/src/lab-priorities'
+import {labPriorities,labTeamFixtures,nextLabTeamChange} from '../../mobile/src/lab-priorities'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
 
 const now=new Date('2026-12-18T20:00:00Z')
@@ -11,6 +11,23 @@ function slot(id:string, changes:Partial<CalendarOccurrence>={}):CalendarOccurre
 const plan=(items:CalendarOccurrence[],matches:string[]=[])=>labPriorities(items,now,new Set(matches))
 
 describe('My Lab court priorities',()=>{
+ it('uses the earliest serve or local midnight, even when the clocks change',()=>{
+  const team=(roomId:string,timeZone:string,time='')=>({roomId,revision:roomId,
+   scope:{teamName:roomId,leagueName:'City',flight:'4.0'},
+   match:{opponent:'Spinners',date:'2027-03-14',time,facility:'Park',timeZone}})
+  const chicago=team('midwest','America/Chicago','09:00')
+  const untimed=team('east','America/New_York')
+  const next=(at:string,teamMatches=[chicago,untimed])=>{
+   const date=new Date(at)
+   return nextLabTeamChange(labTeamFixtures({teamMatches},date),date)
+  }
+  expect(next('2027-03-14T05:10:00Z')).toBe(Date.parse('2027-03-14T06:00:00Z'))
+  expect(next('2027-03-14T06:10:00Z')).toBe(Date.parse('2027-03-14T14:00:00.001Z'))
+  expect(next('2027-03-14T14:00:00Z')).toBe(Date.parse('2027-03-14T14:00:00.001Z'))
+  expect(next('2027-03-14T14:00:00.001Z')).toBe(Date.parse('2027-03-15T04:00:00Z'))
+  expect(next('2027-03-15T04:00:00Z')).toBe(Date.parse('2027-03-15T05:00:00Z'))
+  expect(next('2027-03-15T05:00:00Z')).toBeUndefined()
+ })
  it('keeps the right room through first serve and removes it at venue midnight',()=>{
   const fixture=(roomId:string,date:string,time:string)=>({roomId,revision:roomId,scope:{teamName:roomId,leagueName:'City',flight:'4.0'},
    match:{opponent:'Spinners',date,time,facility:'Park',timeZone:'America/Chicago'}})

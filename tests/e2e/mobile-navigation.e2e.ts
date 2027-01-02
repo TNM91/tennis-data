@@ -15311,6 +15311,107 @@ for(const width of [320,390])test('captain shares the standout courts without ex
  await expect(results.locator('[data-result-fixture]').first()).toContainText('Topspin Club')
 })
 
+async function captainAfterMatch(page:Page,width:number,tagged=false){
+ const view=await openPlayerCourtSummary(page,width,false,true,true,true)
+ await page.setViewportSize({width,height:844})
+ await page.evaluate(tagged=>{
+  const f=Reflect.get(window,'teamResultFixture')
+  f.score.courtScores=['3-6, 6-4, 10-8','3-6, 4-6','W-DEFAULT']
+  f.score.courtPlayers[2]=[]
+  if(!tagged)return
+  const original=window.fetch
+  window.fetch=async(input,init)=>{
+   const response=await original(input,init)
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(!url.pathname.endsWith('/team-rooms')||!url.searchParams.has('team')||url.searchParams.has('op'))return response
+   const data=await response.json()
+   if(data.room&&!Reflect.get(window,'memberLeft'))data.room.members=[{...f.score.courtPlayers[0][0],roles:['player']}]
+   return Response.json(data)
+  }
+ },tagged)
+ if(tagged){
+  await page.locator('#all-team-chats').click()
+  await page.getByRole('button',{name:/^Baseline Aces/}).click()
+ }
+ await view.open()
+ await view.results.getByRole('button',{name:'Share recap vs Topspin Club',exact:true}).click()
+ const share=page.getByRole('dialog',{name:'Share match recap'})
+ await expect(share).not.toContainText(/Alex|Casey|Riley/)
+ await share.getByRole('button',{name:'Recognition & practice'}).click()
+ const panel=view.results.locator('.captain-follow-up')
+ await expect(panel).toHaveAttribute('open','')
+ return {...view,panel}
+}
+
+for(const width of [320,390])test('captain follow-up turns a result into an editable practice and a separate court shout-out at '+width,async({page},info)=>{
+ test.setTimeout(60000)
+ const {panel,composer,results}=await captainAfterMatch(page,width)
+ const pick=panel.getByRole('combobox',{name:'Team shout-out'})
+ await expect(pick.locator('option')).toHaveCount(2)
+ await expect(panel).toContainText('What a comeback')
+ await expect(panel).toContainText('Match tiebreaks went 1–0')
+ await expect(panel).toContainText('Close out the breaker')
+ await expect(panel.getByRole('checkbox')).toHaveCount(0)
+ await checkNativePanel(page,info,'captain-follow-up-'+width)
+ await page.screenshot({path:info.outputPath('captain-'+width+'.png'),scale:'css',animations:'disabled'})
+ const launch=panel.getByRole('button',{name:'Plan practice',exact:true})
+ await launch.click()
+ const form=page.getByRole('dialog',{name:'Create practice',exact:true})
+ const focus=form.getByLabel('Practice focus')
+ await expect(focus).toHaveValue(/^Close out the breaker · 12 min\nStart at 8–8/)
+ await expect(focus).not.toHaveValue(/Alex|Casey|Court|1–0|Topspin/)
+ await expect(focus).toBeEditable()
+ await form.getByRole('button',{name:'Back to practices'}).click()
+ await page.getByRole('button',{name:'Back to team results'}).click()
+ await expect(launch).toBeFocused()
+ await pick.selectOption('1')
+ await expect(panel.locator('[data-praise-preview]')).toContainText('Shout-out to Court 2')
+ await panel.getByRole('button',{name:'Draft shout-out in chat'}).click()
+ await expect(results).toHaveCount(0)
+ await expect(composer).toBeFocused()
+ await expect(composer).toHaveValue('Shout-out to Court 2! Thanks for representing the team today!')
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
+ expect(await page.evaluate(()=>Reflect.get(window,'practiceCopyFixture').announcements)).toBe(0)
+})
+
+test('captain follow-up previews opt-in mentions and opens an unsent team draft',async({page},info)=>{
+ const {panel,composer}=await captainAfterMatch(page,390,true)
+ const box=panel.getByRole('checkbox',{name:'Tag players in team chat'})
+ const pick=panel.locator('[data-praise-court]')
+ await box.check()
+ await pick.selectOption('1')
+ await expect(box).toBeHidden()
+ await pick.selectOption('0')
+ await expect(box).not.toBeChecked()
+ await box.check()
+ const preview=panel.locator('[data-praise-preview]')
+ const message=await preview.innerText()
+ expect(message).toMatch(/^@Alex Shout-out to Court 1!/)
+ await checkNativePanel(page,info,'captain-team-mentions')
+ await page.screenshot({path:info.outputPath('captain-tags.png'),scale:'css',animations:'disabled'})
+ await panel.locator('[data-draft-praise]').click()
+ await expect(composer).toHaveValue(message)
+ await expect(composer).toBeEditable()
+ expect(await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').posts)).toEqual([])
+})
+
+test('captain follow-up rechecks team tags and never replaces a changed score',async({page})=>{
+ const {panel,results,composer}=await captainAfterMatch(page,390,true)
+ const box=panel.getByRole('checkbox',{name:'Tag players in team chat'})
+ await expect(box).not.toBeChecked()
+ await box.check()
+ await expect(panel.locator('[data-praise-preview]')).toContainText('@Alex Shout-out')
+ await page.evaluate(()=>Reflect.set(window,'memberLeft',true))
+ await panel.locator('[data-draft-praise]').click()
+ await expect(panel.locator('[data-follow-status]')).toContainText('court or team changed')
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').score.revision=crypto.randomUUID()})
+ await panel.locator('[data-plan-follow-up]').click()
+ await expect(results.getByRole('status')).toContainText('The score changed')
+ await expect(page.getByRole('dialog',{name:'Create practice'})).toHaveCount(0)
+ await results.getByRole('button',{name:'Close',exact:true}).click()
+ await expect(composer).toHaveValue('')
+})
+
 test('post-match recap keeps a ten-court match compact and includes every score in the draft',async({page},info)=>{
  const {open,results,composer}=await openPlayerCourtSummary(page,320,false,true,true)
  await page.evaluate(()=>{
@@ -24461,6 +24562,123 @@ async function openLiveScoreFixture(page:Page,width:number,captain:boolean,recov
  return dialog
 }
 
+// Count additional board reads after the match ticket has already loaded.
+async function measureDayHandoff(page:Page,captain:boolean,hold=false){
+ const dialog=await openLiveScoreFixture(page,captain?320:390,captain)
+ await expect(dialog.locator('.day-pass-state')).toContainText('Court 7')
+ await page.evaluate(hold=>{
+  const original=window.fetch
+  Reflect.set(window,'extraDayReads',0)
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname.endsWith('/team-rooms')&&typeof init?.body==='string'){
+    const body=JSON.parse(init.body)
+    if(body.action==='match_day'&&body.change.kind==='read'){
+     Reflect.set(window,'extraDayReads',Reflect.get(window,'extraDayReads')+1)
+     if(hold){
+      const response=await original(input,init)
+      await new Promise<void>(resolve=>Reflect.set(window,'releaseBoard',resolve))
+      return response
+     }
+    }
+   }
+   return original(input,init)
+  }
+ },hold)
+ const wait=async()=>page.clock.setFixedTime(new Date(await page.evaluate(()=>Date.now()+16000)))
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'extraDayReads'))
+ return {dialog,wait,reads}
+}
+
+test('Match Day handoff opens a fresh ticket once and refreshes on demand',async({page})=>{
+ const {dialog,reads}=await measureDayHandoff(page,false)
+ await dialog.locator('[data-open-day]').click()
+ await expect(dialog.locator('[data-running-score]')).toContainText('6-3, 5-4')
+ expect(await reads()).toBe(0)
+ await page.evaluate(()=>{Reflect.get(window,'dayData').board.games[0].score='6-3, 5-5'})
+ await dialog.locator('[data-day="reload"]').click()
+ await expect(dialog.locator('[data-running-score]')).toContainText('6-3, 5-5')
+ expect(await reads()).toBe(1)
+})
+
+for(const cap of [false,true])test('Match Day ticket puts '+(cap?'captain review':'player reporting')+' on the correct court without sending',async({page},info)=>{
+ const {dialog,reads}=await measureDayHandoff(page,cap)
+ if(!cap)await expect(dialog.locator('.day-notice')).toContainText('Lakeside Racquet Club')
+ const action=dialog.getByRole('button',{name:cap?'Review score':'Report score',exact:true})
+ await expect(action).toBeVisible()
+ await dialog.evaluate(el=>el.scrollTop=0)
+ await checkNativePanel(page,info,'day-ticket')
+ await page.screenshot({path:info.outputPath(cap?'ticket-captain.png':'ticket-player.png'),scale:'css',animations:'disabled'})
+ await action.click()
+ const row=dialog.locator('article[data-line="1"]')
+ if(cap){
+  await expect(row).toBeFocused()
+  await expect(row.locator('[data-day="approve/1"]')).toBeInViewport()
+ }else{
+  await expect(row.locator('[data-board="report"] .score-pad')).toBeVisible()
+  await expect(row.getByText('Report score',{exact:true})).toBeFocused()
+ }
+ expect(await reads()).toBe(0)
+ await checkNativePanel(page,info,'day-ticket-action')
+ expect(await page.evaluate(()=>Reflect.get(window,'dayWrites'))).toEqual([])
+})
+
+test('Match Day handoff rechecks an older ticket before opening a score',async({page})=>{
+ const {dialog,reads,wait}=await measureDayHandoff(page,false)
+ await wait()
+ await page.evaluate(()=>{Object.assign(Reflect.get(window,'dayData').progress[0],{phase:'finished',won:true,score:'6-3, 6-4'})})
+ await dialog.locator('[data-ticket-score]').click()
+ await expect(dialog.getByRole('status')).toContainText('Court updated')
+ await expect(dialog.locator('[data-board="report"]')).toHaveCount(0)
+ await expect(dialog.locator('.md-tally>strong')).toHaveText('2 – 0')
+ expect(await reads()).toBe(1)
+})
+
+test('Match Day handoff can close a slow read without reopening a dismissed board',async({page})=>{
+ const {dialog,wait}=await measureDayHandoff(page,false,true)
+ await wait()
+ await dialog.locator('[data-open-day]').click()
+ await page.waitForFunction(()=>!!Reflect.get(window,'releaseBoard'))
+ await dialog.locator('[data-close]').click()
+ await expect(dialog).toHaveCount(0)
+ await page.evaluate(()=>Reflect.get(window,'releaseBoard')())
+ await expect(page.locator('#chat-court-check-in')).toBeFocused()
+ await expect(page.locator('.team-day')).toHaveCount(0)
+})
+
+async function resumeLiveBoard(page:Page){
+ await page.clock.setFixedTime(new Date(await page.evaluate(()=>Date.now()+61000)))
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+}
+
+test('Match Day handoff keeps an approval responsive when a background read finishes late',async({page})=>{
+ const {dialog,reads}=await measureDayHandoff(page,true,true)
+ await dialog.locator('[data-ticket-score]').click()
+ await resumeLiveBoard(page)
+ await page.waitForFunction(()=>!!Reflect.get(window,'releaseBoard'))
+ await dialog.locator('[data-day="approve/1"]').click()
+ await expect(dialog.locator('.md-tally>strong')).toHaveText('2 – 0')
+ await page.evaluate(()=>Reflect.get(window,'releaseBoard')())
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+ await expect(dialog.locator('.md-tally>strong')).toHaveText('2 – 0')
+ expect(await reads()).toBe(1)
+ expect(await page.evaluate(()=>Reflect.get(window,'dayWrites'))).toEqual(['approve'])
+})
+
+test('Match Day handoff keeps the same court in view as the live layout changes',async({page})=>{
+ const {dialog}=await measureDayHandoff(page,true)
+ await dialog.locator('[data-ticket-score]').click()
+ const court=dialog.locator('article[data-line="1"]')
+ await expect(court).toBeFocused()
+ const top=()=>court.evaluate(el=>el.getBoundingClientRect().top)
+ const before=await top()
+ await page.evaluate(()=>{Reflect.get(window,'dayData').board.notice={reason:'weather',paused:'weather',mine:false,stamp:crypto.randomUUID()}})
+ await resumeLiveBoard(page)
+ await expect(dialog.locator('.day-notice')).toContainText('Weather delay')
+ await expect(court).toBeFocused()
+ expect(Math.abs(await top()-before)).toBeLessThan(3)
+})
+
 test('Match Day catches up once on return and protects an open score entry',async({page})=>{
  const dialog=await openLiveScoreFixture(page,390,false,true)
  const court=dialog.locator('.team-day article[data-line="1"]')
@@ -24824,6 +25042,23 @@ for(const kind of ['report','returnScore','approve'] as const)test('Match Day sc
   await expect(row).toContainText('Awaiting captain approval')
   await expect(row.locator('.day-report')).toContainText('Lost · 3-6, 2-6')
   await expect(row.locator('.day-correction')).toHaveCount(0)
+ }
+ if(kind==='approve'){
+  // The captain can post the final team result while an alert is open.
+  await page.evaluate(()=>{
+   const schedule=Reflect.get(window,'manualScheduleFixture')
+   const entry:TeamResultEntry={fixtureId:schedule.revision,match:schedule.nextMatch,
+    score:{revision:crypto.randomUUID(),won:1,lost:1,courtScores:['3-6, 2-6','6-3, 6-2'],
+     courtPlayers:[[],[{id:'11111111-1111-4111-8111-111111111111',name:'Sam'}]]}}
+   Object.assign(Reflect.get(window,'teamResultFixture'),entry)
+   Reflect.set(window,'matchAlreadyPosted',true)
+  })
+  await page.locator('.team-day [data-day="reload"]').click()
+  const final=page.getByRole('dialog',{name:'Match recap'})
+  await expect(final.getByRole('group',{name:'Your court'})).toContainText('Court 2 · Won')
+  await expect(final.getByRole('region',{name:'Final team score'})).toContainText('Team tie')
+  await expect(final.getByRole('button',{name:'Open my scorecard'})).toBeVisible()
+  await expect(final.locator('[data-day]')).toHaveCount(0)
  }
  await page.locator('[data-close]:visible').last().click()
  const updates=page.getByRole('dialog',{name:'Updates',exact:true})
@@ -25761,6 +25996,89 @@ for(const width of [320,390])test('My Lab team ticket opens scores directly and 
  await expect(scores).toBeFocused()
 })
 
+async function postLabDoubles(page:Page){
+ await page.evaluate(()=>{
+  const schedule=Reflect.get(window,'manualScheduleFixture')
+  const owner={id:'11111111-1111-4111-8111-111111111111',name:'Sam'}
+  const partner={id:'10000000-0000-4000-8000-000000000001',name:'Alex'}
+  const entry:TeamResultEntry={fixtureId:schedule.revision,match:schedule.nextMatch,
+   score:{revision:crypto.randomUUID(),won:1,lost:0,courtScores:['6-3, 6-4'],courtPlayers:[[owner,partner]]}}
+  Object.assign(Reflect.get(window,'teamResultFixture'),entry)
+  Reflect.set(window,'matchAlreadyPosted',true)
+ })
+}
+
+test('My Lab team ticket follows live scores to a private court recap, verified scorecard and practice',async({page},info)=>{
+ test.setTimeout(50000)
+ await useFirstPartyNavigation(page)
+ const ticket=await openLabTeamDay(page,390,false,true)
+ await postLabDoubles(page)
+ await ticket.getByText('Live scores',{exact:true}).click()
+ const recap=page.getByRole('dialog',{name:'Match recap'})
+ await expect(recap).toContainText('Topspin Club')
+ await expect(recap).toContainText('Straight-sets win')
+ await expect(recap.getByRole('group',{name:'Your court'})).toContainText('Sam & Alex')
+ await expect(recap.getByRole('table',{name:'Your match by set'}).locator('tbody td')).toHaveText(['6','6','3','4'])
+ await checkNativePanel(page,info,'final-court')
+ await page.screenshot({path:info.outputPath('recap.png'),scale:'css'})
+ const writes=()=>page.evaluate(()=>Reflect.get(window,'personalMatchFixture').writtenIds)
+ await recap.getByRole('button',{name:'Open my scorecard'}).click()
+ const preview=page.getByRole('article',{name:'Team court scorecard'})
+ await expect(preview).toContainText('6-3, 6-4')
+ expect(await writes()).toEqual([])
+ await preview.getByText('Verify & save doubles',{exact:true}).click()
+ const saved=page.getByRole('article',{name:'Saved scorecard'})
+ await expect(saved.locator('[data-tip]')).toContainText('Wall Rally Rhythm')
+ expect(await writes()).toHaveLength(1)
+ await saved.locator('[data-open-drill]').click()
+ const training=page.getByRole('dialog',{name:'Level Up training'})
+ await expect(training).toContainText('Wall Rally Rhythm')
+ await training.getByRole('button',{name:'Close Level Up',exact:true}).click()
+ await expect(saved.locator('[data-open-drill]')).toBeFocused()
+ expect(await page.evaluate(()=>Reflect.get(window,'teamResultFixture').writes)).toEqual([])
+})
+
+test('My Lab team ticket checks a corrected court and never opens another fixture on retry',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ const ticket=await openLabTeamDay(page,320,false,true)
+ await postLabDoubles(page)
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failReads=true})
+ const button=ticket.getByText('Check-in',{exact:true}).first()
+ await button.click()
+ const recap=page.getByRole('dialog',{name:'Match recap'})
+ await expect(recap.getByRole('status')).toContainText('Couldn’t load')
+ await page.evaluate(()=>{Reflect.get(window,'teamResultFixture').failReads=false})
+ await recap.getByRole('button',{name:'Try again'}).click()
+ const personal=recap.getByRole('button',{name:'Open my scorecard'})
+ await expect(personal).toBeVisible()
+ await bounded(page)
+ await checkNativePanel(page,info,'narrow-final-court')
+ await page.screenshot({path:info.outputPath('recap-320.png'),scale:'css'})
+ await page.evaluate(()=>{
+  Reflect.get(window,'teamResultFixture').score={revision:crypto.randomUUID(),won:0,lost:1,courtScores:['4-6, 4-6']}
+ })
+ await personal.click()
+ await expect(recap.getByRole('status')).toContainText('Your court result changed')
+ await expect(recap).toContainText('ask your captain to confirm')
+ await expect(personal).toHaveCount(0)
+ await expect(recap).not.toContainText('Sam & Alex')
+ await page.evaluate(()=>{
+  const fixture=Reflect.get(window,'teamResultFixture')
+  fixture.fixtureId=crypto.randomUUID()
+  fixture.match={...fixture.match,opponent:'Unrelated Club'}
+  for(const state of ['hidden','visible']){
+   Object.defineProperty(document,'visibilityState',{configurable:true,value:state})
+   document.dispatchEvent(new Event('visibilitychange'))
+  }
+  Reflect.deleteProperty(document,'visibilityState')
+ })
+ await expect(recap.getByRole('status')).toContainText('isn’t available')
+ await expect(recap).not.toContainText('Unrelated Club')
+ await recap.getByRole('button',{name:'Close'}).click()
+ await expect(button).toBeFocused()
+ expect(await page.evaluate(()=>Reflect.get(window,'personalMatchFixture').writtenIds)).toEqual([])
+})
+
 test('My Lab team ticket keeps started courts separate from upcoming RSVPs and uses the selected room',async({page},info)=>{
  await useFirstPartyNavigation(page)
  const card=await openLabTeamDay(page,390,false,true)
@@ -25787,6 +26105,65 @@ test('My Lab team ticket keeps started courts separate from upcoming RSVPs and u
  await other.getByText('Check-in & scores').click()
  await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'lastCourtTeam'))).toBe('West Racquets')
  await expect(pass.locator('.md-pass')).toHaveCount(0)
+})
+
+async function advanceTeamClock(page:Page,time:string){
+ const next=new Date(time)
+ const elapsed=next.getTime()-await page.evaluate(()=>Date.now())
+ await page.clock.setFixedTime(next)
+ await page.clock.fastForward(elapsed)
+}
+
+test('My Lab team ticket switches at first serve and venue midnight without another read',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.install()
+ const card=await openLabTeamDay(page,320)
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'labMatchReads'))
+ const before=await reads()
+ const lineup=card.getByText('RSVP & lineup')
+ const calendar=card.locator('button[data-calendar-state="event"]')
+ await calendar.focus()
+ await advanceTeamClock(page,'2030-06-09T22:59:59Z')
+ await expect(calendar).toBeFocused()
+ await expect(lineup).toBeVisible()
+ await advanceTeamClock(page,'2030-06-09T23:00:01Z')
+ await expect(lineup).toHaveCount(0)
+ await expect(card.getByText('Check-in',{exact:true})).toBeFocused()
+ await expect(card.getByText('Live scores',{exact:true})).toBeVisible()
+ await expect(page.locator('[data-today-state]')).toContainText('1 event today')
+ await bounded(page)
+ await advanceTeamClock(page,'2030-06-10T04:59:59Z')
+ await expect(card).toContainText('Topspin Club')
+ await advanceTeamClock(page,'2030-06-10T05:00:01Z')
+ await expect(card.locator('[data-lab-team]')).toHaveCount(0)
+ await expect(page.locator('[data-today-state]')).toContainText('Open day')
+ expect(await reads()).toEqual(before)
+})
+
+test('My Lab team ticket preserves an open lineup across first serve and follows a moved court on reconnect',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.install()
+ const card=await openLabTeamDay(page,390)
+ await page.evaluate(()=>{
+  window.dispatchEvent(new Event('offline'))
+  const fixture=Reflect.get(window,'manualScheduleFixture')
+  fixture.revision=crypto.randomUUID()
+  Object.assign(fixture.nextMatch,{facility:'River Park',time:'12:01'})
+ })
+ await passiveLabRefresh(page,'online')
+ await expect(card).toContainText('River Park')
+ await expect(card).not.toContainText('City Club')
+ const lineup=card.getByText('RSVP & lineup')
+ await lineup.click()
+ const dialog=page.getByRole('dialog',{name:'Next match',exact:true})
+ await expect(dialog).toContainText('River Park')
+ await advanceTeamClock(page,'2030-06-09T17:01:01Z')
+ await expect(dialog).toBeVisible()
+ await expect(lineup).toHaveCount(1)
+ await dialog.locator('[data-match-close]').click()
+ await expect(lineup).toHaveCount(0)
+ await expect(card.getByText('Check-in',{exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>Reflect.get(window,'labMatchReads').week)).toBe(2)
 })
 
 test('My Lab team ticket rechecks the week after a long visit even without an edit',async({page})=>{

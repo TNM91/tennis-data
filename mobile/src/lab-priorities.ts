@@ -45,6 +45,23 @@ export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'star
  }).sort((a,b)=>Number(b.day)-Number(a.day)||a.start-b.start)
 }
 
+// A scheduled start is still upcoming at the exact instant of first serve.
+// Untimed matches only change on a venue date boundary. Resolve the last
+// minute in each venue's zone rather than adding 24 hours across a DST change.
+export function nextLabTeamChange(fixtures:ReturnType<typeof labTeamFixtures>,now:Date){
+ let next=Infinity
+ const zones=new Set<string>()
+ for(const {team,day,started,start} of fixtures){
+  if(day&&!started&&team.match.time)next=Math.min(next,start+1)
+  const zone=team.match.timeZone
+  if(zones.has(zone))continue
+  zones.add(zone)
+  const last=eventCalendarStart(day?team.match.date:todayDateKey(now,zone),'23:59',zone)
+  if(last&&last.getTime()+60_000>now.getTime())next=Math.min(next,last.getTime()+60_000)
+ }
+ return Number.isFinite(next)?next:undefined
+}
+
 // Use venue dates for "today" but compare timed starts as instants, including
 // cross-zone matches. Dates without times follow known starts on the same day.
 export function labPriorities(remaining:CalendarOccurrence[],now:Date,confirmedMatches:ReadonlySet<string>){

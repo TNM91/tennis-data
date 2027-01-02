@@ -24,13 +24,14 @@ import {loadSavedTeamScores,teamScoreDiffers,type CalendarScorecardSeed,type Tea
 import type {CourtDraft,ScoreDraft,TeamScoreDraftSession,CourtNames} from './team-score-drafts'
 import {openCaptainShare} from './captain-match-share'
 import {captainStandouts} from './recap-highlights'
+import {bindCaptainFollowUp,captainFollowUp,type CaptainPraise} from './captain-follow-up'
 import {courtRecapHtml} from './court-recap'
 import {courtValue,courtProgress,nextOpenCourt,trackerHtml,readTeamRecap,teamRecapDraft} from './courtside-score'
 import {recapData} from '../../lib/captain-score-check'
 import {openCourtNames} from './captain-court-names'
 import {courtDraft,recordedCourts,comparisonHtml,reconcileScoreDraft,bindScorePicks} from './team-score-comparison'
 import {teamNextMatchHtml} from './team-next-match-view'
-import {teamNextMatchRequest,TeamNextMatchError,type NativeTeamRoom} from './team-room-data'
+import {loadTeamRoom,teamNextMatchRequest,TeamNextMatchError,type NativeTeamRoom,type TeamMatchRoom} from './team-room-data'
 import websiteUi from '../generated/website-ui.json'
 
 const resultLabels={wins:'Won',losses:'Lost',ties:'Tied'} as const
@@ -184,6 +185,74 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
  </div>`
 }
 
+function finalCourtHtml(team:string,entry:TeamResultEntry,score:TeamResultScore,canReview:boolean){
+ const {match}=entry
+ const court=myPlayedCourt(score)
+ const outcome=teamResultOutcome(score)
+ const date=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(match.date+'T12:00:00Z'))
+ const fallback=score.myCourt&&!court?'This court was decided by default.':!score.courtScores?.length?
+  'Only the team total is posted. Your captain can add court scores and players.':
+  'If you played, ask your captain to confirm your court.'
+ return `<section class="md-season md-final-score" aria-label="Final team score">
+  <div class="md-art"><img src="./brand/tennis/pennants-v2.webp" alt="">
+   <small>${outcome==='wins'?'Team win':outcome==='ties'?'Team tie':'Team loss'}<time datetime="${match.date}">${html(date)}</time></small>
+  </div>
+  <div data-winner="${outcome==='wins'}">${html(team)}<strong>${score.won}</strong></div>
+  <div data-winner="${outcome==='losses'}">${html(match.opponent)}<strong>${score.lost}</strong></div>
+ </section>
+ ${court?personalCourtHtml(entry,court):'<p>'+fallback+'</p>'}
+ ${canReview?'<button type="button" data-open-scorecard>Open my scorecard</button><p class="md-recap-note">Review your score in My Lab and plan your next practice.</p>':''}
+ ${courtScoreList(score.courtScores,score.courtPlayers)}`
+}
+
+// Match Day can finish while a player is watching. Stay in the same sheet,
+// without opening chat, marking messages read or loading captain drafts.
+export function mountFinalCourtRecap(host:HTMLElement,client:SupabaseClient,owner:string,room:TeamMatchRoom,fixture:string,
+ current:()=>boolean,openScorecard:(seed:CalendarScorecardSeed)=>void){
+ const active=()=>current()&&host.isConnected
+ let busy=false
+ async function refresh(previous?:TeamResultEntry){
+  if(!active()||busy)return
+  busy=true
+  status.textContent=previous?'Checking your court…':'Loading match recap…'
+  retry.hidden=true
+  body.replaceChildren()
+  try{
+   const response=await requestTeamResultResponse(client,owner,room,active,'team-results')
+   if(!active())return
+   const entry=readTeamResults(response.results).entries.find(item=>item.fixtureId===fixture)
+   if(!entry?.score){
+    status.textContent='This result isn’t available yet. Check again after your captain posts it.'
+    retry.hidden=false
+    return
+   }
+   const {score}=entry
+   const seed=myCourtScorecard(room.id,entry)
+   const unchanged=previous?.score?.revision===score.revision&&previous.score.myCourt===score.myCourt&&
+    previous.match.date===entry.match.date&&previous.match.opponent===entry.match.opponent
+   status.textContent=previous&&!unchanged?'Your court result changed. Review the latest score before continuing.':''
+   body.innerHTML=finalCourtHtml(room.teamName,entry,score,Boolean(seed))
+   body.querySelector('[data-open-scorecard]')?.addEventListener('click',()=>void refresh(entry))
+   if(unchanged&&seed&&active()&&!document.hidden)openScorecard(seed)
+  }catch(cause){
+   if(!active())return
+   status.textContent=cause instanceof TeamNextMatchError?cause.message:'Couldn’t load the match recap.'
+   retry.hidden=false
+  }finally{
+   busy=false
+   if(active()&&status.textContent)status.focus()
+  }
+ }
+ host.className='team-day md-final-recap'
+ host.innerHTML='<p role="status" tabindex="-1"></p><div data-recap-body></div><button type="button" class="secondary" data-retry-recap hidden>Try again</button>'
+ const status=host.querySelector<HTMLElement>('[role=status]')!
+ const body=host.querySelector<HTMLElement>('[data-recap-body]')!
+ const retry=host.querySelector<HTMLButtonElement>('[data-retry-recap]')!
+ retry.onclick=()=>void refresh()
+ void refresh()
+ return ()=>void refresh()
+}
+
 function teamResultsListHtml(owner:string,data:TeamResults,filter:ResultFilter,busy:boolean,canOpenPersonal:boolean,getDraft:(entry:TeamResultEntry)=>ScoreDraft|undefined,canAskCaptain:boolean,hasNotes:(entry:TeamResultEntry)=>boolean,free:boolean){
  const rows=data.entries.map((entry,index)=>({entry,index,court:myPlayedCourt(entry.score),draft:data.canEdit?getDraft(entry):undefined}))
  const mine=filter==='mine'
@@ -275,7 +344,7 @@ export async function requestTeamResultResponse(client:SupabaseClient,owner:stri
 }
 
 export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTeamRoom,current:()=>boolean,drafts:TeamScoreDraftSession,
- onClose:(message?:string,kind?:'score-question',reply?:TeamResultQuestionReply)=>void,canDraft:()=>boolean,onScheduleNext:(previous:ReviewedNextMatch)=>void,
+ onClose:(message?:string,kind?:'score-question',reply?:TeamResultQuestionReply,praise?:CaptainPraise)=>void,canDraft:()=>boolean,onScheduleNext:(previous:ReviewedNextMatch)=>void,
  openPersonal?:(seed:CalendarScorecardSeed,position:TeamResultsPosition)=>void,entry?:TeamResultsEntryPoint,canDraftQuestion?:()=>boolean,
  readQuestionReply?:(active:()=>boolean)=>Promise<TeamResultQuestionReply|undefined>,openPair?:(plan:PairPlan)=>void,
  openPractice?:(trigger:HTMLButtonElement,focus:string)=>{isOpen:()=>boolean;back:()=>void;dispose:()=>void}|undefined){
@@ -722,12 +791,26 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    }
    if(share){
     notice=''
+    const follow=!room.chatRoom&&(!fromChat||chatFixture===result.fixtureId)&&captainFollowUp(result.score,room,owner,!!openPractice&&!free)
     captainSheet=openCaptainShare(client,owner,active,'result',recap,()=>{
      captainSheet=undefined
      focus(postedResult?'[data-posted-result-share]':`[data-result-share="${latest.entries.indexOf(result)}"]`)
     },{roomId:room.id,teamName:room.teamName,leagueName:room.leagueName,flight:room.flight,fixtureId:result.fixtureId,revision},{
      draft:room.chatReady?draft:undefined,
      chatName:room.chatRoom?.name,
+     followUp:follow?{label:follow.label,open:()=>{
+      captainSheet=undefined
+      if(!active()||busy||data!==latest)return
+      if(postedResult?.fixtureId!==result.fixtureId||postedResult.revision!==revision)
+       postedResult={fixtureId:result.fixtureId,revision,scheduleNext:false,updated:corrected}
+      render()
+      const panel=dialog.querySelector<HTMLDetailsElement>('.captain-follow-up')
+      if(panel){
+       panel.open=true
+       panel.querySelector('summary')?.focus({preventScroll:true})
+       panel.scrollIntoView({block:'start'})
+      }
+     }}:undefined,
      record:latest.record,
      corrected,
      verify:async()=>{
@@ -798,6 +881,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
   const currentCourt=question&&questioned&&readTeamCourtScore(questioned.score?.courtScores?.[question.court-1])
   const questionMessage=question?.message?`<details class="team-result-court-list" data-question-message ${questionMessageExpanded?'open':''}><summary>Message details</summary><p class="chat-message-text">${html(question.message)}</p></details>`:''
   const unassigned=wrapUp?unassignedResultCourts(wrapUp.score):0
+  const follow=wrapUp?.score&&!room.chatRoom?captainFollowUp(wrapUp.score,room,owner,!!openPractice&&!free):undefined
   const status=`<p role="status" tabindex="-1" data-invite-feedback ${busy&&!data?'class="md-loading"':''}>${html(notice)}</p>`
   const chatStatus=fromChat&&!question&&!wrapUp&&!edit&&!pending&&Boolean(notice)
   dialog.innerHTML=`<header class="team-invite-heading team-results-heading"><span class="team-results-symbol" aria-hidden="true">${websiteUi.icons.tournaments}</span><div><span class="team-results-eyebrow">MATCH DAY</span><h2 tabindex="-1">Team results</h2></div></header>
@@ -819,6 +903,7 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    ${wrapUp?`<section class="team-result-completion" aria-labelledby="posted-result-title">
     ${status}<h3 id="posted-result-title">Match wrap-up</h3>
     <p><strong>${wrapUp.score!.won}–${wrapUp.score!.lost} on courts</strong> · ${html(resultChatMatchLabel(wrapUp.match))}</p>
+    ${!busy&&follow?follow.markup:''}
     ${captainStandouts(room.teamName,wrapUp)}
     ${unassigned?`<p>${unassigned} played ${unassigned===1?'court needs':'courts need'} players.</p>`:''}
     <div class="team-result-actions">
@@ -866,6 +951,36 @@ export function openTeamResults(client:SupabaseClient,owner:string,room:NativeTe
    ${!busy&&!edit?'<button type="button" class="secondary" data-result-load>Reload results</button>':''}
    <button type="button" class="secondary" data-result-close ${busy?'disabled':''}>Close</button>`
   dialog.querySelector<HTMLButtonElement>('[data-result-close]')!.onclick=close
+  const panel=dialog.querySelector<HTMLDetailsElement>('.captain-follow-up')
+  if(panel&&follow&&wrapUp?.score)bindCaptainFollowUp(panel,follow,async(button,praise)=>{
+   const current=()=>active()&&panel.isConnected&&!busy&&!captainSheet&&!practiceSheet?.isOpen()
+   if(!current())return
+   if(praise&&!canDraft())return 'Finish your current chat draft before starting a shout-out.'
+   const [latest,team]=await Promise.all([loadResults(),praise?.draft.mentions.length?
+    loadTeamRoom(client,owner,current,room):undefined])
+   if(!current())return
+   const row=latest.entries.find(e=>e.fixtureId===wrapUp.fixtureId)
+   if(!latest.canEdit||!row?.score||row.score.revision!==wrapUp.score?.revision){
+    data=latest;postedResult=null
+    notice=latest.canEdit?'The score changed. Review the latest result.':'Captain access is required for team follow-up.'
+    render();focus('[role="status"]',true);return
+   }
+   if(praise){
+    const verified=team?team.room:room
+    if(!verified||verified.id!==room.id||!canDraft())return 'Reopen your team to check chat access.'
+    const choice=captainFollowUp(row.score,verified,owner,false)?.choices.find(c=>c.number===praise.court)
+    const expected=praise.draft.mentions.length?choice?.tagged:{message:choice?.message,mentions:[]}
+    if(expected?.message!==praise.draft.message||JSON.stringify(expected.mentions)!==JSON.stringify(praise.draft.mentions))
+     return 'The court or team changed. Reopen team results.'
+    dispose();onClose(undefined,undefined,undefined,praise.draft)
+   }else{
+    const focus=follow.pick&&!free&&teamPracticeFocus(follow.pick.key)
+    if(!focus||!openPractice)return 'Practice planning is unavailable for this team.'
+    button.disabled=false
+    practiceSheet=openPractice(button,focus)
+    if(!practiceSheet)return 'Reopen your team to check practice access.'
+   }
+  })
   const bindPerformance=(sample:TeamResults)=>{
    const breakdown=dialog.querySelector<HTMLDetailsElement>('.season-performance')
    if(!breakdown||!sample.canEdit)return

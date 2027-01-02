@@ -543,6 +543,7 @@ function openGuest() {
 }
 
 function selectNavigation(screen:AppScreen,activeTab=currentTab(screen),keepPosition=false) {
+  calendarHighlights.stopTeamClock()
   // Reset before changing the screen styles. Scrolling afterward forces the
   // outgoing content to lay out under the incoming tab's styles.
   if(!keepPosition&&(window.scrollY||window.scrollX))window.scrollTo(0,0)
@@ -707,7 +708,7 @@ function launchUpdates(trigger:HTMLElement){
   }
   if(action.kind==='court-check-in'){
    const room={...action.scope,id:action.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
-   return openTeamCourtCheckIn(client,owner,room,active,()=>button.focus({preventScroll:true}),teamScoreDrafts,action.target)
+   return openTeamCourtCheckIn(client,owner,room,active,()=>button.focus({preventScroll:true}),teamScoreDrafts,action.target,matchRecapDestination(active))
   }
   if(action.kind==='coach-activity'){
    button.focus({preventScroll:true})
@@ -749,6 +750,13 @@ function guardNavigation(action:()=>void){
  const leave=()=>guardTeamNavigation(action)
  const leaveScorecard=()=>{if(personalMatchLog?.isActive())personalMatchLog.requestLeave(leave);else leave()}
  if(tiqAssessment?.isEditing())tiqAssessment.requestLeave(leaveScorecard);else leaveScorecard()
+}
+function matchRecapDestination(active:()=>boolean){
+ return {openScorecard:(scorecard:CalendarScorecardSeed)=>guardNavigation(()=>{
+  if(!active()||connection?.isSaving())return
+  calendarHighlights.clear()
+  void lab({scorecard})
+ })}
 }
 navigation.querySelector<HTMLButtonElement>('[data-screen="lab"]')!.onclick = () => {
  if(connection?.isSaving())return
@@ -1018,7 +1026,7 @@ const activityHandoff=createCoachActivityHandoff(activityIncoming,client,()=>ses
  labTeamMatch=openTeamCourtCheckIn(client,owner,room,current,()=>{
   labTeamMatch=null
   if(current())launchUpdates(updatesEntry)
- },teamScoreDrafts,action.target)
+ },teamScoreDrafts,action.target,matchRecapDestination(current))
  void updatesCounter.refresh()
 })
 const recapIncoming=document.createElement('aside')
@@ -1394,7 +1402,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         labTeamMatch=action==='lineup'
          ?openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{verifyCaptain,calendarSchedule:{revision:team.revision,nextMatch:team.match}})
          :openTeamCourtCheckIn(client,current.user.id,room,active,revision=>done(revision!==team.revision),teamScoreDrafts,
-          {fromLab:action,revision:team.revision})
+          {fromLab:action,revision:team.revision},matchRecapDestination(active))
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event,startNow)=>{
@@ -1853,6 +1861,7 @@ function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTa
   const ownerChanged=next?.user.id!==session?.user.id
  if(ownerChanged||!next)recapIncoming.hidden=true
   if(ownerChanged){
+    calendarHighlights.stopTeamClock()
     closeFirstWeek?.();closeFirstWeek=undefined;firstWeek.forget()
     calendarHighlights.clear();coachNextAssignment.clear();recentTraining=undefined;refreshLabTraining=undefined;linkedLabOwner=undefined;exploreSearch=undefined
     exploreLayout={}
@@ -1955,4 +1964,9 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 window.addEventListener('offline',()=>{mountedLab=undefined})
-window.addEventListener('online', () => {if(!document.hidden&&canRefreshLab())refreshVisibleLab()})
+window.addEventListener('online', () => {
+ // Keep the last schedule available offline. Never reuse it (or a failed
+ // offline read) when reconnecting, including after a modal closes.
+ calendarHighlights.expire()
+ if(!document.hidden&&canRefreshLab())refreshVisibleLab()
+})

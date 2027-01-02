@@ -20,6 +20,7 @@ type RecapActions = {
   verify:()=>Promise<string>
   draft?: (full:boolean)=>string
   chatName?: string
+  followUp?:{label:string;open:()=>void}
   corrected:boolean
 }
 
@@ -42,6 +43,7 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
     <div class="captain-head"><span aria-hidden="true">${lineup ? websiteUi.icons.leagues : websiteUi.icons.tournaments}</span>
       <small>${lineup ? 'Private draft' : actions?.corrected?'Updated result':'Final score'}</small><h2 tabindex="-1">${title}</h2></div>
     ${kind==='result'?`
+     ${actions.followUp?`<button type="button" class="secondary" data-team-follow-up>${html(actions.followUp.label)} <span aria-hidden="true">›</span></button>`:''}
      ${content.courts.length?`<div class="recap-choices" role="group" aria-label="Share details">
       <button type="button" data-recap="summary" aria-pressed="false">Summary</button>
       <button type="button" data-recap="courts" aria-pressed="true">All courts</button>
@@ -163,6 +165,9 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
   }
   const external=()=>message()+(link?.checked?'\n\n'+invite:'')
   const draft=actions?.draft
+  const follow=dialog.querySelector<HTMLButtonElement>('[data-team-follow-up]')
+  const followUp=actions?.followUp
+  if(follow&&followUp)follow.onclick=()=>handoff(follow,()=>{dispose();followUp.open()},'Couldn’t open team results.')
   if(team&&draft)team.onclick=()=>handoff(team,()=>report(draft(full)),'Couldn’t draft the team recap.')
   share.onclick=()=>handoff(share,async()=>{
     await Share.share({title,text:external(),dialogTitle:title})

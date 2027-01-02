@@ -3,8 +3,42 @@ import {backupComparison,coverOptions,coverRecord,kickoff,recordInsights,readine
 import type {TeamResults} from '../team-results-contract'
 import {recoveryPlan,recoveryHtml} from '../../mobile/src/lineup-recovery'
 import type {MatchDay} from '../team-match-day'
+import {ticketScore} from '../../mobile/src/team-day-center'
 const match={opponent:'Aces',date:'2026-12-17',time:'18:00',timeZone:'America/Chicago',facility:'Club'}
 const members=[{id:'a',name:'Alex'},{id:'b',name:'Ben'},{id:'c',name:'Chris'}]
+
+function scoreTicket(){
+ const lineup={version:'v',courts:[{format:'doubles' as const,players:['a','b']}],names:{a:'Alex',b:'Ben'}}
+ const snap={match:{...match,date:'2024-05-01'},revision:'r',lineup,arrivals:{own:null}}
+ const board:NonNullable<MatchDay['board']>={locations:[],reports:[],games:[],decisions:[],notice:null}
+ const day:MatchDay={captain:false,draft:false,reserves:[],requests:[],board,
+  progress:[{court:1,stamp:'s',phase:'playing',won:null,score:null}]}
+ return {snap,board,day}
+}
+it('limits a correction to the reporting player and points captains at pending scores only',()=>{
+ const {snap,board,day}=scoreTicket()
+ expect(ticketScore(day,snap,'a')).toEqual({court:1,label:'Report score',edit:true})
+ expect(ticketScore(day,snap,'c')).toBeUndefined()
+ board.reports.push({player:'b',court:1,returned:false,won:true,stamp:'s',score:'6-2, 6-2'})
+ expect(ticketScore(day,snap,'a')?.edit).toBe(false)
+ const captain={...day,captain:true}
+ expect(ticketScore(captain,snap,'c')).toEqual({court:1,label:'Review score',edit:false})
+ board.reports[0].returned=true
+ expect(ticketScore(day,snap,'a')).toBeUndefined()
+ expect(ticketScore(day,snap,'b')?.label).toBe('Correct score')
+ expect(ticketScore(captain,snap,'c')).toBeUndefined()
+})
+it('does not direct a player to report a future, paused, withdrawn or finished court',()=>{
+ const {snap,board,day}=scoreTicket()
+ expect(ticketScore(day,{...snap,match:{...match,date:'2099-04-10'}},'a')).toBeUndefined()
+ board.notice={reason:'weather',paused:'weather',mine:false,stamp:'n'}
+ expect(ticketScore(day,snap,'a')).toBeUndefined()
+ board.notice=null
+ day.requests.push({player:'b',offered:false,pending:false,stamp:'m',name:null})
+ expect(ticketScore(day,snap,'a')).toBeUndefined()
+ day.progress[0].phase='finished'
+ expect(ticketScore(day,snap,'a')).toEqual({court:1,label:'Your result',edit:false})
+})
 const results:TeamResults={canEdit:true,more:false,entries:[{fixtureId:'f',match,score:{revision:'r',won:1,lost:0,myCourt:1,courtScores:['6-3, 6-4'],courtPlayers:[[members[1],members[2]]]}}]}
 it('prioritizes a winning pair and never suggests the same reserve on two courts',()=>{
  const courts=[{players:['out']},{players:['c','out2']}]
