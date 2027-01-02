@@ -59,7 +59,7 @@ import {openPrivateTeam} from './private-team-view'
 import {openPlayerChats,playerChatsForAccount} from './player-chats-view'
 import type {PlayerChatInbox} from '../../lib/player-chats-contract'
 import {showConnectionUpdate,type ConnectionIntent} from './player-connection-cards'
-import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,type ChatInboxFilters} from './chat-inbox-order'
+import {chatInboxOrder,mountChatInboxOrder,teamChatVisibilityKey,teamInboxPlace,restoreTeamPlace,type ChatInboxFilters} from './chat-inbox-order'
 import {openCaptainInvites} from './captain-invite-view'
 import {chooseTeamGif} from './chat-gif-library-picker'
 import {chatGifPlayback} from './chat-gif-playback'
@@ -121,6 +121,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   firstPartyBuild&&initialScope?.joinedRoomId?{roomId:initialScope.joinedRoomId,focus:true}:null
  let createdTeam:{roomId:string;action:import('./private-team-view').TeamSetupAction}|null=null
  let inbox=!initialScope
+ let backToRow:ReturnType<typeof teamInboxPlace>
  let openPlansOnLoad=!firstPartyBuild&&entry?.view==='plans'
  let disposed=false,revision=0,selected:TeamScope|undefined=initialScope?{teamName:initialScope.teamName,leagueName:initialScope.leagueName,flight:initialScope.flight,...(initialScope.chatRoomId?{chatRoomId:initialScope.chatRoomId}:{})}:undefined,tab:'Match day'|'Conversation'|'Members'|'Captain'=!firstPartyBuild&&entry?.view==='match'?'Match day':!firstPartyBuild&&entry?.view==='captain'?'Captain':'Conversation',snapshot:NativeTeamData|null=null
  const inboxFilter:ChatsInboxFilter={query:'',unreadOnly:false,filtersOpen:false}
@@ -645,8 +646,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     ?chatsLoadingHtml()
     :firstPartyBuild&&selected&&!entry?
      `<header class="room-opening"><h1 tabindex="-1">${html(selected.teamName)}</h1><p role="status">Opening team chat…</p></header>
-      <div class="inbox-loading" aria-hidden="true"><div></div><div></div></div>`
+      <div class="inbox-loading" aria-hidden="true"><div></div><div></div></div>
+      <button type="button" class="secondary" data-cancel-room>Back to Chats</button>`
     :`<h1 tabindex="-1">${entry?html(selected?.teamName||'Team'):'Chats'}</h1><p role="status">Loading your linked team…</p>`
+   const cancel=app.querySelector<HTMLButtonElement>('[data-cancel-room]')
+   if(cancel)cancel.onclick=()=>{if(valid()&&version===revision)openInbox()}
    if(entry){const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='Back to Compete';back.onclick=entry.back;app.append(back);app.querySelector<HTMLElement>('h1')?.focus()}
   }
   try{
@@ -728,7 +732,15 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   if(!valid()||safetyView?.isOpen()||roomPicker?.isOpen()||draft.pending||draft.sending||busy||photoChoosing||matchActions.pending||matchActions.sending||muteSending||(availabilityView?.isOpen() || pollView?.isOpen()) || practicesView?.isOpen()||fixturesView?.isOpen()||historySearch?.isOpen()||matchReview?.isOpen()||matchShare?.isOpen()||teamDialog?.isOpen()||messageView?.isOpen()||linkView?.isOpen()||announcementView?.isOpen()||postEditor?.isOpen()||photoDialog||mentionDialog)return
   if((draft.text.trim()||draft.photo)&&!window.confirm('Return to Chats? Your unfinished message will be discarded.'))return
   if(entry){entry.back();return}
-  freshDraft();inbox=true;render()
+  freshDraft();inbox=true
+  if(!snapshot){
+   // The user went back before the room arrived. Supersede that request now.
+   selected=undefined
+   returnToResults=undefined
+   void load()
+   return
+  }
+  render()
   if(firstPartyBuild)void alerts?.onVisit()
  }
  // Expanding the brief, growing a draft and opening the keyboard can all
@@ -767,7 +779,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   document.body.classList.toggle('native-chat-conversation',!inbox&&Boolean(snapshot.room)&&tab==='Conversation')
   gifs.clear()
   captainView?.dispose();captainView=null
-  const oldList=app.querySelector<HTMLElement>('.team-conversation')
+  const oldList=inbox?null:app.querySelector<HTMLElement>('.team-conversation')
   if(oldList)historyScroll=oldList.scrollTop
   const oldTop=oldList?.getBoundingClientRect().top || 0,oldFirst=oldList?Array.from(oldList.querySelectorAll<HTMLElement>('[data-chat-message]')).find(child=>!child.hidden&&child.getBoundingClientRect().bottom>oldTop+1):undefined
   const anchor=oldFirst?{id:oldFirst.dataset.chatMessage,delta:oldFirst.getBoundingClientRect().top-oldTop}:null
@@ -777,6 +789,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    coachInbox.mount(app.querySelector<HTMLElement>('[data-coach-chats]')!)
    const openTeam=(choice:TeamScope,tools=false)=>{
     if(!valid()||!inbox)return
+    backToRow=firstPartyBuild&&!tools?teamInboxPlace(app,choice):undefined
     freshDraft();inbox=false;selected={teamName:choice.teamName,leagueName:choice.leagueName,flight:choice.flight,
      ...(choice.chatRoomId?{chatRoomId:choice.chatRoomId}:{})};tab='Conversation'
     const requested=load()
@@ -882,8 +895,11 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    }
    const restore=chatFilters.returnToTools
    delete chatFilters.returnToTools
+   const place=backToRow
+   backToRow=undefined
    const tool=restore&&Array.from(app.querySelectorAll<HTMLButtonElement>('[data-organized-tools]')).find(button=>button.dataset.focusKey===restore)
    if(tool)tool.focus()
+   else if(place&&restoreTeamPlace(app,place))return
    else app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
    return
   }

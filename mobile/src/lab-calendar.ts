@@ -311,7 +311,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
      }else if(scheduleFirst)list.after(focus)
      else host.before(focus)
     }
-    const count=day.length?day.length+(day.length===1?' event today':' events today'):pending.length?'No more events today':'Open day'
+    const count=day.length?day.length+(day.length===1?' event today':' events today'):pending.length?'Plan your week':'Open day'
     state.textContent=[incomplete?'Some dates unavailable':count,pending.length>1?pending.length+' replies due':''].filter(Boolean).join(' · ')
     const reply=preview&&needsCalendarReply(preview)
     previewButton.hidden=!preview
@@ -319,10 +319,10 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     previewButton.replaceChildren()
     previewButton.onclick=null
     if(preview){
-     const {when}=highlightDateParts(preview,now)
-     const label=!reply?'Next match':replyLabel?'Also needs a reply':pending.length===1?'1 reply due':'Review & reply'
+     const match=preview.kind==='match'||confirmedMatches.has(preview.id)
+     const label=!reply?(match?'Next match':'Up next'):replyLabel?'Also needs a reply':pending.length===1?'1 reply due':'Review & reply'
      previewButton.innerHTML='<span><small>'+html(label)+'</small><strong>'+html(preview.title)+'</strong>'+
-      '<span>'+html(when)+'</span>'+timing(preview)+'</span><span aria-hidden="true">›</span>'
+      '<span>'+html(highlightDateDetails(preview,now))+'</span>'+timing(preview)+'</span><span aria-hidden="true">›</span>'
      previewButton.onclick=()=>{
       if(!active()||!previewButton.isConnected||previewButton.hidden)return
       previewButton.focus({preventScroll:true})

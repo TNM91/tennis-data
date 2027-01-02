@@ -51,6 +51,22 @@ body[data-screen=lab] #app .lab-today button[data-agenda-preview]:not([hidden]){
 .lab-today [data-agenda-preview] strong {font-size:1rem;color:#f6faff;letter-spacing:-.015em}
 .lab-today [data-agenda-preview]>span:last-child {font-size:1.5rem;text-align:center;color:#b5d6f8}
 .lab-today [data-agenda-preview] .reply-timing {color:#ffd08a;font-weight:650}
+.lab-today [data-agenda-preview]>span:first-child{overflow-wrap:anywhere}
+.lab-today [data-agenda-preview]:not([data-today-replies]) small{color:#a3daff}
+/* Keep an open day's drill readable even when the player's cue spans several lines. */
+body[data-screen=lab] .lab-today:not(:has([data-today-replies]:not([hidden]))) .daily-focus[data-mode=training]{
+ background:radial-gradient(ellipse at top right,#1b498b66,transparent 70%),linear-gradient(135deg,#112d51,#081a31);
+ border-color:#40648b
+}
+body[data-screen=lab] .lab-today .daily-focus[data-mode=training] .daily-copy>small{
+ display:flex;align-items:center;gap:8px;letter-spacing:.095em;color:#ade1ff
+}
+body[data-screen=lab] .daily-focus[data-mode=training] .daily-copy>small:not(:empty)::before{
+ content:"";flex:none;width:4px;height:1em;border-radius:1px;background:var(--premium-lime);transform:skew(-16deg)
+}
+body[data-screen=lab] .daily-focus[data-mode=training] .daily-copy>strong{
+ font-size:1.25rem;line-height:1.22;letter-spacing:-.025em;text-wrap:balance
+}
 body[data-screen=lab] #app .lab-today .daily-actions[data-open-day] button {grid-column:auto}
 body[data-screen=lab] #app .lab-today :is([data-agenda-preview],[data-today-replies],.daily-actions button):focus-visible {
  outline:2px solid var(--premium-ice);outline-offset:2px

@@ -560,6 +560,15 @@ function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
   accountEntry.hidden=false
   headerActions.hidden=false
   document.body.dataset.screen=screen
+  // Only these screens display the atmospheric layer. Keep the two full-size
+  // PNGs out of the launch path, even in WebViews that ignore lazy loading.
+  if(screen==='coach'||screen==='following'||screen==='matchup'){
+    const selector=screen==='coach'?'.app-brand-watermark[data-art]':'.app-atmosphere img[data-art]'
+    document.querySelectorAll<HTMLImageElement>(selector).forEach(image=>{
+      image.src=image.dataset.art!
+      delete image.dataset.art
+    })
+  }
   if(session)void openingPreferences(session.user.id).remember(activeTab as 'lab'|'teams'|'explore'|'compete'|'more').catch(()=>{})
   navigation.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
     if (button.dataset.screen === activeTab) button.setAttribute('aria-current','page')

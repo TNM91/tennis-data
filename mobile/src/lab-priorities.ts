@@ -20,9 +20,12 @@ export function agendaStart(item:CalendarOccurrence){
 // cross-zone matches. Dates without times follow known starts on the same day.
 export function labPriorities(remaining:CalendarOccurrence[],now:Date,confirmedMatches:ReadonlySet<string>){
  const local=localCalendarDate(now)
+ const venueDays=new Map<string,string>()
  const current=remaining.filter(item=>!declinedDate(item)).map(item=>{
   const start=agendaStart(item)
-  const today=item.date===(item.timeZone?todayDateKey(now,item.timeZone):local)
+  const zone=item.timeZone
+  if(zone&&!venueDays.has(zone))venueDays.set(zone,todayDateKey(now,zone))
+  const today=item.date===(zone?venueDays.get(zone):local)
   const order=Number.isFinite(start)||today?start:Date.parse(item.date+'T23:59:59')
   return {item,order,today}
  }).sort((a,b)=>Number(b.today)-Number(a.today)||a.order-b.order)
@@ -30,9 +33,12 @@ export function labPriorities(remaining:CalendarOccurrence[],now:Date,confirmedM
  const items=current.map(row=>row.item)
  const pending=items.filter(needsCalendarReply)
  // A waitlist place is worth checking but shouldn't cover up a court commitment.
- const lead=day.find(item=>!item.readiness.startsWith('Waitlist'))??day[0]??items[0]
+ const lead=day.find(item=>!item.readiness.startsWith('Waitlist'))??day[0]??pending[0]??items[0]
+ // An unanswered invite can lead on an open day. Keep the earlier booking
+ // visible, and put any further requests in the expandable agenda.
+ const earlier=!day.length&&lead!==items[0]?items[0]:undefined
  // Team Match Day already has its own lineup and check-in strip.
- const preview=pending.find(item=>item!==lead)??(lead?.kind==='match'||lead?.source==='competition'?undefined:
+ const preview=earlier??pending.find(item=>item!==lead)??(lead?.kind==='match'||lead?.source==='competition'?undefined:
   items.find(item=>item.source==='personal'&&item.kind==='match'||
    item.source==='competition'&&confirmedMatches.has(item.id)||
    item.source==='team'&&item.kind==='match'&&item.readiness==='In'))

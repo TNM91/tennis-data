@@ -11,6 +11,15 @@ function slot(id:string, changes:Partial<CalendarOccurrence>={}):CalendarOccurre
 const plan=(items:CalendarOccurrence[],matches:string[]=[])=>labPriorities(items,now,new Set(matches))
 
 describe('My Lab court priorities',()=>{
+ it('surfaces a reply on an open day while keeping the earlier booking accessible',()=>{
+  const booking=slot('practice',{date:'2026-12-19',kind:'practice'})
+  const invite=slot('away',{date:'2026-12-20',readiness:'No reply yet'})
+  const second=slot('home',{date:'2026-12-21',readiness:'No reply yet'})
+  expect(plan([second,booking,invite])).toMatchObject({lead:invite,preview:booking,extras:[second],openDay:false})
+  const accepted={...invite,readiness:'In'}
+  expect(plan([accepted,booking])).toMatchObject({lead:booking,preview:accepted,pending:[],extras:[],openDay:true})
+  expect(plan([invite,booking,slot('today')]).lead?.id).toBe('today')
+ })
  it('orders actual court starts across venues, with an untimed event last',()=>{
   const east=slot('east',{time:'17:00',timeZone:'America/New_York'})
   const west=slot('west',{time:'16:00',timeZone:'America/Los_Angeles'})

@@ -1116,7 +1116,8 @@ export function openPlayerChats(
       ${initial.browser?'':`<h3 class="player-chat-room-members-title">${managed?'Message safety':'Chat members'}</h3>`}<ul aria-label="Chat members">${names}</ul>
       ${value.group&&!managed?simpleButton(value.manage?'Delete group':'Leave group','data-player-leave'):''}</details>
       ${value.more?simpleButton('Load earlier messages','data-player-earlier'):''}
-      <ol class="player-chat-messages" role="list" aria-label="Messages" tabindex="0">${messages||'<li>Start the conversation.</li>'}</ol>
+      <ol class="player-chat-messages" role="list" aria-label="Messages" tabindex="0">${messages||(initial.browser?'<li>Start the conversation.</li>':
+       `<li class="conversation-start"><img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="" decoding="async"><strong>Start the conversation.</strong><span>${value.group?'Ask who’s free and pick a court.':'Say hello or suggest a time to hit.'}</span></li>`)}</ol>
       ${invitedPlayer&&practiceInvite?attachedPractice(practiceInvite.share(invitedPlayer,includeClub)):''}
       <form data-player-send><label for="player-chat-message"${initial.browser?'':' class="sr-only"'}>Message</label><textarea id="player-chat-message" name="body" required maxlength="2400" ${initial.browser?'rows="2"':'rows="1" placeholder="Message…"'}>${html(draft)}</textarea>
       <button type="submit"${!initial.browser&&!draft.trim()?' disabled':''}>${initial.browser?'Send':chatSheetButtonIcon('send')+'<span class="sr-only">Send</span>'}</button></form>`

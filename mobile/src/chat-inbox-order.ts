@@ -47,6 +47,34 @@ function recentActivityTime(value:string|undefined,today:Date,yesterday:Date){
 export const teamInboxKey = (scope: TeamScope) => JSON.stringify(['team',scope.teamName,scope.leagueName,scope.flight])
 export const playerInboxKey = (id: string) => 'chat:'+id
 export const teamRoomInboxKey = (id: string) => 'team-chat:'+id
+
+// Keep the return point in this visit only. Never retain the old DOM, previews,
+// messages or a roster snapshot when the app rechecks access to a room.
+type InboxPlace={key:string;top:number;channel:boolean}
+function inboxButtons(host:HTMLElement,key:string){
+  return Array.from(host.querySelectorAll<HTMLButtonElement>('[data-organized-open],[data-open-team-chat]'))
+    .filter(button=>button.dataset.focusKey===key)
+}
+export function teamInboxPlace(host:HTMLElement,scope:TeamScope):InboxPlace|undefined{
+  const key=scope.chatRoomId?teamRoomInboxKey(scope.chatRoomId):teamInboxKey(scope)
+  const button=inboxButtons(host,key).find(b=>b.getClientRects().length)
+  if(button)return {key,top:button.getBoundingClientRect().top,channel:!!button.closest('.chats-team-channels')}
+}
+export function restoreTeamPlace(host:HTMLElement,place:InboxPlace){
+  const rows=inboxButtons(host,place.key)
+  if(place.channel){
+    const drawer=rows.find(row=>row.closest('.chats-team-channels'))?.closest<HTMLDetailsElement>('details')
+    if(drawer&&!drawer.closest('[hidden]'))drawer.open=true
+  }
+  const button=rows.find(b=>b.getClientRects().length)
+  if(!button)return false
+  button.focus({preventScroll:true})
+  const bottom=document.querySelector('.app-navigation')?.getBoundingClientRect().top??innerHeight
+  const rect=button.getBoundingClientRect()
+  const top=Math.max(12,Math.min(place.top,bottom-rect.height-12))
+  window.scrollBy(0,rect.top-top)
+  return true
+}
 export const teamChatVisibilityKey=(scope:TeamScope)=>scope.chatRoomId?teamRoomInboxKey(scope.chatRoomId):privateTeamRoomId(scope.leagueName)?teamRoomInboxKey(privateTeamRoomId(scope.leagueName)):teamInboxKey(scope)
 export const coachInboxKey = (id: string) => 'coach:'+id
 
@@ -156,6 +184,10 @@ export function mountChatInboxOrder(
     searchSubtitle:['General',teamLeagueLabel(team),team.flight].filter(Boolean).join(' · '),icon:team.teamLogoUrl,
     team,open:()=>openTeam(team),
   }))
+  teamRows.forEach((row,index)=>{
+    const button=row.querySelector<HTMLButtonElement>('[data-open-team-chat]')
+    if(button&&teamEntries[index])button.dataset.focusKey=teamEntries[index].key
+  })
   let players: Entry[] = []
   let teamChats: Entry[][] = []
   let playerRequest:Promise<void>|null = null

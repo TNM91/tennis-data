@@ -58,12 +58,12 @@ export function nearbySectionsHtml(guest:boolean){
    </header>
    <div class="play-shortcuts">
     <button class="secondary" type="button" data-nearby-invite aria-haspopup="dialog" aria-labelledby="explore-hit" aria-describedby="explore-hit-caption">
-     <img src="./brand/tennis/timing-v1.webp" width="1200" height="400" alt="" loading="lazy" decoding="async">
+     <img src="./brand/tennis/timing-v1.webp" width="1200" height="400" alt="" decoding="async">
      <strong id="explore-hit">Invite to hit</strong>
      <span id="explore-hit-caption">Share a time and club</span>
     </button>
     <button class="secondary" type="button" data-nearby-players${guest?'':' aria-haspopup="dialog"'} aria-labelledby="explore-connect" aria-describedby="explore-connect-caption">
-     <img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="" loading="lazy" decoding="async">
+     <img src="./brand/tennis/bench-v2.webp" width="1200" height="400" alt="" decoding="async">
      <strong id="explore-connect">Connect</strong>
      <span id="explore-connect-caption">${guest?'Sign in to add players':'Chat or add a player'}</span>
     </button>

@@ -37,6 +37,21 @@ dialog.native-chat-sheet.player-chats-dialog.player-chat-room-sheet[open]{paddin
 .player-chat-room-sheet .player-chat-options:not([open]){margin-block:0}
 .player-chat-room-sheet .player-chat-options>summary{padding-block:6px;align-content:center}
 .player-chat-room-sheet .player-chat-content ol.player-chat-messages{margin-block:6px}
+.player-chat-room-sheet .player-chat-content ol.player-chat-messages:has(.conversation-start){container:quiet-chat / size}
+.player-chat-room-sheet .player-chat-messages>li.conversation-start:not(.player-chat-post){
+ padding:0;inline-size:min(100%,20rem);color:#c5ddf8;line-height:1.45;font-size:.9375rem;text-wrap:balance
+}
+.conversation-start strong{display:block;font-size:1.0625rem;color:#f6faff}
+.conversation-start img{display:none}
+@container quiet-chat (height < 7rem){
+ .conversation-start span{display:none}
+}
+@container quiet-chat (height >= 15rem){
+ .conversation-start img{
+  display:block;width:100%;height:auto;margin:0 auto 14px;border-radius:16px;
+  box-shadow:0 0 0 1px #88bfff30
+ }
+}
 .player-chat-room-sheet .player-chat-content [data-player-send] {padding-top:8px;gap:6px;align-items:end}
 .player-chat-room-sheet .player-chat-content [data-player-send]>textarea {
  min-block-size:48px;max-block-size:min(24dvh,144px);field-sizing:content;

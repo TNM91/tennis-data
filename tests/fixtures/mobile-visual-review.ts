@@ -374,6 +374,8 @@ export function registerNativeVisualReview(setFirstPartyProfile:(page:Page)=>Pro
    await start('player-chat=1&chat-inbox-search=1')
    await tab('Explore')
    await expect(page.locator('.explore-other-events [data-nearby-leagues]')).toBeVisible()
+   await expect(page.locator('.play-shortcuts img')).toHaveCount(2)
+   await page.locator('.play-shortcuts img').evaluateAll(images=>Promise.all(images.map(img=>(img as HTMLImageElement).decode())))
    await capture('explore')
    await tab('Chats')
    await expect(page.getByRole('searchbox',{name:'Search chats'})).toBeVisible()
