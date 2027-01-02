@@ -2,7 +2,7 @@ import {privatePracticesHeader,practicesWarning,readCalendarPractices} from '../
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {practiceCompletionHeader,readPracticeCompletionSummary,type PracticeCompletionSummary} from '../../lib/practice-completion-contract'
 import {CapacitorHttp,type HttpOptions,type HttpResponse} from '@capacitor/core'
-import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,readSeasonMatches,seasonHeader,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
+import {calendarObject as obj,calendarText as text,calendarId as id,calendarDate as date,calendarRevision as revision,calendarRange,calendarDraft,readCalendarCompetitionView,readCalendarTeamMatches,readSeasonMatches,matchDayHeader,type CalendarTeamMatch,seasonHeader,calendarTeamMatchesHeader,TEAM_MATCH_DATES_UNAVAILABLE,CHAT_HIT_DATES_UNAVAILABLE,type CalendarRange,type NativeCalendar,type CalendarIntent} from '../../lib/native-calendar-contract'
 import type {PlayerCalendarItem} from '../../lib/player-calendar-items'
 import {weeklySkipTimes} from './calendar-skips'
 import type {PlayerCompetitionScheduleEvent} from '../../lib/player-competition-schedule'
@@ -56,6 +56,11 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
   try{seasonMatches=readSeasonMatches(r.seasonMatches,range)}
   catch{warnings.push(TEAM_MATCH_DATES_UNAVAILABLE)}
  }
+ let startedTeamMatches:NativeCalendar['startedTeamMatches']
+ if(firstPartyBuild&&r.startedTeamMatches!==undefined){
+  try{startedTeamMatches=readCalendarTeamMatches(r.startedTeamMatches,range)}
+  catch{warnings.push(TEAM_MATCH_DATES_UNAVAILABLE)}
+ }
  let teamMatches:NativeCalendar['teamMatches']
  if(firstPartyBuild&&r.teamMatches!==undefined){
   try{teamMatches=readCalendarTeamMatches(r.teamMatches,range)}
@@ -79,17 +84,17 @@ export function readCalendar(value:unknown,owner:string,range:CalendarRange):Nat
    practices=parsed
   }catch{warnings.push(practicesWarning)}
  }
- return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(seasonMatches?{seasonMatches}:{}),...(teamMatches?{teamMatches}:{}),...(chatHits?{chatHits}:{}),...(groupPractices?{groupPractices}:{})}
+ return {owner,range,personal,competitions,coach,warnings,...(practices?{practices}:{}),...(warnings.includes(practicesWarning)?{practicesUnavailable:true}:{}),...(seasonMatches?{seasonMatches}:{}),...(teamMatches?{teamMatches}:{}),...(startedTeamMatches?{startedTeamMatches}:{}),...(chatHits?{chatHits}:{}),...(groupPractices?{groupPractices}:{})}
 }
 export class CalendarRequestFault extends Error{constructor(public status:number,message:string){super(message)}}
-export async function calendarRequest(client:SupabaseClient,owner:string,current:()=>boolean,query:Record<string,string>={},intent?:CalendarIntent,send:(o:HttpOptions)=>Promise<HttpResponse>=o=>intent?CapacitorHttp.post(o):CapacitorHttp.get(o)){
+export async function calendarRequest(client:SupabaseClient,owner:string,current:()=>boolean,query:Record<string,string>={},intent?:CalendarIntent,send:(o:HttpOptions)=>Promise<HttpResponse>=o=>intent?CapacitorHttp.post(o):CapacitorHttp.get(o),includeMatchDay=false){
  const own=async()=>{const {data,error}=await client.auth.getSession();if(error||!current()||data.session?.user.id!==owner||!data.session.access_token)throw Error('Sign in again to open your calendar.');return data.session}
  const session=await own()
  const endpoint=firstPartyBuild?'https://www.tenaceiq.com/api/mobile/first-party/calendar':'https://www.tenaceiq.com/api/mobile/calendar'
  const headers:Record<string,string>={Authorization:'Bearer '+session.access_token,'Cache-Control':'no-store',[calendarPracticeFocusHeader]:String(calendarPracticeFocusVersion)}
  if(firstPartyBuild){headers[practiceCompletionHeader]='1';headers[leagueSubCalendarHeader]='1'}
  if(intent)headers['Content-Type']='application/json'
- else if(firstPartyBuild&&query.from&&query.to){headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1';headers[groupPracticesHeader]='1'}
+ else if(firstPartyBuild&&query.from&&query.to){if(includeMatchDay)headers[matchDayHeader]='1';headers[calendarTeamMatchesHeader]='1';headers[seasonHeader]='1';headers[chatHitsHeader]='1';headers[privatePracticesHeader]='1';headers[groupPracticesHeader]='1'}
  const result=await send({url:endpoint+(Object.keys(query).length?'?'+new URLSearchParams(query):''),headers,...(intent?{data:intent}:{}),webFetchExtra:{cache:'no-store'},disableRedirects:true,responseType:'json',connectTimeout:12000,readTimeout:30000})
  await own()
  const r=obj(result.data)
@@ -141,6 +146,12 @@ export function chatHitOccurrence(hit:CalendarChatHit):CalendarOccurrence|undefi
    kind:'practice',title:'Hit with '+hit.partner,date:hit.date,time:hit.time,location:hitVenue(club.name,hit)+' · '+club.destination,
    detail:'Hitting plan',recurring:false,readiness:'Confirmed'}
 }
+export function teamMatchOccurrence({roomId,match,scope}:CalendarTeamMatch):CalendarOccurrence{
+ return {
+  key:'team-match:'+roomId,id:roomId,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,
+  time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,readiness:'Scheduled',
+ }
+}
 export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[]{
  const entries:CalendarOccurrence[]=[]
  // Show just the exception on its date. Keep the unavailable occurrence for
@@ -183,10 +194,7 @@ export function calendarOccurrences(calendar:NativeCalendar):CalendarOccurrence[
   time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,
   readiness:choice?({in:'In',out:'Out',maybe:'Maybe'})[choice]:'No reply yet',
  })
- for(const {roomId,match,scope} of calendar.teamMatches||[])entries.push({
-  key:'team-match:'+roomId,id:roomId,source:'team',kind:'match',title:`${scope.teamName} vs ${match.opponent}`,date:match.date,
-  time:match.time,timeZone:match.timeZone,location:match.facility,detail:teamLeagueLabel(scope),recurring:false,readiness:'Scheduled',
- })
+ for(const team of calendar.teamMatches||[])entries.push(teamMatchOccurrence(team))
  for(const p of calendar.practices||[])entries.push({key:'team-practice:'+p.id,id:p.id,source:'team',title:p.title,date:p.date,time:p.time,endTime:p.endTime,teamStatus:p.status,location:p.location,detail:[p.scope.teamName,teamLeagueLabel(p.scope),p.scope.flight,p.status==='confirmed'?'Scheduled':p.status[0].toUpperCase()+p.status.slice(1)].filter(Boolean).join(' · '),kind:'practice',recurring:false,readiness:p.status==='cancelled'?'Cancelled':p.status==='completed'?'Completed':({in:'In',out:'Out',maybe:'Maybe',unanswered:'No reply yet',waitlist:'Waitlist'}[p.response])+(p.captainConfirmed?' · Captain-confirmed':'')})
  return entries.sort((a,b)=>(a.date+'T'+(a.time||'00:00')+a.title).localeCompare(b.date+'T'+(b.time||'00:00')+b.title))
 }

@@ -7,9 +7,10 @@ import type {ConnectionIntent} from './player-connection-cards'
 export function savedPlayerMatches(host:HTMLElement,words:(value:string)=>string[],
  open:(intent:ConnectionIntent,trigger:HTMLButtonElement)=>void){
  type Player={id:string;name:string;search:string;favorite:boolean;invite?:string}
- let players:Player[]=[],last='',previousQuery='',count=0
+ const firstPage=3,batch=12
+ let players:Player[]=[],last='',previousQuery='',limit=firstPage,count=0,dirty=false
  function update(inbox:PlayerChatInbox|null){
-  previousQuery=''
+  dirty=true
   const favorites=new Set(inbox?.connections?.cards.filter(card=>card.favorite).map(card=>card.id))
   const invites=new Map<string,string>()
   for(const item of inbox?.connections?.history??[]){
@@ -21,9 +22,19 @@ export function savedPlayerMatches(host:HTMLElement,words:(value:string)=>string
  }
  function show(query:string[]){
   const key=JSON.stringify(query)
-  if(previousQuery===key)return count
+  if(previousQuery===key&&!dirty)return count
+  if(previousQuery!==key)limit=firstPage
+  dirty=false
   previousQuery=key
-  const matches=query.length?players.filter(player=>query.every(word=>player.search.includes(word))):[]
+  // Prefer complete names and word starts. Keep favorites first within a tie.
+  const term=query.join(' ')
+  const exact:Player[]=[],prefix:Player[]=[],partial:Player[]=[]
+  if(term)for(const player of players){
+   if(player.search===term)exact.push(player)
+   else if(query.every(word=>player.search.startsWith(word)||player.search.includes(' '+word)))prefix.push(player)
+   else if(query.every(word=>player.search.includes(word)))partial.push(player)
+  }
+  const matches=[...exact,...prefix,...partial]
   count=matches.length
   host.hidden=!matches.length
   const list=(people:Player[])=>'<ul role="list">'+people.map(person=>{
@@ -32,9 +43,19 @@ export function savedPlayerMatches(host:HTMLElement,words:(value:string)=>string
     ${teamChatAvatarHtml(person.name)}<span><strong><bdi>${name}</bdi></strong><small>${person.favorite?'★ Favorite · ':''}Message</small></span></button>
     <button type="button" class="secondary" data-plan-saved aria-label="Plan a hit with ${name}" aria-haspopup="dialog">Plan a hit</button></li>`
   }).join('')+'</ul>'
-  const markup=matches.length?`<h3>Saved players</h3>${list(matches.slice(0,3))}
-   ${matches.length>3?`<details><summary>Show ${matches.length-3} more</summary>${list(matches.slice(3))}</details>`:''}`:''
+  const remaining=count-limit
+  const markup=count?`<h3>Saved players</h3>${list(matches.slice(0,limit))}
+   ${remaining>0?`<button type="button" class="secondary search-more" data-more-players>Show ${Math.min(remaining,batch)} more ${remaining===1?'player':'players'}</button>`:''}`:''
   if(last!==markup){host.innerHTML=markup;last=markup}
+  const more=host.querySelector<HTMLButtonElement>('[data-more-players]')
+  if(more)more.onclick=()=>{
+   if(!more.isConnected||!host.contains(more))return
+   const next=limit
+   limit+=batch
+   dirty=true
+   show(query)
+   host.querySelectorAll<HTMLButtonElement>('[data-message-saved]')[next]?.focus()
+  }
   host.querySelectorAll('li').forEach((row,index)=>{
    const {id,invite}=matches[index]
    for(const button of row.querySelectorAll('button')){

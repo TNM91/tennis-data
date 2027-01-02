@@ -328,7 +328,18 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   }
   log.scrollIntoView({block:'nearest'})
  }
+ // Calendar and player data can settle together. Paint the schedule and
+ // direct actions immediately, folding the remaining reads into one frame.
+ let pendingFrame:number|undefined
+ const schedulePaint=()=>{
+  if(!ready||pendingFrame!==undefined||!active()||!host.isConnected)return
+  pendingFrame=requestAnimationFrame(()=>{
+   pendingFrame=undefined
+   paint()
+  })
+ }
  const paint=()=>{
+  if(pendingFrame!==undefined){cancelAnimationFrame(pendingFrame);pendingFrame=undefined}
   if(!ready||!active()||!host.isConnected)return
   const index=Math.max(0,events.findIndex(e=>e.key===selected))
   const item=events[index]
@@ -548,13 +559,13 @@ export function mountDailyFocus(host:HTMLElement,owner:string,active:()=>boolean
   // A second, unconfirmed match on the same day can make a saved focus ambiguous.
   upcoming:()=>ahead,
   practiceForMatch,
-  coachWork:(work:TrainingCoachWork|null)=>{coachWork=work??undefined;paint()},
-  assessment:(focus?:AssessmentFocus,links?:readonly TiqCoach[])=>{assessment=focus;coaches=links??[];paint()},
-  training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;paint()},
+  coachWork:(work:TrainingCoachWork|null)=>{coachWork=work??undefined;schedulePaint()},
+  assessment:(focus?:AssessmentFocus,links?:readonly TiqCoach[])=>{assessment=focus;coaches=links??[];schedulePaint()},
+  training:(summary:ReturnType<typeof todayTraining>|undefined)=>{training=summary;schedulePaint()},
   refreshGoal:()=>{if(displayed){weekProgress(displayed);paintGoal()}else paint()},
   refreshGamePlan:paint,
   skipDebrief:(id:string)=>{dismissed=id;paint()},
-  scores:(cards:readonly Card[],cutoff='')=>{rows=cards;scoreCutoff=cutoff;paint()},
+  scores:(cards:readonly Card[],cutoff='')=>{rows=cards;scoreCutoff=cutoff;schedulePaint()},
   schedule:(day:CalendarOccurrence[],open:(button:HTMLButtonElement,event:CalendarOccurrence)=>void,free=false,teamKey?:string,upcoming:CalendarOccurrence[]=[],lead?:{key:string;button:HTMLButtonElement})=>{
    ahead=upcoming
    leadMatch=lead

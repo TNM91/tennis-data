@@ -6313,6 +6313,76 @@ test('named team chats open the team plan and keep the practice card in the sele
  await bounded(page)
 })
 
+test('Chats finds players in a full contact list without another read',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.goto(origin+'/?player-chat=1&chat-hit=1&chat-inbox-search=1')
+ await page.evaluate(()=>Object.assign(Reflect.get(window,'inboxActivityFixture'),{extraContacts:99,extraRooms:99}))
+ await page.locator('.preview-controls').evaluateAll(elements=>elements.forEach(el=>el.setAttribute('hidden','')))
+ await page.locator('.app-navigation [data-screen=teams]').click()
+ const box=page.locator('[data-chats-find]')
+ const saved=box.locator('.chat-player-matches')
+ const search=page.locator('#chat-inbox-search')
+ await expect(page.locator('[data-chats-players]')).toContainText('Practice group 99')
+ const reads=await requestCount(page)
+ await search.fill('a')
+ await expect(box.getByRole('status')).toContainText('100 saved players')
+ await expect(saved.locator('[data-message-saved]')).toHaveCount(3)
+ await expect(box.locator('[data-organized-open]')).toHaveCount(3)
+ await box.locator('[data-more-chats]').click()
+ await expect(box.locator('[data-organized-open]')).toHaveCount(15)
+ await expect(box.locator('[data-organized-open]').nth(3)).toBeFocused()
+ await search.fill('practice group')
+ await expect(box.locator('[data-organized-open]')).toHaveCount(8)
+ await expect(saved).toBeHidden()
+ await search.fill('a')
+ if(process.env.TIQ_VISUAL_REVIEW==='1'){
+  const perf=await search.evaluate(el=>{
+   const input=el as HTMLInputElement
+   const results=document.querySelector('[data-chats-find]')!
+   const times=[]
+   for(let i=0;i<9;i++){
+    const start=performance.now()
+    for(const q of ['t','ta','tay','tayl','taylor','taylor 9','taylor 95','a']){
+     input.value=q
+     input.dispatchEvent(new Event('input',{bubbles:true}))
+     results.getBoundingClientRect()
+    }
+    times.push(performance.now()-start)
+   }
+   return {median:times.sort((a,b)=>a-b)[4],contacts:results.querySelectorAll('[data-message-saved]').length,buttons:results.querySelectorAll('button').length}
+  })
+  console.log('Contact lookup',perf)
+ }
+ await search.fill('zzqq')
+ await expect(box.getByRole('status')).toContainText('No chats match')
+ await expect(box.locator('[data-more-chats]')).toBeHidden()
+ await expect(saved.locator('button')).toHaveCount(0)
+ await page.evaluate(()=>window.scrollTo(0,0))
+ await checkNativePanel(page,info,'empty')
+ await page.screenshot({path:info.outputPath('empty.png'),scale:'css'})
+ await search.fill('taylor 9')
+ const names=saved.locator('[data-message-saved]')
+ await expect(names.first()).toHaveAccessibleName('Message Taylor 90')
+ await expect(names).toHaveCount(3)
+ await page.screenshot({path:info.outputPath('results.png'),scale:'css'})
+ await checkNativePanel(page,info,'results')
+ await saved.getByRole('button',{name:'Show 12 more players'}).click()
+ await expect(names).toHaveCount(15)
+ await expect(names.nth(3)).toBeFocused()
+ await saved.getByRole('button',{name:'Show 4 more players'}).click()
+ await expect(names).toHaveCount(19)
+ await expect(names.nth(15)).toBeFocused()
+ await expect(saved.locator('[data-more-players]')).toHaveCount(0)
+ await search.fill('taylor 95')
+ await expect(names).toHaveCount(1)
+ await expect(names).toHaveAccessibleName('Message Taylor 95')
+ await search.clear()
+ await expect(names).toHaveCount(0)
+ await expect(box.locator('[data-organized-open]')).toHaveCount(0)
+ expect(await requestCount(page)).toBe(reads)
+})
+
 for(const width of [320,390,430,820])test('Chats shortcuts find saved players and open team tools at '+width,async({page},info)=>{
  test.setTimeout(60_000)
  await useFirstPartyNavigation(page)
@@ -24059,6 +24129,50 @@ test('My Lab inline unconfirmed scorecard keeps the same retry after passive ref
  await editor.getByRole('button',{name:'Retry save',exact:true}).click();await expect(page.getByText('Scorecard saved.',{exact:true})).toBeVisible()
  expect(await page.evaluate(()=>(window as unknown as LabContinuityWindow).personalMatchFixture.writtenIds)).toEqual([...receipt,receipt[0]]);expect(await page.evaluate(()=>(window as unknown as LabContinuityWindow).personalMatchFixture.rows)).toHaveLength(1)
 })
+test('My Lab keeps focus and position on a quick return and reuses the active tab',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date('2030-06-09T17:00:02Z'))
+ await page.goto(origin+'/?unlinked=1&empty-calendar=1&free-training=1')
+ const empty=page.locator('[data-personal-status][data-first-look]')
+ await expect(empty).toBeVisible()
+ const reads=await personalHistoryReads(page)
+ const today=page.locator('.lab-today')
+ const y=await today.evaluate(el=>{
+  el.setAttribute('data-continuity','lab')
+  el.querySelector<HTMLButtonElement>('[data-my-week]')!.focus({preventScroll:true})
+  window.scrollTo(0,650)
+  return window.scrollY
+ })
+ expect(y).toBeGreaterThan(0)
+ await passiveLabRefresh(page,'resume')
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+ await expect(today).toHaveAttribute('data-continuity','lab')
+ await expect(today.locator('[data-my-week]')).toBeFocused()
+ expect(await page.evaluate(()=>window.scrollY)).toBe(y)
+ expect(await personalHistoryReads(page)).toBe(reads)
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
+ await expect(page.locator('#app h1').first()).toBeFocused()
+ expect(await page.evaluate(()=>window.scrollY)).toBe(0)
+ await expect(today).toHaveAttribute('data-continuity','lab')
+ expect(await personalHistoryReads(page)).toBe(reads)
+ // Re-selecting the tab must not reset freshness. Older data still refreshes.
+ await page.evaluate(()=>window.scrollTo(0,650))
+ await page.clock.setFixedTime(new Date('2030-06-09T17:00:34Z'))
+ await passiveLabRefresh(page,'resume')
+ await expect.poll(()=>personalHistoryReads(page)).toBe(reads+1)
+ await expect(empty).toBeVisible()
+ await expect(today).not.toHaveAttribute('data-continuity','lab')
+ await expect(page.locator('#app')).not.toHaveAttribute('data-lab-restoring','')
+ expect(await page.evaluate(()=>window.scrollY)).toBe(y)
+ // Reconnecting while the screen was away invalidates even a fresh visit.
+ await page.evaluate(()=>window.dispatchEvent(new Event('offline')))
+ await passiveLabRefresh(page,'resume')
+ await expect.poll(()=>personalHistoryReads(page)).toBe(reads+2)
+ await expect(empty).toBeVisible()
+ await expect(page.locator('#app')).not.toHaveAttribute('data-lab-restoring','')
+ expect(await page.evaluate(()=>window.scrollY)).toBe(y)
+})
 test('My Lab refreshes once when connectivity and foreground events arrive together',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?unlinked=1&empty-calendar=1&free-training=1')
@@ -25540,7 +25654,7 @@ for(const width of [320,390,768])test('Match centre opens a scheduled team match
  })
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'My Lab',exact:true}).click()
  const card=page.locator('[data-lab-team]')
- await expect(card).toContainText('Topspin Club')
+ await expect(card.getByRole('group',{name:'Baseline Aces vs Topspin Club'})).toBeVisible()
  const highlight=page.locator('.lab-up-next').first()
  await expect(highlight.getByText(/Topspin Club/).filter({visible:true})).toHaveCount(1)
  await expect(highlight).toContainText('Tomorrow · Sun, Jun 9 · 6:00 PM CDT')
@@ -25568,6 +25682,152 @@ for(const width of [320,390,768])test('Match centre opens a scheduled team match
  await page.evaluate(()=>Reflect.get(window,'releaseRole')())
  await expect(page.locator('dialog[open]')).toContainText('Topspin Club')
  await expect(page.locator('dialog[open] .team-readiness')).toHaveCount(0)
+})
+
+async function openLabTeamDay(page:Page,width:number,captain=false,started=false){
+ await page.setViewportSize({width,height:844})
+ await page.clock.setFixedTime(new Date('2030-06-08T17:00:00Z'))
+ await page.goto(origin+'/?manual-team-schedule=1&empty-calendar=1'+(width===320?'&large=1':''))
+ const nav=page.getByRole('navigation',{name:'Main navigation'})
+ await nav.getByRole('button',{name:/^Explore/}).click()
+ await page.clock.setFixedTime(new Date('2030-06-09T17:00:00Z'))
+ await page.evaluate(({captain,started})=>{
+  const owner='11111111-1111-4111-8111-111111111111',alex='10000000-0000-4000-8000-000000000001'
+  const lineup={version:crypto.randomUUID(),courts:[{format:'doubles',players:[alex,owner]}],names:{[alex]:'Alex',[owner]:'Sam'}}
+  Object.assign(Reflect.get(window,'manualScheduleFixture'),{
+   captain,revision:crypto.randomUUID(),publishedLineup:lineup,savedLineup:structuredClone(lineup),
+   reply:{id:crypto.randomUUID(),choice:'in'},
+   nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:started?'10:30':'18:00',facility:'City Club',timeZone:'America/Chicago'}
+  })
+  Reflect.get(window,'courtCheckInFixture').enabled=true
+  const original=window.fetch,reads={week:0,board:0}
+  Reflect.set(window,'labMatchReads',reads)
+  window.fetch=async(input,init)=>{
+   const url=new URL(input instanceof Request?input.url:input,location.href)
+   if(url.pathname.endsWith('/calendar')&&url.searchParams.has('from')){
+    reads.week++
+    if(started){
+     const data=await (await original(input,init)).json()
+     const first=data.teamMatches[0]
+     if(new Headers(init?.headers).get('X-TenAceIQ-Match-Day')==='1')data.startedTeamMatches=[first]
+     data.teamMatches=[{...first,roomId:crypto.randomUUID(),revision:crypto.randomUUID(),
+      scope:{...first.scope,teamName:'Park Racquets'},match:{...first.match,opponent:'Clay Club',date:'2030-06-10'}},
+      {...first,roomId:crypto.randomUUID(),revision:crypto.randomUUID(),
+       scope:{...first.scope,teamName:'West Racquets'},match:{...first.match,opponent:'Hill Club',date:'2030-06-11'}}]
+     return Response.json(data)
+    }
+   }
+   if(url.searchParams.get('op')==='match-check-in')Reflect.set(window,'lastCourtTeam',url.searchParams.get('team'))
+   if(url.pathname.endsWith('/team-rooms')&&typeof init?.body==='string'){
+    const action=JSON.parse(init.body)
+    if(action.action==='match_day'&&action.change?.kind==='read')reads.board++
+   }
+   return original(input,init)
+  }
+ },{captain,started})
+ await nav.getByRole('button',{name:'My Lab',exact:true}).click()
+ const card=page.locator('.lab-up-next').first()
+ await expect(card).toContainText('Topspin Club')
+ return card
+}
+
+for(const width of [320,390])test('My Lab team ticket opens scores directly and keeps a fresh week on return at '+width,async({page},info)=>{
+ test.setTimeout(50000)
+ await useFirstPartyNavigation(page)
+ const card=await openLabTeamDay(page,width,width===320)
+ await checkNativePanel(page,info,'team-card-'+width)
+ const targets=card.locator('[data-team-action]')
+ await expect(targets).toHaveCount(3)
+ expect(await targets.evaluateAll(rows=>rows.every(el=>el.clientHeight>=44&&el.scrollWidth<=el.clientWidth+1))).toBe(true)
+ await card.screenshot({path:info.outputPath('match-day-'+width+'.png'),scale:'css'})
+ const reads=()=>page.evaluate(()=>Reflect.get(window,'labMatchReads'))
+ const before=await reads()
+ const lineup=card.getByText('RSVP & lineup')
+ await lineup.click()
+ const next=page.getByRole('dialog',{name:'Next match',exact:true})
+ await expect(next).toContainText('Topspin Club')
+ await next.locator('[data-match-close]').click()
+ await expect(lineup).toBeFocused()
+ const scores=card.getByRole('button',{name:'Live scores',exact:true})
+ await scores.click()
+ const board=page.locator('.team-day')
+ await expect(board).toContainText('Doubles 1')
+ expect(await reads()).toEqual({week:before.week,board:before.board+1})
+ await bounded(page)
+ await checkNativePanel(page,info,'live-board-'+width)
+ await page.screenshot({path:info.outputPath('board-'+width+'.png'),scale:'css'})
+ await page.getByRole('dialog',{name:'Match Day',exact:true}).getByRole('button',{name:'Close',exact:true}).click()
+ await expect.poll(reads).toEqual({week:before.week+1,board:before.board+1})
+ await expect(scores).toBeFocused()
+})
+
+test('My Lab team ticket keeps started courts separate from upcoming RSVPs and uses the selected room',async({page},info)=>{
+ await useFirstPartyNavigation(page)
+ const card=await openLabTeamDay(page,390,false,true)
+ const started=card.getByRole('group',{name:'Baseline Aces vs Topspin Club'})
+ await expect(started.getByText('RSVP & lineup')).toHaveCount(0)
+ await expect(started.getByText('Live scores')).toBeVisible()
+ await expect(page.locator('[data-today-state]')).toContainText('1 event today')
+ await expect(card.getByText(/Park Racquets vs Clay Club/).filter({visible:true})).toHaveCount(1)
+ await expect(card.getByText('Other team matches · 1')).toBeVisible()
+ await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+ await card.screenshot({path:info.outputPath('rooms.png'),scale:'css'})
+ await card.getByText('Other team matches · 1').click()
+ const other=card.getByRole('group',{name:'West Racquets vs Hill Club'})
+ await expect(other.getByText('RSVP & lineup')).toBeVisible()
+ await expect(other.getByText('Live scores')).toHaveCount(0)
+ await checkNativePanel(page,info,'team-rooms')
+ await expect(card.getByText(/Park Racquets vs Clay Club/).filter({visible:true})).toHaveCount(1)
+ await started.getByText('Check-in',{exact:true}).click()
+ const pass=page.getByRole('dialog',{name:'Court check-in'})
+ await expect(pass.getByText('vs Topspin Club')).toBeVisible()
+ await pass.locator('[data-close]').click()
+ await expect(started.getByText('Check-in',{exact:true})).toBeFocused()
+ expect(await page.evaluate(()=>Reflect.get(window,'labMatchReads'))).toEqual({week:1,board:1})
+ await other.getByText('Check-in & scores').click()
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'lastCourtTeam'))).toBe('West Racquets')
+ await expect(pass.locator('.md-pass')).toHaveCount(0)
+})
+
+test('My Lab team ticket rechecks the week after a long visit even without an edit',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const card=await openLabTeamDay(page,390)
+ await card.getByText('RSVP & lineup').click()
+ const next=page.getByRole('dialog',{name:'Next match'})
+ await expect(next).toContainText('Topspin Club')
+ await page.clock.setFixedTime(new Date('2030-06-09T17:06:00Z'))
+ await next.locator('[data-match-close]').click()
+ await expect.poll(()=>page.evaluate(()=>Reflect.get(window,'labMatchReads').week)).toBe(2)
+ await expect(card.getByText('RSVP & lineup')).toBeFocused()
+})
+
+test('My Lab team ticket refreshes a moved fixture and protects against absent or changed lineups',async({page})=>{
+ await useFirstPartyNavigation(page)
+ const card=await openLabTeamDay(page,390)
+ const revise=(facility:string)=>page.evaluate(facility=>{
+  const fixture=Reflect.get(window,'manualScheduleFixture')
+  fixture.revision=crypto.randomUUID()
+  fixture.nextMatch.facility=facility
+ },facility)
+ await revise('New courts')
+ await card.getByText('RSVP & lineup').click()
+ const next=page.getByRole('dialog',{name:'Next match'})
+ await expect(next).toContainText('The team schedule changed')
+ await next.locator('[data-match-close]').click()
+ await expect(card).toContainText('New courts')
+ await expect(card.getByText('RSVP & lineup')).toBeFocused()
+ await revise('Third club')
+ const scores=card.getByText('Live scores',{exact:true})
+ await scores.click()
+ const panel=page.locator('dialog[open]')
+ await expect(panel).toContainText('The match changed')
+ await panel.locator('[data-close]').click()
+ await expect(card).toContainText('Third club')
+ await page.evaluate(()=>{Reflect.get(window,'manualScheduleFixture').publishedLineup=null})
+ await scores.click()
+ await expect(panel).toContainText('Live scores open when your captain publishes a lineup')
+ await expect(panel.locator('.team-day')).toHaveCount(0)
+ expect(await page.evaluate(()=>Reflect.get(window,'labMatchReads').board)).toBe(0)
 })
 
 for(const width of [320,390])test('My Lab match day brings the weekly drill to the assigned court at '+width,async({page},info)=>{

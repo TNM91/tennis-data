@@ -74,7 +74,7 @@ const inboxSearchFixture=new URL(location.href).searchParams.has('chat-inbox-sea
 const hasInboxActivity=new URL(location.href).searchParams.has('chat-inbox-activity')
 const inboxActivityFixture={
  coach:'2026-11-13T18:00:00Z',team:'2026-11-13T19:00:00Z',teamUnread:0,
- player:'2026-11-13T20:00:00Z',playerUnread:inboxSearchFixture,playerReads:0,extraRooms:0,
+ player:'2026-11-13T20:00:00Z',playerUnread:inboxSearchFixture,playerReads:0,extraRooms:0,extraContacts:0,
 }
 Object.assign(window,{inboxActivityFixture})
 const playerChatFixture={
@@ -695,6 +695,10 @@ window.fetch=async(input,init)=>{
   const base={ok:true,releaseScope:'first-party',owner}
   const contact={id:state.player,name:'Jamie'}
   const contacts=state.emptyContacts?[]:[contact,...(state.savedNewContact?[state.newContact]:[]),...(state.inviteGroup?[state.thirdContact]:[])]
+  for(let i=0;i<inboxActivityFixture.extraContacts;i++){
+   contacts.push({id:'1901ee10-317a-4eb5-a211-'+String(i+1).padStart(12,'0'),
+    name:['Alex Rivera','Blair Chen','Cameron West','Daniela Ortiz'][i]??'Taylor '+String(i+1).padStart(2,'0')})
+  }
   if(init?.method==='POST'){
    const body=JSON.parse(String(init.body)) as {action:string;token?:string;id?:string;text?:string;members?:string[];target?:string;startsAt?:string;court?:string;capacity?:number;response?:'in'|'out';request?:string;revision?:string;ticket?:string}
    // Only synthetic invitation tokens are recorded by this browser fixture.

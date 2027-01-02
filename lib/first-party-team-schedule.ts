@@ -48,13 +48,13 @@ async function calendarTeams(service:SupabaseClient,owner:string){
  return {ids,scopes}
 }
 
-export async function loadSeasonCalendar(service:SupabaseClient,owner:string,range:CalendarRange,now=new Date()){
+export async function loadSeasonCalendar(service:SupabaseClient,owner:string,range:CalendarRange,now=new Date(),includeStarted=false){
  const teams=await calendarTeams(service,owner)
  const [live,season]=await Promise.all([
-  liveDates(service,teams,range,now).catch(()=>null),
+  liveDates(service,teams,range,now,includeStarted).catch(()=>null),
   seasonDates(service,owner,teams,range,now).catch(()=>null)
  ])
- return {live,season}
+ return {live:live?.upcoming??null,season,started:live?.started}
 }
 
 async function seasonDates(service:SupabaseClient,owner:string,{ids,scopes}:Awaited<ReturnType<typeof calendarTeams>>,range:CalendarRange,now:Date){
@@ -68,21 +68,29 @@ async function seasonDates(service:SupabaseClient,owner:string,{ids,scopes}:Awai
 }
 
 export async function loadCalendarTeamMatches(service: SupabaseClient, owner: string, range: CalendarRange, now = new Date()) {
- return liveDates(service,await calendarTeams(service,owner),range,now)
+ return (await liveDates(service,await calendarTeams(service,owner),range,now,false)).upcoming
 }
 
-async function liveDates(service:SupabaseClient,{ids,scopes}:Awaited<ReturnType<typeof calendarTeams>>,range:CalendarRange,now:Date){
-  if(!ids.length)return []
+async function liveDates(service:SupabaseClient,{ids,scopes}:Awaited<ReturnType<typeof calendarTeams>>,range:CalendarRange,now:Date,includeStarted:boolean){
+  if(!ids.length)return {upcoming:[],started:[]}
   const { data, error } = await service.from('native_team_next_fixtures').select('room_id,revision,fixture')
     .in('room_id', ids).limit(ids.length)
   if (error || !Array.isArray(data) || data.some(row => !ids.includes(row.room_id))) throw Error('Team match dates unavailable')
-  return readCalendarTeamMatches(data.flatMap(({ room_id: roomId, revision, fixture }) => {
+  // Reuse the same membership-scoped read. A court remains available on its
+  // venue date, but a match that has begun must never appear as a future RSVP.
+  const started=new Set<string>()
+  const dates=readCalendarTeamMatches(data.flatMap(({ room_id: roomId, revision, fixture }) => {
     if (fixture === null) return []
     const match = readReviewedNextMatch(fixture)
     if (!match) throw Error('Invalid team match')
-    return match.date >= range.from && match.date <= range.to && upcomingTeamMatch(match, now)
-      ? [{ roomId, revision, match, scope: scopes.get(roomId) }] : []
+    if(match.date < range.from || match.date > range.to)return []
+    if(!upcomingTeamMatch(match,now)){
+      if(!includeStarted||match.date!==todayDateKey(now,match.timeZone)||!teamMatchHasStarted(match,now))return []
+      started.add(roomId)
+    }
+    return [{ roomId, revision, match, scope: scopes.get(roomId) }]
   }), range)
+  return {upcoming:dates.filter(m=>!started.has(m.roomId)),started:dates.filter(m=>started.has(m.roomId))}
 }
 
 export async function saveManualTeamNextMatch(service: SupabaseClient, owner: string, room: ReviewedTeamRoom, change: TeamNextMatchChange) {

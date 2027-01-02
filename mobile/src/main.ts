@@ -195,6 +195,8 @@ window.addEventListener(CALENDAR_WEEKLY_REP_CHANGED,event=>{
 })
 const coachNextAssignment=createCoachNextAssignment(client,()=>session?.user.id)
 let revision = 0
+// Reuse only the currently mounted Lab. A new visit or account invalidates it.
+let mountedLab:{version:number;owner:string;opened:number;away:boolean}|undefined
 let recentTraining:{owner:string;loaded:number;summary:ReturnType<typeof todayTraining>}|undefined
 let refreshLabTraining:((change?:'goal')=>void)|undefined
 let closeFirstWeek:(()=>void)|undefined
@@ -540,10 +542,11 @@ function openGuest() {
   },()=>login())
 }
 
-function selectNavigation(screen:AppScreen,activeTab=currentTab(screen)) {
+function selectNavigation(screen:AppScreen,activeTab=currentTab(screen),keepPosition=false) {
   // Reset before changing the screen styles. Scrolling afterward forces the
   // outgoing content to lay out under the incoming tab's styles.
-  if(window.scrollY||window.scrollX)window.scrollTo(0,0)
+  if(!keepPosition&&(window.scrollY||window.scrollX))window.scrollTo(0,0)
+  app.toggleAttribute('data-lab-restoring',keepPosition)
   closeFirstWeek?.();closeFirstWeek=undefined
   agenda?.dispose();agenda=null
   courtInvite?.dispose();courtInvite=null
@@ -747,7 +750,16 @@ function guardNavigation(action:()=>void){
  const leaveScorecard=()=>{if(personalMatchLog?.isActive())personalMatchLog.requestLeave(leave);else leave()}
  if(tiqAssessment?.isEditing())tiqAssessment.requestLeave(leaveScorecard);else leaveScorecard()
 }
-navigation.querySelector<HTMLButtonElement>('[data-screen="lab"]')!.onclick = () => {if (!connection?.isSaving()) guardNavigation(()=>{void lab()})}
+navigation.querySelector<HTMLButtonElement>('[data-screen="lab"]')!.onclick = () => {
+ if(connection?.isSaving())return
+ const reuse=canRefreshLab()&&isFreshLab()
+ guardNavigation(()=>{
+  if(reuse&&isFreshLab()){
+   window.scrollTo(0,0)
+   app.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
+  }else void lab()
+ })
+}
 navigation.querySelector<HTMLButtonElement>('[data-screen="explore"]')!.onclick = () => openExplore()
 function openExplore(resume?:ExploreVisit) {
   if (!session || connection?.isSaving() || explore&&!profileOpen) return
@@ -1141,7 +1153,7 @@ function focusLabCoachShortcut(shortcuts: HTMLElement, ...sectionsAbove: HTMLEle
   }
 }
 
-async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScorecardSeed;backToTeamResults?:()=>void}) {
+async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScorecardSeed;backToTeamResults?:()=>void},restoreY?:number) {
   personalMatchLog=undefined
   tiqAssessment=undefined
   agenda?.dispose();agenda=null
@@ -1162,7 +1174,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   connection = null
   const current = session
   if (!current) return login()
-  selectNavigation('lab')
+  selectNavigation('lab','lab',restoreY!==undefined)
   recovery?.dispose()
   recovery = null
   details?.dispose();details=null
@@ -1212,7 +1224,11 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
 
   syncWorkspaceEntries()
   const labHeading=app.querySelector<HTMLElement>('h1')
-  if(labHeading){labHeading.tabIndex=-1;if(entry!=='coach'||!(firstPartyBuild||playerId))labHeading.focus({preventScroll:true})}
+  if(labHeading){
+    labHeading.tabIndex=-1
+    // Focus while only the heading and shell need layout, before mounting cards.
+    if(restoreY===undefined&&(entry!=='coach'||!(firstPartyBuild||playerId)))labHeading.focus({preventScroll:true})
+  }
   let selectedLabGoal:LabGoal|undefined
   const bindLabActions=()=>{
   const invite=app.querySelector<HTMLButtonElement>('[data-setup-team]')
@@ -1365,7 +1381,7 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
     calendarHighlights.mount(calendar,current.user.id,active,Boolean(scoreboard),
       (button,event,onClose)=>launchCalendar(button,{event,onClose}),'up-next',{
        today,dailySchedule:dailyFocus?.schedule,
-       team:firstPartyBuild?(button,team,live)=>{
+       team:firstPartyBuild?(button,team,action,onReturn)=>{
         if(!active()||connection?.isSaving()||document.querySelector('dialog[open]'))return
         if(button.disabled)return
         const room:import('./team-room-data').TeamMatchRoom={...team.scope,id:team.roomId,manualFixture:true,canScheduleMatch:false,scheduleLinked:false}
@@ -1374,9 +1390,11 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           if(verified?.id===team.roomId)room.captainPlan=verified.captainPlan
           return verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
         }
-        const done=()=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});calendarHighlights.refreshPractice(true)}}
-        labTeamMatch=live?openTeamCourtCheckIn(client,current.user.id,room,active,done,teamScoreDrafts):
-         openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{verifyCaptain})
+        const done=(changed:boolean)=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});onReturn(changed)}}
+        labTeamMatch=action==='lineup'
+         ?openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{verifyCaptain,calendarSchedule:{revision:team.revision,nextMatch:team.match}})
+         :openTeamCourtCheckIn(client,current.user.id,room,active,revision=>done(revision!==team.revision),teamScoreDrafts,
+          {fromLab:action,revision:team.revision})
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event,startNow)=>{
@@ -1601,7 +1619,16 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
         focusSection(target,event)
         target.closest('section,details')?.scrollIntoView({block:'start'})
       })
+      mountedLab={version,owner:current.user.id,opened:Date.now(),away:false}
       if(entry==='coach')focusLabCoachShortcut(shortcuts,labAgenda,starterTiq)
+      else if(restoreY!==undefined){
+        // Keep Chromium from anchoring to a placeholder during the first
+        // paint, then let it anchor normally as later content arrives.
+        window.scrollTo(0,restoreY)
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(active())app.removeAttribute('data-lab-restoring')
+        }))
+      }
       return
     }
     const active = () => version===revision && current.user.id===session?.user.id
@@ -1672,7 +1699,20 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
   }
 }
 
+function openingStatus(message:string){
+ const current=app.firstElementChild
+ if(current?.classList.contains('app-opening-status')&&app.childNodes.length===1){
+  if(current.textContent!==message)current.textContent=message
+  return
+ }
+ const status=document.createElement('p')
+ status.className='app-opening-status'
+ status.setAttribute('role','status')
+ status.textContent=message
+ app.replaceChildren(status)
+}
 function clearAccountEntryViews(){
+ mountedLab=undefined
  guardianVisit++
  guardianPrompt?.remove()
  guardianPrompt=undefined
@@ -1691,7 +1731,7 @@ function clearAccountEntryViews(){
  document.querySelector<HTMLDialogElement>('[data-personal-navigation-warning]')?.close()
  navigation.hidden=true;headerActions.hidden=true;accountEntry.hidden=true
  document.body.dataset.screen='loading';app.dataset.state='loading'
- app.innerHTML='<p class="app-opening-status" role="status">Opening TenAceIQ…</p>'
+ openingStatus(privacyOwner?'Checking privacy settings…':'Opening TenAceIQ…')
 }
 // A real auth session is kept separate from the unrestricted app session until
 // an owner-specific decision arrives. Links and alerts cannot enter through a
@@ -1722,7 +1762,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
  }
  const check=async(choice?:AgeChoice)=>{
   if(!current())return
-  app.innerHTML='<p class="app-opening-status" role="status">Checking privacy settings…</p>'
+  openingStatus('Checking privacy settings…')
   // Only the device's tab choice can overlap the privacy check. No member
   // content is requested until the adult session and its workspaces are ready.
   const opening=appLinks.peek()||choice==='teen'?undefined:
@@ -1878,6 +1918,14 @@ function canRefreshLab(){
   !goals?.isOpen()&&!training?.isOpen()&&!competitions?.isOpen()&&!tournaments?.isOpen()&&!coachWorkspace?.isOpen()&&
   !hub&&!leagueOffice?.isOpen()&&!dataImports?.isOpen()
 }
+function isFreshLab(){
+ if(!mountedLab||mountedLab.version!==revision||mountedLab.owner!==session?.user.id||
+  app.dataset.state!=='ready'||document.body.dataset.screen!=='lab'||appLinks.peek()||!navigator.onLine)return false
+ // Bound reuse from mount, so repeated quick switches cannot extend it.
+ const now=Date.now(),age=now-mountedLab.opened
+ return age>=0&&age<30_000&&Math.floor(now/60_000)===Math.floor(mountedLab.opened/60_000)&&
+  !document.querySelector('dialog[open]')&&!app.querySelector('[role="alert"]:not(:empty),[data-retry]:not([hidden])')
+}
 // Coming back online and returning to the foreground can coincide. Recheck
 // the owner and current screen at paint time so a new edit always wins.
 let pendingLabFrame:number|undefined
@@ -1887,17 +1935,24 @@ function refreshVisibleLab(){
  pendingLabFrame=requestAnimationFrame(()=>{
   pendingLabFrame=undefined
   if(visit!==revision||owner!==session?.user.id||document.hidden)return
-  if(canRefreshLab())void lab().finally(()=>activityHandoff.resume())
+  if(canRefreshLab())void lab(undefined,firstPartyBuild?window.scrollY:undefined).finally(()=>activityHandoff.resume())
   else activityHandoff.resume()
  })
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    const quickReturn=mountedLab?.away&&isFreshLab()
+    if(mountedLab)mountedLab.away=false
     if(session)void nativePurchases.recover(session.user.id).catch(()=>{})
     client.auth.startAutoRefresh()
-    if(canRefreshLab())refreshVisibleLab()
+    if(!quickReturn&&canRefreshLab())refreshVisibleLab()
     else activityHandoff.resume()
   }
-  else {if(!updates?.hasChild()){updates?.dispose();updates=null}labRatingTrends?.dispose();labRatingTrends=null;client.auth.stopAutoRefresh()}
+  else {
+    if(mountedLab)mountedLab.away=document.visibilityState==='hidden'&&navigator.onLine
+    if(!updates?.hasChild()){updates?.dispose();updates=null}
+    labRatingTrends?.dispose();labRatingTrends=null;client.auth.stopAutoRefresh()
+  }
 })
+window.addEventListener('offline',()=>{mountedLab=undefined})
 window.addEventListener('online', () => {if(!document.hidden&&canRefreshLab())refreshVisibleLab()})

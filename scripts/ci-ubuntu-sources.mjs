@@ -16,13 +16,35 @@ export function browserOptionalSourceText(text){
  return text.replace(/^([ \t]*)(deb(?:-src)?[ \t]+(?:\[[^\]\r\n]*\][ \t]+)?https:\/\/packages\.microsoft\.com\/ubuntu\/24\.04\/prod\/?[ \t]+[^\r\n]*)/gm,'$1# Browser CI: $2')
 }
 
-// A reachable mirror delivered the browser packages at 167 kB/s on build 498.
-// Only race a second signed index when the first is slow or fails.
-export async function reachableUbuntuArchive(probe,headStartMs=1500){
+// Build 501 fetched the small InRelease quickly but spent over 36 minutes on
+// package downloads. Time a bounded transfer before accepting a fast response.
+export async function sampleUbuntuIndex(archive,stop,request=fetch){
+ if(!ubuntuArchives.includes(archive))throw new Error('Use an allowlisted official Ubuntu archive')
+ const size=512*1024
+ const response=await request(archive+'/dists/noble/main/binary-amd64/Packages.xz',{
+  headers:{Range:'bytes=0-'+(size-1)},redirect:'error',
+  signal:AbortSignal.any([stop,AbortSignal.timeout(6000)]),
+ })
+ if(!response.ok||!response.body){await response.body?.cancel();return false}
+ const xz=[0xfd,0x37,0x7a,0x58,0x5a,0]
+ let received=0
+ // Returning early cancels the stream even when a mirror ignores Range.
+ for await(const chunk of response.body){
+  for(let i=0;i<chunk.length&&received+i<xz.length;i++)if(chunk[i]!==xz[received+i])return false
+  received+=chunk.length
+  if(received>=size)return true
+ }
+ return false
+}
+
+export async function reachableUbuntuArchive(probe,headStartMs=1500,sample){
  const stop=new AbortController()
  const [primary,backup]=ubuntuArchives
+ let reachable
  const check=async archive=>{
   if(!await probe(archive+'/dists/noble/InRelease',stop.signal))throw Error('Invalid Ubuntu index')
+  reachable??=archive
+  if(sample&&!await sample(archive,stop.signal))throw Error('Incomplete Ubuntu transfer sample')
   return archive
  }
  let timer
@@ -32,6 +54,8 @@ export async function reachableUbuntuArchive(probe,headStartMs=1500){
   const fallback=Promise.race([first,delay]).catch(()=>null).then(winner=>winner||check(backup))
   return await Promise.any([first,fallback])
  }catch{
+  // The optional speed check must not block a reachable signed repository.
+  if(reachable)return reachable
   throw new Error('Official Ubuntu archives are unreachable; browser checks cannot start')
  }finally{
   clearTimeout(timer)
@@ -44,7 +68,7 @@ async function main(){
   const response=await fetch(url,{redirect:'error',signal:AbortSignal.any([stop,AbortSignal.timeout(12000)])})
   if(!response.ok){await response.body?.cancel();return false}
   return (await response.text()).startsWith('-----BEGIN PGP SIGNED MESSAGE-----')
- })
+ },1500,sampleUbuntuIndex)
  let found=false
  for(const file of sourceFiles){
   if(!fs.existsSync(file))continue

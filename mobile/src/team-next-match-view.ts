@@ -253,7 +253,8 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    dialog.append(prompt);prompt.showModal();prompt.querySelector<HTMLButtonElement>('[data-keep]')!.focus();return
   }
   if(draft||lineup){returnToMatch();return}
-  dispose();onClose(changed)
+  const recheck=calendarSchedule&&(!schedule||needsRecheck||schedule.revision!==calendarSchedule.revision)
+  dispose();onClose(changed||!!recheck)
  }
  const focus=(target='h2')=>(dialog.querySelector<HTMLElement>(target)??dialog.querySelector<HTMLElement>('h2'))?.focus({preventScroll:true})
  const focusFeedback=()=>dialog.querySelector<HTMLElement>('[role="status"]')?.focus()

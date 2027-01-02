@@ -1,3 +1,4 @@
+body[data-screen=lab] #app[data-lab-restoring] {overflow-anchor:none}
 /* First-party My Lab. Reserve the right side of the racket scene for the strings. */
 body[data-screen=lab] #app .lab-scoreboard:has(.lab-fast) {
  background:#031428;container-type:inline-size
@@ -180,4 +181,37 @@ dialog.account-settings-dialog .account-overview>button[data-trophy-link] {
  dialog.account-settings-dialog .account-overview>button[data-trophy-link] {
   background:#031427 var(--scene,none) right center/contain no-repeat
  }
+}
+
+/* Keep the date, venue and court actions on one match ticket. */
+body[data-screen=lab] .lab-today .lab-up-next button.app-tool:has(+ .lab-team-actions) {
+ border-end-start-radius:0;border-end-end-radius:0;border-bottom:0;padding-block-end:12px
+}
+body[data-screen=lab] .lab-up-next .md-season.lab-team-actions {
+ background:var(--shell-panel);border:1px solid var(--premium-line);border-top:0;
+ border-radius:0 0 var(--shell-radius) var(--shell-radius);padding:0 12px 12px
+}
+.lab-fixture{min-width:0;container-type:inline-size}
+.lab-fixture-heading{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;margin-bottom:12px}
+.lab-fixture-heading div>small{font-size:.72rem;letter-spacing:.105em;text-transform:uppercase;color:var(--shell-sky)}
+.lab-fixture-heading h3{font-size:1.125rem;line-height:1.25;margin:.26rem 0;letter-spacing:-.025em}
+.lab-fixture-heading p{font-variant-numeric:tabular-nums;text-wrap:pretty}
+body[data-screen=lab] .lab-today .lab-up-next button.app-tool:has(+ .lab-team-actions) .lab-next-action{color:#a3d9ff}
+.lab-fixture-actions{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.lab-fixture[data-before-serve] .lab-fixture-actions{grid-template-columns:1.28fr 1fr 1.1fr}
+body .lab-up-next .lab-fixture button.secondary {
+ display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;text-wrap:balance;
+ min-inline-size:0;min-block-size:48px;padding:8px 5px;margin:0;touch-action:manipulation;
+ font-size:.86rem;font-weight:680;line-height:1.22;letter-spacing:-.01em;
+ border-radius:13px;border:1px solid #41638c;color:#ecf5ff;background:#081d37
+}
+body .lab-up-next .lab-fixture button[data-team-action=scores] {
+ background:linear-gradient(125deg,#17427b,#102848);border-color:#638db8;color:var(--premium-lime)
+}
+body .lab-up-next .lab-fixture button.secondary:active{background:#204a81}
+.lab-up-next .daily-teams {border-top:1px solid var(--premium-line)}
+.lab-up-next .daily-teams .lab-fixture+.lab-fixture{border-top:1px solid var(--premium-line);margin-top:14px;padding-top:14px}
+@container (max-width:18rem) {
+ .lab-fixture[data-before-serve] .lab-fixture-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lab-fixture[data-before-serve] [data-team-action=scores]{grid-column:1/-1}
 }

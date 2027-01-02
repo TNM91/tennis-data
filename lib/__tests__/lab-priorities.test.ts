@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest'
 import {dailyActivities} from '../../mobile/src/daily-focus'
-import {labPriorities} from '../../mobile/src/lab-priorities'
+import {labPriorities,labTeamFixtures} from '../../mobile/src/lab-priorities'
 import type {CalendarOccurrence} from '../../mobile/src/calendar-data'
 
 const now=new Date('2026-12-18T20:00:00Z')
@@ -11,6 +11,20 @@ function slot(id:string, changes:Partial<CalendarOccurrence>={}):CalendarOccurre
 const plan=(items:CalendarOccurrence[],matches:string[]=[])=>labPriorities(items,now,new Set(matches))
 
 describe('My Lab court priorities',()=>{
+ it('keeps the right room through first serve and removes it at venue midnight',()=>{
+  const fixture=(roomId:string,date:string,time:string)=>({roomId,revision:roomId,scope:{teamName:roomId,leagueName:'City',flight:'4.0'},
+   match:{opponent:'Spinners',date,time,facility:'Park',timeZone:'America/Chicago'}})
+  const game=fixture('court','2026-12-18','18:00')
+  const next=fixture('next','2026-12-19','09:00')
+  const unknown=fixture('tbd','2026-12-18','')
+  const week={teamMatches:[next,unknown,game]}
+  const during=new Date('2026-12-19T01:00:00Z')
+  expect(labTeamFixtures(week,now)[0]).toMatchObject({day:true,started:false,team:game})
+  expect(labTeamFixtures(week,during).map(r=>[r.team.roomId,r.day,r.started])).toEqual([
+   ['court',true,true],['tbd',true,false],['next',false,false]])
+  expect(labTeamFixtures({teamMatches:[next],startedTeamMatches:[game]},during)).toEqual(labTeamFixtures({teamMatches:[game,next]},during))
+  expect(labTeamFixtures(week,new Date('2026-12-19T06:00:00Z')).map(r=>r.team.roomId)).toEqual(['next'])
+ })
  it('surfaces a reply on an open day while keeping the earlier booking accessible',()=>{
   const booking=slot('practice',{date:'2026-12-19',kind:'practice'})
   const invite=slot('away',{date:'2026-12-20',readiness:'No reply yet'})

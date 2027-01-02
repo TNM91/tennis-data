@@ -91,8 +91,11 @@ export function chatsInboxHtml(data:NativeTeamData){
  <p class="chats-inbox-find-status" role="status"></p>
  <button type="button" class="secondary" data-inbox-retry hidden>Refresh chats</button>
  <ul role="list" data-chat-matches></ul>
+ <button type="button" class="secondary search-more" data-more-chats hidden></button>
  <section class="native-section-group chat-player-matches" aria-label="Saved players" hidden></section>
- <button type="button" class="secondary" data-inbox-contacts aria-haspopup="dialog" hidden>Invite from Contacts <span aria-hidden="true">›</span></button>
+ <button type="button" class="secondary" data-inbox-contacts aria-haspopup="dialog" hidden>
+  <span aria-hidden="true">${nativeActionIcon('profile')}</span><strong>Invite from Contacts</strong><span aria-hidden="true">›</span>
+ </button>
  </section>
  <section class="native-section-group chat-inbox-organized" data-chats-pinned aria-label="Pinned" hidden><h2>Pinned</h2><ul role="list"></ul></section>
  <section class="native-section-group chat-inbox-organized" data-chats-recent aria-label="Recent" hidden>

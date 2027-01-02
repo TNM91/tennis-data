@@ -24,8 +24,12 @@ import {courtCheckInRequest,teamMatchRepliesRequest} from './team-match-replies-
 import {ownSharedCourtHtml} from './team-match-readiness'
 import {TeamNextMatchError,type TeamMatchRoom} from './team-room-data'
 
+type LabEntry={fromLab:'check-in'|'scores';revision:string}
 export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
- onClose:()=>void,drafts?:TeamScoreDraftSession,target?:CourtCheckInTarget,results?:(fixture:string)=>void,compose?:(text:string,ids:string[])=>boolean){
+ onClose:(checkedRevision?:string)=>void,drafts?:TeamScoreDraftSession,entry?:CourtCheckInTarget|LabEntry,results?:(fixture:string)=>void,compose?:(text:string,ids:string[])=>boolean){
+ let target=entry&&'player' in entry?entry:undefined
+ const lab=entry&&'fromLab' in entry?entry:undefined
+ let openScores=lab?.fromLab==='scores',recheck=false
  let replies:TeamMatchReplies|undefined,changed=false
  const tick=window.setInterval(()=>{
   const label=dialog.querySelector('[data-kickoff]')
@@ -47,7 +51,14 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  const coverLoader=()=>captainCoverLoader(client,owner,room,active,captainHistoryLoader(client,owner,room,active))
  let loadCover=coverLoader()
  const dispose=()=>{clearInterval(tick);conversation?.dispose();editor?.dispose();tactics?.dispose();live?.dispose();closed=true;document.removeEventListener('visibilitychange',visibility);dialog.remove()}
- const close=()=>{if(conversation?.isOpen()){conversation.back();return}if(editor?.isOpen()){editor.close();return}if(tactics?.isOpen()){tactics.dispose();return}if(busy||live?.busy())return;dispose();onClose()}
+ const close=()=>{
+  if(conversation?.isOpen()){conversation.back();return}
+  if(editor?.isOpen()){editor.close();return}
+  if(tactics?.isOpen()){tactics.dispose();return}
+  if(busy||live?.busy())return
+  const verified=lab&&!recheck&&!live&&pass&&snapshot?snapshot.revision:undefined
+  dispose();onClose(verified)
+ }
  const focus=(selector:string)=>dialog.querySelector<HTMLElement>(selector)?.focus({preventScroll:true})
  const focusResult=()=>{
   if(target&&snapshot?.arrivals.team&&focusCourtCheckIn(dialog,target.player))return
@@ -55,15 +66,22 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  }
  async function load(){
   if(!active()||busy)return
-  snapshot=null;pending=null;pass=undefined;postedRevision=undefined;busy=true;notice='Loading court check-in…';render()
+  snapshot=null;pending=null;pass=undefined;postedRevision=undefined;busy=true;notice=openScores?'Checking the lineup…':'Loading court check-in…';render()
   loadCover=coverLoader()
   try{
    const result=await courtCheckInRequest(client,owner,active,room,target)
    if(!active())return
+   if(lab&&result&&lab.revision!==result.revision){
+    notice='The match changed. Close to refresh My Lab before opening the new fixture.'
+    return
+   }
    if(target&&(!result||!target.live&&!target.cover&&!result.arrivals.team||!Object.hasOwn(result.lineup.names,target.player))){
     notice='This court alert is no longer available.';return
    }
    snapshot=result;replies=undefined;changed=false
+   // The live board checks its own permissions and reads its own scores.
+   // Skip the intermediate check-in panel and its duplicate board request.
+   if(openScores&&result)return
    if(result){
     const key='match-lineup:'+owner+':'+room.id+':'+result.revision
     try{
@@ -81,7 +99,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
      }).catch(()=>{/* Keep check-in available without lineup replies. */})
     }
    }
-   notice=result?'':'Court check-in opens when your captain publishes a lineup.'
+   notice=result?'':openScores?'Live scores open when your captain publishes a lineup.':'Court check-in opens when your captain publishes a lineup.'
    if(result&&!target?.cover&&!target?.live){
     try{
      const response=await requestMatchDay(client,owner,room,result,{kind:'read'},active)
@@ -95,11 +113,15 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
     }catch{notice='Live updates unavailable. Check with your captain before traveling.'}
    }
   }catch(cause){if(active())notice=cause instanceof Error?cause.message:'Couldn’t load court check-in.'}
-  finally{if(active()){busy=false;render();if((target?.cover||target?.live)&&snapshot)openDay();else focusResult()}}
+  finally{if(active()){
+   busy=false
+   if(openScores&&snapshot){openScores=false;openDay()}
+   else{render();if((target?.cover||target?.live)&&snapshot)openDay();else focusResult()}
+  }}
  }
  async function save(change:CourtCheckInChange){
   if(!active()||busy||!snapshot)return
-  pending=change;busy=true;notice='Saving check-in…';render()
+  recheck=true;pending=change;busy=true;notice='Saving check-in…';render()
   try{
    const result=await courtCheckInRequest(client,owner,active,room,undefined,change)
    if(!active())return
@@ -112,8 +134,11 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
  }
  function openDay(courtPlayer?:string){
   if(!snapshot||busy||pending||!active())return
+  recheck=true
   const saved=snapshot
   dialog.querySelector('h2')!.textContent='Match Day'
+  if(lab)dialog.setAttribute('aria-label','Match Day')
+  dialog.querySelector<HTMLButtonElement>('[data-close]')!.disabled=false
   const host=dialog.querySelector<HTMLElement>('[data-day-host]')!
   host.replaceChildren()
   host.className='team-day'
@@ -137,6 +162,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   if(hidden){hidden=false;if(!busy)void load()}
  }
  function render(){
+  dialog.setAttribute('aria-label','Court check-in')
   const match=snapshot?effectiveFixture(snapshot.match,pass?.board):undefined
   const mine=snapshot?.lineup.courts.findIndex(c=>c.players.includes(owner))??-1
   const myScore=pass?.progress.find(p=>p.court===mine+1)
@@ -172,6 +198,7 @@ export function openTeamCourtCheckIn(client:SupabaseClient,owner:string,room:Tea
   const arrival=dialog.querySelector<HTMLButtonElement>('[data-my-arrival]')
   dialog.querySelector('[data-pass-assignment]')?.addEventListener('click',()=>{
    if(!active()||!snapshot||busy||pending||editor)return
+   recheck=true
    editor=openTeamNextMatch(client,owner,room,active,()=>{editor=undefined;target=undefined;void load()},()=>false,
     {focusSection:'publication',remindedRevision:snapshot.revision,remindedLineupVersion:snapshot.lineup.version})
   })

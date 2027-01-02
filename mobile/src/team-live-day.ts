@@ -279,10 +279,12 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
   const shortcuts=rows.map(row=>row.shortcut)
   rows.sort((a,b)=>a.order-b.order)
   const coverage=shortcuts.filter(state=>state==='Cover needed').length
+  const activity=coverage?coverage+(coverage===1?' court needs cover':' courts need cover'):
+   board?.notice?.paused?'On hold':live?live+' in play':day.progress.some(p=>p.phase==='warming')?'Warm-up underway':'Waiting for play'
   host.insertAdjacentHTML('beforeend',`${alert?recovery:''}${boardUpdate(day,snap,owner)}<section class="md-tally" data-winning="${won>lost+remaining}"><small>${remaining?'MATCH DAY':won>lost?'TEAM VICTORY':won===lost?'MATCH TIED':'ALL COURTS IN'}</small>
    <img src="./brand/tennis/match-v1.webp" alt="" decoding="async"><h3>${html(room.teamName)} <span>vs ${html(match.opponent)}</span></h3>
-   <strong role="img" aria-label="${html(room.teamName)} ${won}, ${html(match.opponent)} ${lost}">${won} <span>–</span> ${lost}</strong><p>${remaining} of ${labels.length} courts remaining</p>
-   <p class="md-momentum">${remaining?(coverage?coverage+(coverage===1?' court needs cover':' courts need cover'):live+' in play')+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
+   <strong role="img" aria-label="${html(room.teamName)} ${won}, ${html(match.opponent)} ${lost}">${won} <span>–</span> ${lost}</strong><p>${labels.length===1?(remaining?'1 court remaining':'Court complete'):remaining+' of '+labels.length+' courts remaining'}</p>
+   <p class="md-momentum">${remaining?activity+(clinch?' · '+clinch:''):won===labels.length?'Clean sweep':won>lost?'Victory by '+(won-lost)+(won-lost===1?' court':' courts'):'Final tally'}</p>
    <nav class="md-jump" aria-label="Jump to a court">${lineup.courts.map((court,i)=>{
     const state=shortcuts[i]
     return `<button type="button" class="secondary" data-day="jump/${i+1}" data-state="${state}" aria-label="Go to ${html(labels[i])} · ${state}">

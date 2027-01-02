@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {ubuntuArchives,ubuntuSourceText,reachableUbuntuArchive,browserOptionalSourceText} from './ci-ubuntu-sources.mjs'
+import {ubuntuArchives,ubuntuSourceText,reachableUbuntuArchive,browserOptionalSourceText,sampleUbuntuIndex} from './ci-ubuntu-sources.mjs'
 
 test('browser CI disables only the optional Noble Microsoft product feed, idempotently',()=>{
  const source='deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/prod noble main\r\n'
@@ -63,4 +63,53 @@ test('a slow but valid primary can win even if the faster backup is invalid',asy
   return false
  },1)
  assert.equal(selected,ubuntuArchives[0])
+})
+
+test('a quick index cannot mask a slow transfer, and the losing request stops',async()=>{
+ const tried=[]
+ let cancelled=false
+ const winner=await reachableUbuntuArchive(async()=>true,1,(archive,signal)=>{
+  tried.push(archive)
+  if(archive===ubuntuArchives[1])return true
+  return new Promise(resolve=>signal.addEventListener('abort',()=>{cancelled=true;resolve(false)}))
+ })
+ assert.equal(winner,ubuntuArchives[1])
+ assert.deepEqual(tried,ubuntuArchives)
+ assert.equal(cancelled,true)
+})
+
+test('a fast sample avoids an extra mirror and an unavailable sample preserves the index fallback',async()=>{
+ const calls=[]
+ assert.equal(await reachableUbuntuArchive(async()=>true,1500,async archive=>{
+  calls.push(archive)
+  return true
+ }),ubuntuArchives[0])
+ assert.deepEqual(calls,[ubuntuArchives[0]])
+ const missing=async()=>{throw Error('Range unavailable')}
+ assert.equal(await reachableUbuntuArchive(async url=>url.startsWith(ubuntuArchives[1]),1,missing),ubuntuArchives[1])
+ await assert.rejects(reachableUbuntuArchive(async()=>false,1,missing),/unreachable/)
+})
+
+test('the package transfer sample is bounded even without Range support',async()=>{
+ const stop=new AbortController()
+ let closed=false
+ const response=async(url,options)=>{
+  assert.equal(url,ubuntuArchives[0]+'/dists/noble/main/binary-amd64/Packages.xz')
+  assert.equal(options.headers.Range,'bytes=0-524287')
+  assert.equal(options.redirect,'error')
+  return new Response(new ReadableStream({
+   start(controller){
+    controller.enqueue(Uint8Array.of(0xfd,0x37))
+    controller.enqueue(Uint8Array.of(0x7a,0x58,0x5a,0))
+    controller.enqueue(new Uint8Array(524282))
+   },
+   cancel(){closed=true},
+  }))
+ }
+ assert.equal(await sampleUbuntuIndex(ubuntuArchives[0],stop.signal,response),true)
+ assert.equal(closed,true)
+ for(const data of [new Uint8Array(524288),Uint8Array.of(0xfd,0x37,0x7a,0x58,0x5a,0)]){
+  assert.equal(await sampleUbuntuIndex(ubuntuArchives[0],stop.signal,async()=>new Response(data,{status:206})),false)
+ }
+ await assert.rejects(sampleUbuntuIndex('https://untrusted.example',stop.signal,response),/allowlisted/)
 })

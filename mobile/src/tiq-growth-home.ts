@@ -36,7 +36,8 @@ export function mountGrowthHome(host:HTMLElement,client:SupabaseClient,owner:str
   const active=()=>current()&&host.isConnected
   function paint(){
     if(!active())return
-    host.innerHTML=growthHomeHtml(state,growthDay());host.hidden=!host.innerHTML
+    const markup=growthHomeHtml(state,growthDay())
+    host.innerHTML=markup;host.hidden=!markup
     const opening=host.querySelector<HTMLButtonElement>('[data-plan-open]')
     if(opening)opening.onclick=()=>{if(active()&&opening.isConnected&&!document.querySelector('dialog[open]'))open(opening,state.phase==='ready'?state.pendingId??state.snapshot.plans.find(row=>row.state==='active')?.id??opening.dataset.reportId:undefined)}
     host.querySelector<HTMLButtonElement>('[data-plan-retry]')?.addEventListener('click',()=>{void refresh()})
@@ -55,7 +56,7 @@ export function mountGrowthHome(host:HTMLElement,client:SupabaseClient,owner:str
       if(active()&&visit===generation)update(snapshot,recovery.id,recovery.unavailable)
     }catch{if(active()&&visit===generation)update(null)}
   }
-  paint();void refresh()
+  void refresh()
   return {update,hasPlan:()=>state.phase==='ready'&&Boolean(
     state.pendingId||state.pendingUnavailable||state.snapshot.plans.some(plan=>plan.state==='active')
   )}

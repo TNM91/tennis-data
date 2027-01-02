@@ -1,6 +1,7 @@
 import {eventCalendarStart} from '../../lib/calendar-date'
 import {todayDateKey} from '../../lib/team-room-match-flow'
-import {localCalendarDate,type CalendarOccurrence} from './calendar-data'
+import {localCalendarDate,teamMatchOccurrence,type CalendarOccurrence} from './calendar-data'
+import type {NativeCalendar} from '../../lib/native-calendar-contract'
 import {needsCalendarReply} from './calendar-planner'
 
 // The calendar keeps declined dates for reference. They are not the player's next stop.
@@ -14,6 +15,26 @@ export function agendaStart(item:CalendarOccurrence){
  if(!item.time)return Infinity
  const time=item.time.slice(0,5)
  return (item.timeZone?eventCalendarStart(item.date,time,item.timeZone):new Date(item.date+'T'+time))?.getTime()??Infinity
+}
+
+// Match Day stays separate from the upcoming agenda. A warm calendar may
+// cross first serve while a player is looking at the lineup.
+export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'startedTeamMatches'>,now:Date){
+ const rooms=new Map(calendar.teamMatches?.map(team=>[team.roomId,team]))
+ const days=new Map<string,string>()
+ for(const team of calendar.startedTeamMatches??[]){
+  if(!rooms.has(team.roomId))rooms.set(team.roomId,team)
+ }
+ return Array.from(rooms.values()).flatMap(team=>{
+  const item=teamMatchOccurrence(team)
+  const zone=team.match.timeZone
+  if(!days.has(zone))days.set(zone,todayDateKey(now,zone))
+  const today=days.get(zone)!
+  const start=agendaStart(item)
+  if(item.date<today||item.time&&!Number.isFinite(start))return []
+  const day=item.date===today
+  return [{item,team,day,started:day&&start<now.getTime(),start:Number.isFinite(start)?start:Date.parse(item.date+'T23:59:59')}]
+ }).sort((a,b)=>Number(b.day)-Number(a.day)||a.start-b.start)
 }
 
 // Use venue dates for "today" but compare timed starts as instants, including

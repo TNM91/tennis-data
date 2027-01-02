@@ -22,7 +22,7 @@ type Entry = {
   open: (trigger:HTMLButtonElement) => void; visibilityKey?:string; parentKey?:string; team?:TeamScope
 }
 type Preferences = { sort: 'sections' | 'recent'; pinned: string[]; hidden?:string[] }
-export type ChatInboxFilters = { query: string; unreadOnly: boolean; teamsOnly?:boolean; returnToTools?:string }
+export type ChatInboxFilters = { query: string; unreadOnly: boolean; teamsOnly?:boolean; returnToTools?:string; searchLimit?:number }
 type CoachSearch = { snapshot: () => CoachInboxSearch; open: (id:string,trigger:HTMLButtonElement) => void;
   setPins: (keys:readonly string[],toggle:(key:string)=>void) => void;
   setHidden?: (keys:readonly string[],hide:(key:string)=>void) => void }
@@ -158,6 +158,8 @@ export function mountChatInboxOrder(
   const teamsSection = host.querySelector<HTMLElement>('#chats-team-inbox')!
   const coachSection = host.querySelector<HTMLElement>('[data-coach-chats]')!
   const results = host.querySelector<HTMLElement>('[data-chats-find]')!
+  const matchesList=results.querySelector<HTMLElement>('[data-chat-matches]')!
+  const moreChats=results.querySelector<HTMLButtonElement>('[data-more-chats]')!
   const heading = results.querySelector<HTMLElement>('h2')!
   const search = host.querySelector<HTMLInputElement>('#chat-inbox-search')!
   const unreadOnly = host.querySelector<HTMLButtonElement>('[data-inbox-unread]')!
@@ -395,7 +397,25 @@ export function mountChatInboxOrder(
       if(status.textContent!==report)status.textContent=report
       retry.hidden=teams?summary!==null:!incomplete||loading
       addContact.hidden=!canFindPlayers||!!savedCount||!!matched.length||incomplete||loading
-      fillList(results.querySelector('[data-chat-matches]')!,matched,pins)
+      // A broad search should surface saved players without scrolling through
+      // every team and group first. Keep the expanded range on Back.
+      const limit=words.length?(filters.searchLimit??(savedCount?3:8)):matched.length
+      const remaining=matched.length-limit
+      fillList(matchesList,matched.slice(0,limit),pins)
+      moreChats.hidden=remaining<=0
+      if(remaining>0){
+       moreChats.textContent='Show '+Math.min(12,remaining)+' more '+(remaining===1?'chat':'chats')
+       moreChats.onclick=()=>{
+        if(!alive())return
+        filters.searchLimit=limit+12
+        paint()
+        matchesList.querySelectorAll<HTMLButtonElement>('[data-organized-open]')[limit]?.focus()
+       }
+      }else moreChats.onclick=null
+    }else if(matchesList.childElementCount){
+      fillList(matchesList,[],pins)
+      moreChats.onclick=null
+      moreChats.hidden=true
     }
     const today=new Date(),yesterday=new Date(today)
     yesterday.setDate(today.getDate()-1)
@@ -482,15 +502,17 @@ export function mountChatInboxOrder(
   }
   sort.addEventListener('change',()=>{preferences.sort(sort.value==='recent'?'recent':'sections');paint()}, {signal:signal.signal})
   previewToggle.addEventListener('click',()=>{preferences.setPreviews(!preferences.previews());paint()},{signal:signal.signal})
-  hiddenToggle?.addEventListener('click',()=>{showHidden=!showHidden;paint();heading.focus({preventScroll:true})},{signal:signal.signal})
-  search.addEventListener('input',()=>{filters.query=search.value.slice(0,160);paint()},{signal:signal.signal})
-  unreadOnly.addEventListener('click',()=>{filters.unreadOnly=!filters.unreadOnly;paint()},{signal:signal.signal})
+  hiddenToggle?.addEventListener('click',()=>{delete filters.searchLimit;showHidden=!showHidden;paint();heading.focus({preventScroll:true})},{signal:signal.signal})
+  search.addEventListener('input',()=>{delete filters.searchLimit;filters.query=search.value.slice(0,160);paint()},{signal:signal.signal})
+  unreadOnly.addEventListener('click',()=>{delete filters.searchLimit;filters.unreadOnly=!filters.unreadOnly;paint()},{signal:signal.signal})
   teamsOnly.addEventListener('click',()=>{
+    delete filters.searchLimit
     filters.teamsOnly=!filters.teamsOnly
     showHidden=false
     paint()
   },{signal:signal.signal})
   clear.addEventListener('click',()=>{
+    delete filters.searchLimit
     filters.teamsOnly=false
     filters.query=search.value=''
     syncClear()

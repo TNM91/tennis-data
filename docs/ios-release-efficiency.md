@@ -39,12 +39,20 @@ two workers. This is a local comparison, not a forecast for an entire release.
 The slowest group, other parallel jobs and availability of a signing Mac
 determine actual delivery time.
 
-If the preferred official Ubuntu archive fails or takes more than 1.5 seconds
-to deliver the signed index, try the other official archive once. The first
-valid response wins. This adds at most one small index request per browser
-job on a slow connection. Only one package installation runs. APT still
-verifies the distribution signature and package hashes. A quick index
-response cannot guarantee sustained speed for all package downloads.
+Build 501 spent 36 minutes 22 seconds downloading 221 MB of Ubuntu packages
+on one runner after the small release index loaded quickly. Each browser job
+now requests the first 512 KiB of the Noble package index as a speed sample
+from the same official archive. If the release index and sample take over
+1.5 seconds or fail, the other official archive joins the race once. The
+first complete sample wins. If neither sample works, use the first archive
+that supplied the expected release header. If neither header is valid, stop.
+
+The runner requests one extra range per archive, normally 512 KiB per job
+and up to 1 MiB across two archives. It stops reading at the sample size
+even when the server ignores the range. Only one package installation runs.
+APT still verifies the distribution signature and package hashes. Check the
+actual APT transfer time on the next release. A short sample cannot predict
+the speed of every package transfer.
 
 ### Historical timing baseline
 
