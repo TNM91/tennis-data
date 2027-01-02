@@ -1474,7 +1474,9 @@ window.fetch=async(input,init)=>{
      if(change.kind==='report')board.reports=[{player:owner,stamp,court:change.court,score:change.score,won:change.won,returned:false}]
      if(change.kind==='returnScore')Object.assign(board.reports.find(r=>r.court===change.court)!,{returned:true,reason:change.reason,stamp})
      if(change.kind==='approve'){
-      const r=board.reports.shift()!
+      const r=board.reports.find(report=>report.court===change.court&&!report.returned&&report.stamp===change.expected)
+      if(!r)return Response.json({ok:false},{status:409})
+      board.reports=board.reports.filter(report=>report!==r)
       day.progress=[...day.progress.filter(p=>p.court!==r.court),{court:r.court,phase:'finished',stamp,won:r.won,score:r.score}]
       board.decisions.push(r.court)
      }

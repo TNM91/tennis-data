@@ -25,6 +25,7 @@ import {openPlayerPractices} from './player-practices-view'
 import {seasonChoices,seasonRequest} from './shared-season'
 import {isTeamMatchChoice} from '../../lib/team-match-replies-contract'
 import {nextMatchTime,openTeamNextMatch} from './team-next-match-view'
+import {openTeamCourtCheckIn} from './team-court-check-in-view'
 import {teamNextMatchRequest} from './team-room-data'
 import {openCompetitions} from './competitions-view'
 import {openTournaments} from './tournaments-view'
@@ -112,7 +113,7 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
  let reuseDatesUntil=0
  let filter:CalendarFilter=tournamentShortcut?'competition':typeof initial==='string'?initial:highlight?.filter??'all'
  let practiceView:ReturnType<typeof openPlayerPractices>|ReturnType<typeof openCaptainPractices>|null=null
- let teamMatchView:ReturnType<typeof openTeamNextMatch>|null=null
+ let teamMatchView:ReturnType<typeof openTeamNextMatch>|ReturnType<typeof openTeamCourtCheckIn>|null=null
  let competitionView:ReturnType<typeof openCompetitions>|null=null
  let practiceDrillView:ReturnType<OpenCalendarPractice>|null=null
  let completionView:ReturnType<typeof openPracticeCompletion>|null=null,practiceNeedsRefresh=false
@@ -1356,14 +1357,21 @@ export function openCalendar(client:SupabaseClient,owner:string,current:()=>bool
   on('[data-cal-team-match],[data-cal-lineup]',button=>{
    const team=selectedTeamMatch()
    if(!team||teamMatchView?.isOpen())return
-   teamMatchView=openTeamNextMatch(client,owner,{...team.scope,id:team.roomId,manualFixture:true},active,updated=>{
+   const room={...team.scope,id:team.roomId,manualFixture:true}
+   const finish=(updated:boolean)=>{
     teamMatchView=null
     if(!active())return
     if(updated){
      const context=focusFromEvent('team-match:'+team.roomId)
      panel='agenda';selected=null;void refresh(context)
     }else if(button.isConnected)button.focus({preventScroll:true})
-   },()=>false,{calendarSchedule:{revision:team.revision,nextMatch:team.match},focusSection:button.hasAttribute('data-cal-lineup')?'publication':'availability'})
+   }
+   teamMatchView=openTeamNextMatch(client,owner,room,active,(updated,_message,_kind,day)=>{
+    if(!active())return
+    if(!day){finish(updated);return}
+    teamMatchView=openTeamCourtCheckIn(client,owner,room,active,()=>finish(true),undefined,day,
+     openScorecard?{openScorecard:seed=>{dispose();if(current())openScorecard(seed)}}:undefined)
+   },()=>false,{daySource:pending||hasReplyChanges()?undefined:'Calendar',calendarSchedule:{revision:team.revision,nextMatch:team.match},focusSection:button.hasAttribute('data-cal-lineup')?'publication':'availability'})
   })
   on('[data-cal-agenda]',()=>{if(linkedPractice&&panel==='delete')back();else returnFromDetails()})
   on('[data-cal-my-event]',button=>{

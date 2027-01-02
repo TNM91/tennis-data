@@ -224,6 +224,7 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   ${captain?privateLineupNotice(replies,busy):''}</section>`:''
  const assigned=Object.hasOwn(shared.names,owner),own=replies.lineupReply?.version===shared.version?replies.lineupReply:null
  const ownStatus=own?lineupReplyLabels[own.choice]:'Awaiting your confirmation'
+ const confirmed=own?.choice==='confirmed'&&replies.own?.choice!=='out'
  const summary=lineupConfirmationSummary(replies)
  const waitingTeammates=captain?lineupConfirmationRecipients(replies,owner).length:0
  return `<section class="team-lineup-publication" aria-label="Published lineup"><h3 tabindex="-1">Published lineup</h3>
@@ -242,8 +243,8 @@ export function lineupPublicationHtml(replies:TeamMatchReplies|null,owner:string
   <p>Your availability · ${replies.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
   ${replies.own?.choice!=='in'?`<div class="team-own-availability-step"><p>Tell your captain whether you can play. Your court confirmation is separate.</p><button type="button" class="secondary" data-open-own-availability ${busy?'disabled':''}>${replies.own?'Update availability':'Reply to match'}<span aria-hidden="true">›</span></button></div>`:''}
   <div class="team-readiness-actions">
-   <button type="button" class="secondary" data-lineup-reply="confirmed" ${busy||own?.choice==='confirmed'||replies?.own?.choice==='out'?'disabled':''}>Confirm my assignment</button>
-   <button type="button" class="secondary" data-lineup-reply="needs_change" ${busy||own?.choice==='needs_change'?'disabled':''}>Request a change</button>
-  </div><p>For a different court or partner, request a change. If you can’t play the match, update your availability below.</p>`:''}
+   ${confirmed?'':`<button type="button" class="secondary" data-lineup-reply="confirmed" ${busy||replies?.own?.choice==='out'?'disabled':''}>Confirm my assignment</button>`}
+   ${own?.choice==='needs_change'?'':`<button type="button" class="secondary" data-lineup-reply="needs_change" ${busy?'disabled':''}>Request a change</button>`}
+  </div>${own?'':'<p>For a different court or partner, request a change. If you can’t play the match, update your availability below.</p>'}`:''}
  </section>`
 }

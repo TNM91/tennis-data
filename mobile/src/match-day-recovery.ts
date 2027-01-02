@@ -23,39 +23,44 @@ export function mountDraftRecovery(host: HTMLElement, session: TeamScoreDraftSes
     const label = labels[slot.court - 1] + ' · ' + (slot.kind === 'games' ? 'Live games' : 'Final score')
     let draft = drafts.find(slot, original)
     if (draft && !draft.stale) field.value = draft.score
-    const comparison = document.createElement('div')
+    let comparison: HTMLDivElement | undefined
     if (draft?.stale) {
+      comparison = document.createElement('div')
       comparison.className = 'day-compare'
       comparison.innerHTML = `<small>Previous draft</small><strong>${html(draft.score)}</strong>
         <small>${original ? 'Current score' : 'Latest update'}</small><strong>${html(original || 'No score yet')}</strong>
         <span>Check the court before making a correction.</span>`
       form.prepend(comparison)
     }
-    const resume = document.createElement('button')
-    resume.type = 'button'
-    resume.className = 'secondary day-resume'
-    resume.onclick = () => {
-      if (!active()) return
-      section.open = true
-      section.querySelector('summary')?.focus({ preventScroll: true })
-      section.scrollIntoView({ block: 'start' })
-    }
-    const status = document.createElement('div')
-    status.className = 'day-local'
-    form.append(status)
+    let resume: HTMLButtonElement | undefined, local: HTMLDivElement | undefined
     function show() {
-      resume.remove()
-      status.replaceChildren()
+      resume?.remove()
+      if (!draft || !section.open) { local?.remove(); local = undefined }
       if (!draft) return
-      const action = draft.stale ? 'Compare' : 'Resume'
       if (!section.open) {
+        const action = draft.stale ? 'Compare' : 'Resume'
+        resume ??= document.createElement('button')
+        resume.type = 'button'
+        resume.className = 'secondary day-resume'
+        resume.onclick = () => {
+          if (!active()) return
+          section.open = true
+          section.querySelector('summary')?.focus({ preventScroll: true })
+          section.scrollIntoView({ block: 'start' })
+        }
         resume.dataset.stale = String(draft.stale)
         resume.innerHTML = `<span>${draft.stale ? 'Court changed' : 'Private draft'}</span>
           <b>${html(label)}</b><strong>${html(draft.score)}</strong><em>${action} <span aria-hidden="true">›</span></em>`
         list.append(resume)
+        return
       }
       const copy = draft.stale ? 'Previous draft only' :
         session.canPersist() ? 'Private draft · This device' : 'Private draft · This session only'
+      // An ordinary score tap changes the draft value, not its controls.
+      if (local?.querySelector('small')?.textContent === copy) return
+      const status = local ??= document.createElement('div')
+      status.className = 'day-local'
+      if (!status.parentNode) form.append(status)
       status.innerHTML = `<small>${html(copy)}</small><button type="button">Discard draft</button>`
       status.querySelector('button')!.onclick = () => {
         if (!active()) return
@@ -68,7 +73,7 @@ export function mountDraftRecovery(host: HTMLElement, session: TeamScoreDraftSes
           drafts.remove(slot)
           void session.flush()
           draft = undefined
-          comparison.remove()
+          comparison?.remove()
           form.reset()
           show()
           section.querySelector('summary')?.focus()

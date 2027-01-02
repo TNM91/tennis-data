@@ -22,7 +22,7 @@
 .team-day .md-tally>strong{font-size:clamp(2.4rem,12vw,4.3rem);line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .team-day .md-tally>strong span{color:#7eade0}
 .md-final-recap [data-recap-body]{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-.md-final-recap .md-final-score{margin:0;gap:0;padding-bottom:4px}
+:is(.day-post-receipt,.md-final-recap) .md-final-score{margin:0;gap:0;padding-bottom:4px}
 .md-final-score .md-art small{text-transform:uppercase;letter-spacing:.11em}
 .md-final-score time{display:block;margin-top:3px;text-transform:none;font-weight:560;letter-spacing:normal;color:#e1ecff}
 .md-final-score [data-winner]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;font-weight:700;line-height:1.3}
@@ -33,10 +33,11 @@
 .md-final-recap .team-result-personal-score strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
 .md-final-recap .md-recap-note{color:#bbd0eb;font-size:.9rem;line-height:1.45}
 .md-final-recap .team-result-court-list{border-top:1px solid #304960}
-.team-day .md-tally .md-jump{
+.team-day .md-jump{
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.7rem),1fr));
  gap:6px;margin-top:.85rem;border-top:1px solid #b2d6ff40;padding-top:.85rem
 }
+.team-day>.md-jump{margin:0;padding:0;border:0}
 .day-expanded .team-day .md-jump button.secondary{
  display:grid;justify-items:center;align-content:center;gap:3px;min-inline-size:0;
  min-block-size:54px;margin:0;padding:7px 3px;border-radius:13px;color:#f3f8ff;
@@ -47,8 +48,8 @@
 .team-day .md-jump [data-state="Won"] span{color:var(--premium-lime)}
 .team-day .md-jump [data-state="Playing"] span{color:#85deff}
 .team-day .md-jump [data-state="Lost"] span{color:#ffc8ab}
-.team-day .md-jump :is([data-state="Cover needed"],[data-state="Late"],[data-state="Correction"]) span,
-.day-expanded .team-day .md-tally:has([data-state="Cover needed"]) .md-momentum{color:#ffd298}
+.team-day .md-jump :is([data-state="Cover needed"],[data-state="Late"],[data-state="Correction"],[data-state="In review"]) span,
+.day-expanded .team-day:has([data-state="Cover needed"]) .md-tally .md-momentum{color:#ffd298}
 .team-day article[data-line]{scroll-margin-block-start:5rem}
 .team-day article[data-line]:focus{outline:2px solid var(--premium-ice);outline-offset:-2px}
 .team-day article header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem;color:#f4f9ff}
@@ -66,8 +67,6 @@
 .team-day .md-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
 .team-day .md-tools button{padding:.45rem;font-size:.87rem}
 .team-day article>p:empty{display:none}
-.team-day [data-confirm]:empty{display:none}
-.team-day .md-tools+ p:empty{display:none}
 .team-day .md-tools button,.team-day [data-day]{width:100%}
 .team-day article header{padding:0;border:0;background:none}
 .team-day .md-tally strong{display:block}
@@ -188,9 +187,15 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .day-expanded :is(.court-check-heading,.team-day){max-inline-size:720px;margin-inline:auto}
 .day-expanded .team-day{gap:10px;align-content:start;margin-block-start:8px}
 .day-expanded .team-day .day-strip:not(:has(span)){display:none}
-.day-expanded .team-day>small:has(time){display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px}
-.day-expanded .team-day>small:has(time)::before{content:'';width:7px;height:7px;border-radius:50%;background:#85d5ff}
 .day-expanded .team-day .md-tools{margin-bottom:0}
+.day-expanded .team-day .md-tools:has(time){grid-template-columns:minmax(0,1fr) minmax(0,1.11fr) minmax(0,.95fr);gap:6px}
+.team-day .md-tools small{align-self:center;display:grid;gap:2px;color:#acd2f5;font-size:.8rem;font-weight:600;line-height:1.25}
+.team-day .md-tools time{color:#f2f8ff;font-size:.93rem;font-weight:720;font-variant-numeric:tabular-nums}
+.day-expanded .team-day .md-tools:has(time) button{padding-inline:4px}
+@media(max-width:18rem){
+ .day-expanded .team-day .md-tools:has(time){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .team-day .md-tools small{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}
+}
 .day-expanded .team-day .md-tools~:is(.md-tally,.day-notice){margin-block:0}
 .day-expanded .team-day>.day-strip{margin-block:0}
 .day-expanded .team-day :is(.day-controls,.day-form)>summary{padding-inline:0}
@@ -214,6 +219,27 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .day-expanded .team-day .day-final[data-mine=true] strong{font-size:1.45rem}
 .day-expanded .team-day article:has(.day-report) header span{color:#ffda91}
 .day-expanded .team-day article[data-phase=playing]{border-color:#63bbf9}
+.day-expanded .team-day article:has(>.md-lead){
+ background:radial-gradient(ellipse at top right,#214e8f85,transparent 72%),linear-gradient(135deg,#102b50,#081a31);
+ border-color:#487caf;gap:6px
+}
+.team-day .md-lead{
+ display:flex;align-items:center;gap:8px;color:#9cdcff;font-size:.74rem;font-weight:780;text-transform:uppercase;letter-spacing:.12em
+}
+.team-day .md-lead::after{content:'';height:1px;flex:1;background:linear-gradient(90deg,#6fa5da70,transparent)}
+.day-expanded .team-day .md-own~.day-games{color:#f3f8ff;font-size:1.35rem;font-weight:750;margin-block:3px}
+.day-expanded .team-day .md-lead~.day-report{
+ border:0;border-top:1px solid #395878;border-radius:0;background:none;padding:10px 0 0;gap:5px
+}
+.day-expanded .team-day .md-own~.day-form{margin-top:5px;border:0}
+.day-expanded .team-day .md-own~.day-form>summary{
+ min-height:48px;justify-content:space-between;padding:8px 14px;border-radius:14px;font-size:1rem;font-weight:750;
+ background:linear-gradient(115deg,#ccf876,#b4eb47);color:#091e37
+}
+.day-expanded .team-day .md-own~.day-form[open]>summary{
+ color:#c5f478;background:#0a2343;box-shadow:inset 0 0 0 1px #668b6a
+}
+.day-expanded .team-day .md-own~.day-form>summary:focus-visible{outline:2px solid #a8e0ff;outline-offset:3px}
 .day-expanded .team-day article:has(.day-clinch){border-color:#b2d976}
 .day-expanded .team-day article:focus:not(:focus-visible){outline:none}
 .day-expanded .team-day .md-tally{
@@ -227,10 +253,19 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .day-expanded .team-day .md-tally img{position:absolute;inset:0 0 auto;width:100%;height:auto;z-index:-2;mask-image:linear-gradient(#000 74%,transparent)}
 .day-expanded .team-day .md-tally small{font-size:.72rem;letter-spacing:.15em}
 .day-expanded .team-day .md-tally h3{max-inline-size:72%;line-height:1.32;font-size:1.2rem;margin:7px 0}
+.day-expanded .team-day .md-tally h3:focus:not(:focus-visible){outline:none}
 .day-expanded .team-day .md-tally h3 span{font-size:.91rem}
 .day-expanded .team-day .md-tally>strong{color:#fff;font-weight:800;font-size:clamp(3rem,13vw,4.75rem);line-height:1.05}
 .day-expanded .team-day .md-tally p{font-size:.875rem;margin:7px 0 0;line-height:1.4;color:#c3d8f1}
 .day-expanded .team-day .md-tally .md-momentum,.team-day .day-clinch,.team-day .day-report small{color:#c1f36a;text-transform:uppercase;font-size:.76rem;font-weight:780;letter-spacing:.075em}
+.day-expanded .team-day .md-compact{
+ display:grid;grid-template-columns:fit-content(47%) minmax(0,1fr);column-gap:14px;align-items:center
+}
+.md-compact :is(small,h3){grid-column:1/-1}
+.day-expanded .team-day .md-compact>strong{grid-row:3/5;align-self:center;font-size:clamp(2.25rem,11vw,3.5rem)}
+.day-expanded .team-day .md-compact p{grid-column:2;margin:0}
+.day-expanded .team-day .md-compact p:first-of-type{align-self:end}
+.day-expanded .team-day .md-compact .md-momentum{align-self:start;margin-top:3px}
 .team-day .day-strip,.md-pass .day-pass-state{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;color:#c8def9;font-size:.9rem;line-height:1.45}
 .md-pass .day-pass-state{margin-block:.75rem;border-block:1px solid #39597d;padding-block:.65rem;font-variant-numeric:tabular-nums}
 .md-pass .day-pass-state strong,.team-day .day-games{color:#9bd8ff}
@@ -326,20 +361,25 @@ dialog.team-invite-dialog.team-match-planning-sheet.day-expanded[open]{
 .day-notice>strong,.day-report>strong{font-size:1.18rem}
 .day-notice[data-paused=true] strong,.team-day .day-warning{color:#ffda91}
 .day-notice small,.day-report>span,.day-notice>span{font-size:.9rem;color:#d2e3f9}
+.day-expanded .day-notice[data-seen]{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:10px 14px;align-items:center}
+.day-notice[data-seen]>strong{font-size:1rem}
+.day-notice[data-seen]>small{grid-column:2;grid-row:1;color:#baf37b;font-weight:700}
+.day-notice[data-seen]>span{grid-column:1/-1}
 .team-day .day-report .day-return>summary{gap:.6rem;font-size:.95rem;line-height:1.35}
 .team-day .day-report .day-return>p{margin-top:0;font-size:.9rem}
 .team-day .day-return [role=group]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:8px}
 .team-day .day-return button.secondary{padding:9px 6px;color:#e6f4ff;font-size:.92rem;overflow-wrap:anywhere}
 .team-day .day-report .day-correction{display:grid;gap:4px;border-top:1px solid #3b5b7e;padding-top:8px;line-height:1.4}
 .team-day .day-correction b{color:#ffda91}
-.team-day .day-post-lines{margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
-.team-day .day-post-lines li{
- display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;
- border-top:1px solid #88b8ef40;padding:10px 0;color:#c6ddf7;font-size:.93rem
+.team-day .day-post-lines{margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums;display:grid;gap:6px}
+.team-day [data-confirm]:has(.day-post-lines)~[data-day="post"]{display:none}
+.day-expanded .team-day .day-post-lines button.secondary{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;
+ padding:10px 12px;text-align:left;color:#c6ddf7;font-size:.9rem
 }
-.day-post-lines b{margin-inline-start:auto;font-size:.83rem;color:#acd5ff}
+.day-post-lines :is(b,span:last-child){justify-self:end;font-size:.83rem;color:#acd5ff}
 .day-post-lines b[data-won=true]{color:#c1f36a}
-.team-day .day-post-lines strong{color:#f5faff;flex-basis:100%;font-weight:700;font-size:1.12rem}
+.day-post-lines strong{color:#f5faff;font-size:1.1rem}
 .day-expanded .team-day .day-post-receipt h3{font-size:1.5rem;margin:6px 0}
 .day-expanded .team-day .day-post-receipt p{color:#d0e5fa;line-height:1.35}
 .day-notice button,.md-pass button[data-pass-assignment]{inline-size:100%;white-space:normal;min-block-size:46px}

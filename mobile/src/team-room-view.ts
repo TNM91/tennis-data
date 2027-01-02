@@ -45,7 +45,7 @@ import {chatBodyHtml,openChatLink} from './chat-links'
 import {openAnnouncement} from './chat-announcement'
 import {chatMatches,chatFilterStatus,type ChatFilter} from './chat-filters'
 import {openTeamInvite} from './team-invite-view'
-import {openTeamNextMatch,teamNextMatchHtml} from './team-next-match-view'
+import {openTeamNextMatch,teamNextMatchHtml,type PublishedDayEntry} from './team-next-match-view'
 import {openTeamCourtCheckIn} from './team-court-check-in-view'
 import {createTeamMatchBrief} from './team-match-brief'
 import {formatCalendarDay,isValidCalendarDate} from '../../lib/calendar-date'
@@ -348,12 +348,13 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
   const matchRoom={...room,id:room.chatRoom?.parentId??room.id}
   trigger.focus({preventScroll:true})
-  teamDialog=openTeamNextMatch(client,userId,matchRoom,current,(changed,message,kind)=>{
+  teamDialog=openTeamNextMatch(client,userId,matchRoom,current,(changed,message,kind,day)=>{
    teamDialog=null
    if(!current())return
    matchBrief.invalidate(trigger)
    if(changed)results?.onScheduleChanged()
    if(changed&&joinWelcome?.roomId===room.id)joinWelcome.nextMatch=undefined
+   if(day){openCourt(room,trigger,day);return}
    if(message&&composeTeamUpdate(room,message,kind==='lineup'?'Review your lineup, then tap Send.':
     kind==='sub'?'Review your sub request, then tap Send.':kind==='schedule'?'Review your schedule update, then tap Send.':'Review your reminder, then tap Send.'))return
    if(changed&&joinWelcome?.roomId===room.id){
@@ -364,7 +365,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     else app.querySelector<HTMLElement>('.chat-room-options > summary')?.focus({preventScroll:true})
    }else if(trigger.isConnected)trigger.focus({preventScroll:true})
   },()=>current()&&canDraftTeamUpdate(room),{
-   previousMatch,focusSection,briefAssignment,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,
+   previousMatch,focusSection,briefAssignment,reviewDate,seasonPlan,seasonStart,scoreDrafts:results?.drafts,daySource:'team chat',
    verifyCaptain:focusSection==='add'?async stillHere=>{
     const {teamName,leagueName,flight}=matchRoom
     const verified=(await loadTeamRoom(client,userId,stillHere,{teamName,leagueName,flight})).room
@@ -377,6 +378,25 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
     return allowed
    }:undefined,
    openResults:results?(fixtureId,correctionRevision)=>openResults(room,trigger,fixtureId?{scheduledMatch:fixtureId,correctionRevision}:undefined):undefined,
+  })
+ }
+ const openCourt=(room:NativeTeamRoom,checkIn:HTMLButtonElement,day?:PublishedDayEntry)=>{
+  if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!day&&(!checkIn.isConnected||checkIn.disabled))return
+  const epoch=reactionEpoch
+  const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
+  const matchRoom=room.chatRoom?{...room,id:room.chatRoom.parentId}:room
+  teamDialog=openTeamCourtCheckIn(client,userId,matchRoom,current,()=>{
+   teamDialog=null
+   if(current()&&checkIn.isConnected)checkIn.focus({preventScroll:true})
+  },results?.drafts,day,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture,previewRecap:true}):undefined,room.chatRoom?undefined:(text,ids)=>{
+   if(!current()||!canDraftScoreQuestion(room)||draft.mentions.length)return false
+   const members=distinctMentionMembers(room.members).filter(m=>m.id&&ids.includes(m.id)&&!room.blockedMembers.some(b=>b.id===m.id))
+   if(members.length!==ids.length)return false
+   const body=members.map(m=>`@${m.name} `).join("")+text
+   const tags=readChatMentions(members.map(m=>({profileId:m.id,label:m.name})),body)
+   if(tags.length!==ids.length)return false
+   draft.mentions.push(...tags)
+   return composeScoreQuestion(room,body,"Visible to the whole team. Review before sending.")
   })
  }
  const openResults=(room:NativeTeamRoom,trigger:HTMLButtonElement,entryPoint?:TeamResultsEntryPoint)=>{
@@ -978,25 +998,7 @@ export function showTeamRoom(app:HTMLElement,client:SupabaseClient,userId:string
    button.onclick=()=>openNextMatch(room,button)
   })
   const checkIn=app.querySelector<HTMLButtonElement>('#chat-court-check-in')
-  if(checkIn)checkIn.onclick=()=>{
-   if(!valid()||teamDialog?.isOpen()||snapshot?.room?.id!==room.id||!checkIn.isConnected||checkIn.disabled)return
-   const epoch=reactionEpoch
-   const current=()=>valid()&&epoch===reactionEpoch&&snapshot?.room?.id===room.id
-   const matchRoom=room.chatRoom?{...room,id:room.chatRoom.parentId}:room
-   teamDialog=openTeamCourtCheckIn(client,userId,matchRoom,current,()=>{
-    teamDialog=null
-    if(current()&&checkIn.isConnected)checkIn.focus({preventScroll:true})
-   },results?.drafts,undefined,results?fixture=>openResults(room,checkIn,{scheduledMatch:fixture,previewRecap:true}):undefined,room.chatRoom?undefined:(text,ids)=>{
-    if(!current()||!canDraftScoreQuestion(room)||draft.mentions.length)return false
-    const members=distinctMentionMembers(room.members).filter(m=>m.id&&ids.includes(m.id)&&!room.blockedMembers.some(b=>b.id===m.id))
-    if(members.length!==ids.length)return false
-    const body=members.map(m=>`@${m.name} `).join("")+text
-    const tags=readChatMentions(members.map(m=>({profileId:m.id,label:m.name})),body)
-    if(tags.length!==ids.length)return false
-    draft.mentions.push(...tags)
-    return composeScoreQuestion(room,body,"Visible to the whole team. Review before sending.")
-   })
-  }
+  if(checkIn)checkIn.onclick=()=>openCourt(room,checkIn)
   const teamResults=app.querySelector<HTMLButtonElement>('#chat-team-results')
   if(teamResults)teamResults.onclick=()=>openResults(room,teamResults)
   for(const importButton of app.querySelectorAll<HTMLButtonElement>('#chat-team-import,#chat-team-roster'))importButton.onclick=()=>{

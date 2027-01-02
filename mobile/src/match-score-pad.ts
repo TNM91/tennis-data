@@ -91,47 +91,51 @@ function mount(form:HTMLFormElement,running?:string){
  submit.before(hint)
  const all=(selector:string)=>control.querySelectorAll<HTMLButtonElement>(selector)
  const taps=control.querySelector<HTMLElement>('.score-taps')!
+ const modes=all('[data-mode]'),cells=all('[data-cell]'),extras=all('[data-games="8"],[data-games="9"],[data-games="10"],[data-extended]')
+ const undo=all('[data-undo]')[0],tools=all('[data-clear],[data-swap]')
+ const decider=control.querySelector('[data-decider]')!,keys=control.querySelector('.score-keys')!
+ // Keep the unchanged cells and live region intact when entering games.
+ const text=(el:Element,value:string)=>{if(el.textContent!==value)el.textContent=value}
+ const attr=(el:Element,name:string,value:string)=>{if(el.getAttribute(name)!==value)el.setAttribute(name,value)}
  const remember=()=>{
   if(edits.length>=30)edits.shift()
   edits.push({value:input.value,active})
  }
- function paint(){
-  const {pairs,valid,message,third}=scorePadState(input.value,live)
+ function paint(state=scorePadState(input.value,live)){
+  const {pairs,valid,message,third}=state
   const unchanged=valid&&!!form.querySelector('.day-compare')&&sameDayScore(input.value,input.defaultValue)
   input.setCustomValidity('')
-  field.hidden=!typing
-  input.required=typing
-  taps.hidden=typing
-  submit.disabled=!valid||unchanged
-  hint.textContent=unchanged?'Current score · Edit to correct':message
-  hint.dataset.valid=String(valid&&!unchanged)
-  all('[data-mode]').forEach(button=>{
-   const text=button.dataset.mode==='text'
-   button.setAttribute('aria-pressed',String(text===typing))
-   button.disabled=!text&&!pairs
+  field.toggleAttribute('hidden',!typing)
+  input.toggleAttribute('required',typing)
+  taps.toggleAttribute('hidden',typing)
+  submit.toggleAttribute('disabled',!valid||unchanged)
+  const label=unchanged?'Current score · Edit to correct':message
+  attr(hint,'data-valid',String(valid&&!unchanged))
+  modes.forEach(button=>{
+   const isText=button.dataset.mode==='text'
+   attr(button,'aria-pressed',String(isText===typing))
+   button.toggleAttribute('disabled',!isText&&!pairs)
   })
-  if(typing||!pairs)return
-  if(useLive)useLive.disabled=input.value===carry
+  if(typing||!pairs){text(hint,label);return}
+  useLive?.toggleAttribute('disabled',input.value===carry)
   const deciding=pairs[2].some(value=>Number(value)>7)
-  control.querySelector('[data-decider]')!.textContent=deciding?'TB':'Set 3'
+  text(decider,deciding?'TB':'Set 3')
   if(!third&&active>=4)active=0
   const values=pairs.flat()
-  all('[data-cell]').forEach(button=>{
+  cells.forEach(button=>{
    const i=Number(button.dataset.cell)
    const value=values[i]
-   button.textContent=value||'–'
-   button.setAttribute('aria-label',(deciding&&i>=4?'Match tiebreak':'Set '+set(i))+', '+side(i)+', '+(value||'empty'))
-   button.setAttribute('aria-pressed',String(i===active))
-   button.disabled=i>=4&&!third
+   text(button,value||'–')
+   attr(button,'aria-label',(deciding&&i>=4?'Match tiebreak':'Set '+set(i))+', '+side(i)+', '+(value||'empty'))
+   attr(button,'aria-pressed',String(i===active))
+   button.toggleAttribute('disabled',i>=4&&!third)
   })
-  all('[data-games],[data-extended]').forEach(button=>{
-   button.hidden=(active<4||live)&&(!button.hasAttribute('data-games')||Number(button.dataset.games)>7)
-  })
-  all('[data-undo]')[0].disabled=!edits.length
-  all('[data-clear],[data-swap]').forEach(button=>button.disabled=!input.value)
+  extras.forEach(button=>button.toggleAttribute('hidden',active<4||live))
+  undo.toggleAttribute('disabled',!edits.length)
+  tools.forEach(button=>button.toggleAttribute('disabled',!input.value))
   const target='Set '+set(active)+' · '+side(active)
-  control.querySelector('.score-keys')!.setAttribute('aria-label',target)
-  if(!valid&&pairs[set(active)-1][active%2]===''&&!third)hint.textContent=target+' to enter'
+  attr(keys,'aria-label',target)
+  text(hint,!valid&&!third&&values[active]===''?target+' to enter':label)
  }
  input.addEventListener('input',()=>{edits.length=0;paint()})
  form.addEventListener('reset',()=>{
@@ -139,7 +143,7 @@ function mount(form:HTMLFormElement,running?:string){
   edits.length=0
   const state=scorePadState(input.value,live)
   typing=!state.pairs;active=state.next
-  paint()
+  paint(state)
  })
  control.onclick=e=>{
   const button=(e.target as Element).closest('button')
@@ -147,6 +151,7 @@ function mount(form:HTMLFormElement,running?:string){
   const previous=input.value
   const {mode,cell,games}=button.dataset
   const state=scorePadState(input.value,live)
+  let next:ReturnType<typeof scorePadState>|undefined
   const pairs=state.pairs
   if(mode){
    typing=mode==='text'
@@ -159,7 +164,7 @@ function mount(form:HTMLFormElement,running?:string){
    input.value=last.value;active=last.active
   }else if(button.hasAttribute('data-extended')){
    typing=true
-   paint()
+   paint(state)
    input.focus()
    const prefix=scoreText(pairs.slice(0,2))+', '
    input.value=prefix+pairs[2].join('-')
@@ -171,22 +176,22 @@ function mount(form:HTMLFormElement,running?:string){
   }else{
    remember()
    if(button.hasAttribute('data-carry')){
-    input.value=carry;active=scorePadState(carry,live).next
+    input.value=carry;next=scorePadState(carry,live);active=next.next
    }else if(games!==undefined){
     pairs[set(active)-1][active%2]=games
     input.value=scoreText(pairs)
-    const next=scorePadState(input.value,live)
+    next=scorePadState(input.value,live)
     if(next.next>active||!next.valid&&next.next<4&&next.pairs?.flat()[next.next]==='')active=next.next
    }else if(button.hasAttribute('data-swap')){
     input.value=scoreText(pairs.map(([us,them])=>[them,us]))
-    active=scorePadState(input.value,live).next
+    next=scorePadState(input.value,live);active=next.next
    }else if(button.hasAttribute('data-clear')){
     input.value='';active=0
    }
   }
-  paint()
+  paint(next??(input.value===previous?state:undefined))
   if(previous!==input.value)input.dispatchEvent(new Event('scoretap'))
   if(typing)input.focus()
  }
- paint()
+ paint(initial)
 }

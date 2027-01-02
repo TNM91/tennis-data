@@ -50,7 +50,7 @@ import {openCoverReply} from './practice-cover'
 import {openCaptainPractices} from './captain-practices-view'
 import {openPlayerPractices} from './player-practices-view'
 import {nativeActionIcon} from './native-action-icons'
-import {focusSection} from './section-focus'
+import {focusLabDestination,focusSection} from './section-focus'
 import websiteUi from '../generated/website-ui.json'
 import {mountLabRecentForm} from './lab-recent-form'
 import {firstWeek} from './first-week'
@@ -1134,31 +1134,9 @@ const signOut=createNativeSignOut(client,async owner=>{
 },()=>session?.user.id||null)
 function setNativeSession(next:typeof session){if(next){biometricLogin?.dispose();biometricLogin=null}chatReceipts.setOwner(next?.user.id||null);nativePush.setSession(next);if(nativePush.supportsCoachAlerts())coachAlerts.setOwner(next?.user.id||null);coachHandoff.syncOwner();activityHandoff.syncOwner();nativePurchases.setOwner(next?.user.id||null);updatesCounter.setOwner(next?.user.id||null);chatUnread.setOwner(next?.user.id||null)}
 
-function focusLabCoachShortcut(shortcuts: HTMLElement, ...sectionsAbove: HTMLElement[]) {
-  const shortcut = shortcuts.querySelector<HTMLButtonElement>('[data-app-destination="coach"]')
-  if (!shortcut) return
-  shortcut.focus({ preventScroll: true })
-  shortcut.scrollIntoView({ block: 'center' })
-
-  const interaction = new AbortController()
-  const layout = new ResizeObserver(() => {
-    if (!shortcut.isConnected || document.activeElement !== shortcut) {
-      stop()
-      return
-    }
-    shortcut.scrollIntoView({ block: 'center' })
-  })
-  function stop() {
-    layout.disconnect()
-    interaction.abort()
-  }
-
-  // Keep focus visible through async layout changes until the player interacts again.
-  for (const section of sectionsAbove) layout.observe(section)
-  shortcut.addEventListener('blur', stop, { once: true, signal: interaction.signal })
-  for (const event of ['pointerdown', 'wheel', 'keydown']) {
-    window.addEventListener(event, stop, { capture: true, once: true, passive: true, signal: interaction.signal })
-  }
+function focusLabCoachShortcut(shortcuts:HTMLElement,...sectionsAbove:HTMLElement[]){
+  const shortcut=shortcuts.querySelector<HTMLButtonElement>('[data-app-destination="coach"]')
+  if(shortcut)focusLabDestination(shortcut,shortcut,'center',...sectionsAbove)
 }
 
 async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScorecardSeed;backToTeamResults?:()=>void},restoreY?:number) {
@@ -1399,10 +1377,16 @@ async function lab(entry?:'coach'|'trophies'|PlayerLink|{scorecard:CalendarScore
           return verified?.id===team.roomId&&verified.manualFixture===true&&verified.canScheduleMatch===true
         }
         const done=(changed:boolean)=>{labTeamMatch=null;if(active()){button.focus({preventScroll:true});onReturn(changed)}}
-        labTeamMatch=action==='lineup'
-         ?openTeamNextMatch(client,current.user.id,room,active,done,()=>false,{verifyCaptain,calendarSchedule:{revision:team.revision,nextMatch:team.match}})
-         :openTeamCourtCheckIn(client,current.user.id,room,active,revision=>done(revision!==team.revision),teamScoreDrafts,
-          {fromLab:action,revision:team.revision},matchRecapDestination(active))
+        const openLineup=()=>{
+          labTeamMatch=openTeamNextMatch(client,current.user.id,room,active,(changed,_message,_kind,day)=>{
+           if(!active())return
+           if(!day){done(changed);return}
+           labTeamMatch=openTeamCourtCheckIn(client,current.user.id,room,active,()=>done(true),teamScoreDrafts,day,matchRecapDestination(active))
+          },()=>false,{verifyCaptain,daySource:'My Lab',calendarSchedule:{revision:team.revision,nextMatch:team.match}})
+        }
+        if(action==='lineup')openLineup()
+        else labTeamMatch=openTeamCourtCheckIn(client,current.user.id,room,active,revision=>done(revision!==team.revision),teamScoreDrafts,
+          {fromLab:action,revision:team.revision,openLineup},matchRecapDestination(active))
        }:undefined,
        scorecard:firstPartyBuild&&!scorecard?seed=>guardNavigation(()=>{if(active())void lab({scorecard:seed})}):undefined,
        practice:(button,practice,event,startNow)=>{

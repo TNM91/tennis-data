@@ -1,5 +1,6 @@
 import {Share as RecapShare} from '@capacitor/share'
 import {scorePairs,scoreText} from './team-score-sets'
+import {finalTeamScore} from './team-day-center'
 import {seasonPanel,seasonStats,weeklyRecap} from './team-season'
 import {bindPracticeImpact} from './practice-impact-view'
 import {openAttendance} from './practice-attendance-view'
@@ -188,21 +189,13 @@ function personalCourtHtml(entry:TeamResultEntry,court:NonNullable<ReturnType<ty
 function finalCourtHtml(team:string,entry:TeamResultEntry,score:TeamResultScore,canReview:boolean){
  const {match}=entry
  const court=myPlayedCourt(score)
- const outcome=teamResultOutcome(score)
- const date=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}).format(new Date(match.date+'T12:00:00Z'))
  const fallback=score.myCourt&&!court?'This court was decided by default.':!score.courtScores?.length?
   'Only the team total is posted. Your captain can add court scores and players.':
   'If you played, ask your captain to confirm your court.'
- return `<section class="md-season md-final-score" aria-label="Final team score">
-  <div class="md-art"><img src="./brand/tennis/pennants-v2.webp" alt="">
-   <small>${outcome==='wins'?'Team win':outcome==='ties'?'Team tie':'Team loss'}<time datetime="${match.date}">${html(date)}</time></small>
-  </div>
-  <div data-winner="${outcome==='wins'}">${html(team)}<strong>${score.won}</strong></div>
-  <div data-winner="${outcome==='losses'}">${html(match.opponent)}<strong>${score.lost}</strong></div>
- </section>
+ return `${finalTeamScore(team,match,score)}
  ${court?personalCourtHtml(entry,court):'<p>'+fallback+'</p>'}
- ${canReview?'<button type="button" data-open-scorecard>Open my scorecard</button><p class="md-recap-note">Review your score in My Lab and plan your next practice.</p>':''}
- ${courtScoreList(score.courtScores,score.courtPlayers)}`
+ ${canReview?'<button type="button" data-open-scorecard>Open my scorecard</button><p class="md-recap-note">Review your result and try a drill in My Lab.</p>':''}
+ ${court&&score.courtScores?.length===1?'':courtScoreList(score.courtScores,score.courtPlayers)}`
 }
 
 // Match Day can finish while a player is watching. Stay in the same sheet,

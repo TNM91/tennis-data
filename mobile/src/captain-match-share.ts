@@ -43,15 +43,11 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
     <div class="captain-head"><span aria-hidden="true">${lineup ? websiteUi.icons.leagues : websiteUi.icons.tournaments}</span>
       <small>${lineup ? 'Private draft' : actions?.corrected?'Updated result':'Final score'}</small><h2 tabindex="-1">${title}</h2></div>
     ${kind==='result'?`
-     ${actions.followUp?`<button type="button" class="secondary" data-team-follow-up>${html(actions.followUp.label)} <span aria-hidden="true">›</span></button>`:''}
      ${content.courts.length?`<div class="recap-choices" role="group" aria-label="Share details">
       <button type="button" data-recap="summary" aria-pressed="false">Summary</button>
       <button type="button" data-recap="courts" aria-pressed="true">All courts</button>
      </div>`:''}
      <div class="recap-ticket" aria-live="polite">${recapPreview(content,true)}</div>
-     <details class="day-recap"><summary>Match graphic</summary><div data-recap-art></div>
-       <button type="button" class="secondary" data-recap-image disabled>Share image</button>
-     </details>
      ${actions.draft?`<button type="button" data-recap-team>Draft in ${html(actions.chatName||'team chat')}</button>`:''}`:
      `<div class="captain-preview">${message().split('\n').map(line => '<span>'+html(line)+'</span>').join('')}</div>`}
     ${plan?'<p>Choose your co-captain. This copy includes names and court assignments. Player records and private notes stay here.</p>':
@@ -62,6 +58,10 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
       <label class="captain-invite"><input type="checkbox" data-captain-invite> Include the app download link</label>
       <p data-invite-copy></p>
     </div>`}
+    ${kind==='result'?`<details class="day-recap"><summary>Match graphic</summary><div data-recap-art></div>
+      <button type="button" class="secondary" data-recap-image disabled>Share image</button>
+     </details>
+     ${actions.followUp?`<button type="button" class="secondary" data-team-follow-up>${html(actions.followUp.label)} <span aria-hidden="true">›</span></button>`:''}`:''}
     <div class="captain-channel">
       <label>${lineup?'My players':'Private chat · Saved contacts'}<select data-captain-recipient disabled><option>Loading contacts…</option></select></label>
       <button type="button" data-captain-open disabled>Review in private chat</button>
@@ -97,11 +97,13 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
   dialog.showModal()
   dialog.querySelector('h2')!.focus()
   if(kind==='result'){
+    const graphic=dialog.querySelector<HTMLDetailsElement>('.day-recap')!
     const preview=dialog.querySelector<HTMLElement>('[data-recap-art]')!
     const image=dialog.querySelector<HTMLButtonElement>('[data-recap-image]')!
     let generation=0
+    // Text and team chat never need a canvas. Reuse only the current selection.
     function prepare(){
-      if(kind!=='result')return
+      if(kind!=='result'||!graphic.open||preview.childElementCount||!active())return
       const request=++generation
       image.disabled=true
       preview.textContent='Preparing graphic…'
@@ -117,11 +119,15 @@ export function openCaptainShare(client: SupabaseClient, owner: string, current:
         },'Couldn’t share the graphic. Try Text or share.')
       }).catch(()=>{if(active()&&request===generation)preview.textContent='Graphic unavailable. Use Text or share.'})
     }
-    prepare()
+    graphic.ontoggle=prepare
     const buttons=dialog.querySelectorAll<HTMLButtonElement>('[data-recap]')
     for(const button of buttons)button.onclick=()=>{
-      if(!active()||sharing||chat?.isOpen())return
+      if(!active()||sharing||chat?.isOpen()||button.getAttribute('aria-pressed')==='true')return
       full=button.dataset.recap==='courts'
+      generation++
+      image.disabled=true
+      image.onclick=null
+      preview.replaceChildren()
       for(const other of buttons)other.setAttribute('aria-pressed',String(button===other))
       dialog.querySelector('.recap-ticket')!.innerHTML=recapPreview(content,full)
       prepare()

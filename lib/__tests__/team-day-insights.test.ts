@@ -3,7 +3,7 @@ import {backupComparison,coverOptions,coverRecord,kickoff,recordInsights,readine
 import type {TeamResults} from '../team-results-contract'
 import {recoveryPlan,recoveryHtml} from '../../mobile/src/lineup-recovery'
 import type {MatchDay} from '../team-match-day'
-import {ticketScore} from '../../mobile/src/team-day-center'
+import {boardOverview,courtActivity,courtTools,ticketScore} from '../../mobile/src/team-day-center'
 const match={opponent:'Aces',date:'2026-12-17',time:'18:00',timeZone:'America/Chicago',facility:'Club'}
 const members=[{id:'a',name:'Alex'},{id:'b',name:'Ben'},{id:'c',name:'Chris'}]
 
@@ -15,6 +15,61 @@ function scoreTicket(){
   progress:[{court:1,stamp:'s',phase:'playing',won:null,score:null}]}
  return {snap,board,day}
 }
+it('puts the assigned score first without also offering a jump or a stale live score',()=>{
+ const {day,board,snap}=scoreTicket()
+ const overview=(id='a')=>boardOverview(day,snap,id,['Doubles 1'])
+ const tools=()=>courtTools(day,1,'a',snap.lineup.names,true,false)
+ board.games.push({court:1,score:'6-3, 5-4',stamp:'s'})
+ expect(overview().lead).toBe(1)
+ expect(overview().controls).not.toContain('jump/1')
+ expect(tools()).toContain('Live · 6-3, 5-4')
+ expect(overview('c').lead).toBeUndefined()
+ board.notice={reason:'weather',paused:'weather',mine:false,stamp:'n'}
+ expect(overview().lead).toBeUndefined()
+ expect(overview().controls).toContain('jump/1')
+ board.notice=null
+ board.reports.push({player:'a',court:1,returned:false,won:true,stamp:'s',score:'6-3, 6-4'})
+ expect(overview().lead).toBe(1)
+ expect(tools()).toContain('Awaiting captain approval')
+ expect(tools()).not.toContain('5-4')
+ board.reports[0].returned=true
+ expect(overview('b').lead).toBeUndefined()
+ expect(tools()).toContain('Correct score')
+ board.reports[0].returned=false
+ day.captain=true
+ expect(overview().lead).toBe(1)
+ expect(overview().controls).not.toContain('jump/')
+})
+it('keeps the captain review on the ticket court and lets weather or coverage take precedence',()=>{
+ const {day,board,snap}=scoreTicket()
+ day.captain=true
+ snap.lineup.courts.push({format:'doubles',players:['c','d']})
+ const focus=()=>boardOverview(day,snap,'a',['Doubles 1','Doubles 2']).lead
+ const pending={court:2,player:'c',stamp:'p',score:'6-3, 6-4',won:true,returned:false}
+ board.reports.push(pending,{...pending,court:1,player:'b'})
+ expect(focus()).toBe(2)
+ expect(focus()).toBe(ticketScore(day,snap,'a')?.court)
+ pending.returned=true
+ expect(focus()).toBe(1)
+ board.notice={reason:'weather',paused:'weather',mine:false,stamp:'n'}
+ expect(focus()).toBeUndefined()
+ board.notice=null
+ day.requests.push({player:'c',pending:true,offered:false,name:null,stamp:'w'})
+ expect(focus()).toBeUndefined()
+})
+it('counts a court only once when its reported score is pending or returned',()=>{
+ const {day,board}=scoreTicket()
+ expect(courtActivity(day,0)).toBe('1 in play')
+ board.reports.push({player:'a',court:1,returned:false,won:true,stamp:'s',score:'6-3, 6-4'})
+ expect(courtActivity(day,0)).toBe('1 in review')
+ day.progress.push({...day.progress[0],court:2})
+ expect(courtActivity(day,0)).toBe('1 in play · 1 in review')
+ board.reports[0].returned=true
+ expect(courtActivity(day,0)).toBe('1 in play · Correction requested')
+ board.notice={reason:'weather',paused:'weather',mine:false,stamp:'n'}
+ expect(courtActivity(day,0)).toBe('On hold')
+ expect(courtActivity(day,1)).toBe('1 court needs cover')
+})
 it('limits a correction to the reporting player and points captains at pending scores only',()=>{
  const {snap,board,day}=scoreTicket()
  expect(ticketScore(day,snap,'a')).toEqual({court:1,label:'Report score',edit:true})

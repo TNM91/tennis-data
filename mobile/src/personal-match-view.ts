@@ -1,8 +1,10 @@
-import {bindReview,readReview,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
+import {bindReview,readReview,scorecardRecommendation,type ReviewCard,type ReviewDrill,type ReviewSchedule} from './tiq-match-review'
+import {LEVEL_UP_CARDS} from '../../lib/level-up/level-up-cards'
 import type {DrillLookup} from './scorecard-drills'
 import {courtRecapHtml,courtStory,runThrough} from './court-recap'
 import {recapGamesHtml,shareableResult} from './match-recap'
 import './match-recap.css'
+import {focusLabDestination} from './section-focus'
 import {bindHitHistory,hitRecap} from './hit-recap'
 import {forgetHitPlan} from './hit-plan-feedback'
 import {practiceFollowUp,type CountedPractice} from './tiq-practice-progress'
@@ -721,19 +723,38 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
     const { score, outcome, teamCourt } = seed
     if (!active() || writing || !score || !outcome || !teamCourt) return
     showMatchHistory(false)
-    editor.innerHTML = `<article class="lab-first-scorecard" aria-label="Team court scorecard">
-      <h3 tabindex="-1">vs ${html(seed.opponent)}</h3>
-      <p>Captain posted · Court ${teamCourt}</p>
-      <p>${html(matchDate(seed.date))}${seed.format ? ' · ' + formatName(seed.format) : ''}</p>
-      <div class="lab-team-score-review lab-posted-court-score" role="group" aria-label="Court score"><strong>${html(score)}</strong>
-        <span class="${outcome === 'Won' ? 'result-won' : 'result-lost'}">${outcome}</span></div>
-      <p>Verify your result to add it to your private history and recent form in TiQ.</p>
+    // A single name doesn't prove singles. Use only this score until the format is known.
+    const {next,reason}=scorecardRecommendation(owner,{
+      id:seed.calendarMatchId,calendar_match_id:seed.calendarMatchId,match_date:seed.date,score,outcome,format:seed.format??'singles'
+    },seed.format?loadedScorecards():[])
+    const drill=next&&openReviewDrill&&LEVEL_UP_CARDS.find(card=>card.id===next.drill.id)
+    editor.innerHTML = `<article class="lab-first-scorecard lab-scorecard-view lab-scorecard-personal lab-posted-preview" aria-label="Team court scorecard">
+      <div class="recap-heading">
+        <img src="./brand/tennis/match-v1.webp" alt="" decoding="async">
+        <small>Captain posted · Court ${teamCourt}</small>
+        <h3 tabindex="-1">vs ${html(seed.opponent)}</h3>
+        <p>${html(matchDate(seed.date))}${seed.format ? ' · ' + formatName(seed.format) : ''}</p>
+      </div>
+      <div class="lab-scorecard-result" data-outcome="${outcome}" role="group" aria-label="Court score">
+        <small>Your side first</small><span class="lab-scorecard-outcome">${outcome}</span>
+        <strong>${scoreParts(score).parts}</strong></div>
+      <p data-save-note>Save to your private match history and TiQ form.</p>
       ${seed.format==='doubles'?'<button type="button" data-verify-court>Verify &amp; save doubles</button>':'<button type="button" data-verify-court>Verify &amp; save as singles</button>'}
       <button type="button" class="secondary" data-review-posted-court>Review and save</button>
       <p role="status" data-verify-feedback></p>
+      ${drill?`<section class="md-season" aria-label="Suggested drill">
+        <small>Next drill · ${drill.durationMinutes} min</small>
+        <strong>${html(drill.title)}</strong><p>${html(reason)}</p>
+        <button type="button" class="secondary" data-try-drill aria-haspopup="dialog">Try this drill</button>
+      </section>`:''}
       <button type="button" class="secondary" data-close-scorecard>Back to match log</button>
     </article>`
-    editor.querySelector<HTMLElement>('h3')!.focus()
+    focusLabDestination(editor.querySelector<HTMLElement>('h3')!,editor.querySelector<HTMLElement>('.recap-heading')!,'start',editor.closest('#app')??editor)
+    const tryDrill=editor.querySelector<HTMLButtonElement>('[data-try-drill]')
+    if(tryDrill&&drill)tryDrill.onclick=()=>{
+      if(!active()||writing||!tryDrill.isConnected)return
+      openReviewDrill?.(drill.id,seed.format?drillGoal?.(drill.id,seed.format):undefined,tryDrill)
+    }
     const verify=editor.querySelector<HTMLButtonElement>('[data-verify-court]')
     if(verify)verify.onclick=async()=>{
       if(!active()||writing||reading||!verify.isConnected)return
@@ -749,8 +770,14 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
         const card=latest?.find(c=>c.calendarMatchId===seed.calendarMatchId)
         if(!card||card.teamCourt!==teamCourt||card.date!==seed.date||card.opponent!==seed.opponent||
            card.format!==seed.format||teamScoreDiffers({score,outcome},card)){
-          feedback.textContent='Couldn’t verify this result. Return to the match log and reopen the latest score.'
-          if(latest)paintTeamScorecards(latest)
+          feedback.textContent=latest?'Couldn’t verify this result. Return to the match log and reopen the latest score.':'Couldn’t verify this result. Check your connection and try again.'
+          if(latest){
+            tryDrill?.closest('section')?.remove()
+            editor.querySelector('[data-save-note]')?.remove()
+            editor.querySelector('[data-review-posted-court]')?.remove()
+            verify.remove()
+            paintTeamScorecards(latest)
+          }
           return
         }
         const fields=new FormData()
@@ -761,6 +788,7 @@ export function mountPersonalMatchLog(host: HTMLElement, client: SupabaseClient,
       }finally{
         setWriting(false)
         controls.forEach(control=>control.disabled=false)
+        if(active()&&feedback.isConnected&&!verify.isConnected)editor.querySelector<HTMLButtonElement>('[data-close-scorecard]')?.focus()
       }
       if(!active()||!saved)return
       rememberTeamScore(saved.calendar_match_id,saved)

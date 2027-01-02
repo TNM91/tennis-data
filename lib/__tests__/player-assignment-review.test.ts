@@ -102,5 +102,13 @@ describe('player assignment response presentation',()=>{
   expect(markup).toContain(`Your availability · ${choice==='in'?'In':choice==='out'?'Out':'Maybe'}`)
   expect(markup).toContain(`data-lineup-own-state="${choice==='out'?'out':'confirmed'}"`)
   if(choice==='out')expect(markup.match(/<button[^>]*data-lineup-reply="confirmed"[^>]*>/)?.[0]).toContain('disabled')
+  else expect(markup).not.toContain('data-lineup-reply="confirmed"')
+  expect(markup).toContain('data-lineup-reply="needs_change"')
+ })
+ it('allows a player to confirm a court after requesting a change without repeating the request',()=>{
+  const data=replies();data.lineupReply!.choice='needs_change'
+  const markup=lineupPublicationHtml(data,owner,false,false)
+  expect(markup).toContain('data-lineup-reply="confirmed"')
+  expect(markup).not.toContain('data-lineup-reply="needs_change"')
  })
 })

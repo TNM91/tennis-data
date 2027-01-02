@@ -34,6 +34,14 @@ body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets>span {
 body .lab-scorecard-personal .scorecard-sets>span+span{border-left:1px solid #5076a2}
 body .lab-scorecard-personal .lab-scorecard-result .scorecard-sets>span:before{margin-bottom:4px;font-size:.68rem}
 body .lab-scorecard-personal [data-match-breaker] .scorecard-sets>span:nth-child(3)::before{content:"Match TB"}
+body #app .lab-posted-preview .recap-heading{scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 14px)}
+body #app .lab-posted-preview :is(button,p){margin:0}
+body #app .lab-posted-preview [data-verify-feedback]:empty{display:none}
+body #app .lab-posted-preview [data-save-note]{color:#c1d8f7;font-size:.9rem;line-height:1.4}
+body #app .lab-posted-preview .lab-scorecard-result>strong{
+ font-size:clamp(1.125rem,8cqi,1.7rem);font-variant-numeric:tabular-nums;line-height:1.25
+}
+body #app .lab-posted-preview .md-season{margin:4px 0;gap:8px}
 
 .recap-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
 .recap-tools>details{min-width:0;flex:1 1 5rem}

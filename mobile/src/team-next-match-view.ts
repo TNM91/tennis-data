@@ -93,9 +93,11 @@ function matchRepliesHtml(replies:TeamMatchReplies,busy:boolean,pending:boolean,
  </section>`
 }
 
+export type PublishedDayEntry={fromMatch:'scores'|'check-in';revision:string;lineupVersion:string}
 export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMatchRoom,current:()=>boolean,
- onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule'|'sub')=>void,canDraftUpdate:()=>boolean,
- {previousMatch,calendarSchedule,openResults,focusSection,briefAssignment,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts,backupStamp,verifyCaptain}:{
+ onClose:(changed:boolean,message?:string,kind?:'lineup'|'schedule'|'sub',day?:PublishedDayEntry)=>void,canDraftUpdate:()=>boolean,
+ {previousMatch,calendarSchedule,openResults,focusSection,briefAssignment,subReview,seasonReminder,shortageId,reviewDate,remindedRevision,remindedLineupVersion,seasonPlan,seasonStart,seasonLineupId,scoreDrafts,backupStamp,verifyCaptain,daySource}:{
+  daySource?:'My Lab'|'team chat'|'Calendar'
   briefAssignment?:PlayerAssignmentUpdate['before']
   verifyCaptain?:(current:()=>boolean)=>Promise<boolean>
   backupStamp?:string
@@ -177,6 +179,7 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   if(!wasHidden)return
   wasHidden=false;needsRecheck=true
   captainSheet?.invalidate?.()
+  dialog.querySelector('[data-day-launch]')?.remove()
   dialog.querySelector('[data-plan-tools]')?.setAttribute('hidden','')
   dialog.querySelector('[data-open-plan-review]')?.setAttribute('hidden','')
   dialog.querySelector('[data-match-checklist]')?.setAttribute('hidden','')
@@ -359,6 +362,9 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    return section==='time'?'[name="time"]':'[name="facility"]'
   }
   if(section==='availability'&&shortageId&&replies?.team)return '[data-match-reply-roster]>summary'
+  // My Lab combines RSVP and lineup. Once the player is in, land on the assigned court.
+  if(section==='availability'&&daySource==='My Lab'&&!captain&&!needsRecheck&&replies?.own?.choice==='in'&&
+     replies.sharedLineup?.courts.some(court=>court.players.includes(owner)))return '.team-own-court h3'
   if(section==='availability'&&replies)return '#team-match-replies-title'
   // The dialog just read both records. Only skip the extra overview when the
   // assignment the player saw in chat still matches that fresh snapshot.
@@ -852,7 +858,11 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   }finally{if(active()){
    busy=false;render()
    const target=assignmentUpdate?'.team-assignment-updates h3':confirmationReceipt?'[data-confirmation-receipt] h3':null
-   if(target){focus(target);dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'start'})}
+   if(target){
+    focus(target)
+    if(confirmationReceipt)dialog.scrollTop=0
+    else dialog.querySelector<HTMLElement>(target)?.scrollIntoView({block:'start'})
+   }
    else focusFeedback()
   }}
  }
@@ -1151,7 +1161,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    if(active()){
     busy=false;render()
     const target=dialog.querySelector<HTMLElement>(pendingCheckIn?'[data-retry-court-arrival]':`[data-court-arrival="${change.status}"]`)
-    if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}else focusFeedback()
+    if(target){
+     target.focus({preventScroll:true})
+     const step=target.closest('.team-own-court')
+     const visible=step&&step.clientHeight<dialog.clientHeight?step:target
+     visible.scrollIntoView({block:'nearest'})
+    }else focusFeedback()
    }
   }
  }
@@ -1213,6 +1228,21 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    lineupAccessButton(captain?{...matchDesk,draft:replies.savedLineup}:matchDesk):''
   const namesButton=firstPartyBuild&&captain&&scoreDrafts?.owner===owner&&schedule?.revision&&schedule.nextMatch&&!busy&&!pendingReply&&!removing&&!needsRecheck?
    '<button type="button" class="secondary" data-courtside-names>Courtside names</button>':''
+  // Only link to the published lineup. Drafts and unconfirmed writes stay in this sheet.
+  const today=()=>schedule?.nextMatch&&schedule.nextMatch.date===todayDateKey(new Date(),schedule.nextMatch.timeZone)
+  const dayEntry:PublishedDayEntry|undefined=firstPartyBuild&&daySource&&room.manualFixture&&shared&&schedule?.revision&&today()&&
+   (captain||ownIndex>=0&&replies?.own?.choice!=='out')&&!needsRecheck&&!removing&&!busy&&!pending&&!pendingReply&&
+   !pendingConfirmation&&!pendingCheckIn&&!pendingLineup&&!assignmentUpdate&&!draft&&!lineup&&
+   (!confirmationReceipt||confirmationReceipt==='confirmed'&&replies?.own?.choice==='in')?
+    {fromMatch:confirmationReceipt&&replies?.arrivals?.own?.status!=='here'?'check-in':'scores',
+     revision:schedule.revision,lineupVersion:shared.version}:undefined
+  const dayLink=dayEntry?`<button type="button" class="secondary" data-day-launch aria-haspopup="dialog">
+    <span aria-hidden="true">${dayEntry.fromMatch==='scores'?websiteUi.icons.progress:websiteUi.icons.matchup}</span>
+    <span>${dayEntry.fromMatch==='check-in'?'Check in for your court':'Open live scores'}</span>
+    <span aria-hidden="true">›</span></button>`:''
+  const returnLabel=remindedLineupVersion?'Back to updates':'Back to '+(daySource??'team chat')
+  const teamSeason=firstPartyBuild&&room.manualFixture&&!busy&&!pendingReply&&!removing&&!needsRecheck?
+   '<div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><div data-season-list></div></details></div>':''
   const matchScoresAvailable=!schedule?.nextMatch||!schedule.nextMatch.time&&
    schedule.nextMatch.date<=todayDateKey(new Date(),schedule.nextMatch.timeZone)
   const readinessActions:ReadinessAction[]=[]
@@ -1242,14 +1272,15 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
    `<div class="team-match-planning-context"><strong>${html(room.teamName)}</strong><span>${html(teamLeagueLabel(room))}${room.flight?' · '+html(room.flight):''}</span></div>`}
    ${receipt?`<section data-lineup-receipt><h3 tabindex="-1">${notice===publishedNotice?'Lineup published':'Private lineup saved'}</h3>
     <p>${notice===publishedNotice?'Players can now confirm their courts in Next match.':'The team’s published lineup hasn’t changed.'}</p>
-    <button type="button" data-confirmation-chat>Back to team chat</button></section>`:''}
+    ${notice===publishedNotice?dayLink:''}
+    <button type="button" data-confirmation-chat>${returnLabel}</button></section>`:''}
    ${assignmentUpdate?playerAssignmentUpdateHtml(assignmentUpdate,nextMatchTime,!confirmationReview&&!busy):''}
    ${confirmationReceipt&&schedule?.nextMatch?`<div data-confirmation-receipt role="region" aria-label="Saved lineup response"><h3 tabindex="-1">${confirmationReceipt==='confirmed'?'Assignment confirmed':'Change requested'}</h3>
-    <p>${confirmationReceipt==='confirmed'?'Your captain can see that you have checked this assignment.':'Your captain can see that you need a different court or partner.'}</p>
+    ${dayEntry?'':`<p>${confirmationReceipt==='confirmed'?'Your captain can see that you have checked this assignment.':'Your captain can see that you need a different court or partner.'}</p>`}
     <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner,'',true)}
     <p>Your availability · ${replies?.own?teamReplyLabels[replies.own.choice]:'Not replied'}</p>
-    <p>${replies?.own?.choice==='in'?'Your match availability is unchanged.':'This response does not say whether you can play. Review the match to update your availability.'}</p>
-    <button type="button" data-confirmation-chat>${remindedLineupVersion?'Back to updates':'Back to team chat'}</button>
+    ${dayEntry?dayLink:`<p>${replies?.own?.choice==='in'?'Your match availability is unchanged.':'This response does not say whether you can play. Review the match to update your availability.'}</p>`}
+    <button type="button" ${dayEntry?'class="secondary"':''} data-confirmation-chat>${returnLabel}</button>
     <button type="button" class="secondary" data-confirmation-match>Review match</button></div>`
     :confirmationReview&&schedule?.nextMatch?`<h3 tabindex="-1" data-confirmation-heading>${confirmationReview.choice==='confirmed'?'Confirm your assignment':'Request an assignment change'}</h3>
     <div class="team-invite-preview">${teamNextMatchHtml(schedule.nextMatch)}</div>${ownSharedCourtHtml(shared,owner,'',true)}
@@ -1345,13 +1376,14 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
     ${schedule?.nextMatch?'<p class="team-match-edit-notice">Saving changes asks teammates to reply again.</p>':''}
     <div class="team-match-editor-actions"><button type="submit">Save for team</button><button type="button" class="secondary" data-match-cancel>Cancel edit</button></div>
    </form>`:!pending&&schedule?`
-    ${firstPartyBuild&&room.manualFixture&&!busy&&!pendingReply&&!removing&&!needsRecheck?'<div data-shared-season><details class="season-desk"><summary>Team season</summary><p aria-live="polite"></p><div data-season-list></div></details></div>':''}
+    ${dayEntry?'':teamSeason}
     ${!free&&captain&&scoreChecks&&!busy&&!pendingReply&&!pendingLineup&&!pendingConfirmation&&!removing&&!needsRecheck?'<div data-score-dashboard hidden></div>':''}
     ${schedule.nextMatch?`<div class="team-invite-preview team-match-overview">
      ${shared&&ownIndex>=0&&!removing?`<div class="md-ticket"><small>Your match · ${courtLabels(shared.courts)[ownIndex]}</small>
       <strong>${partner?'With '+html(shared.names[partner]):'Singles'}</strong></div>`:''}
      ${teamNextMatchHtml(schedule.nextMatch)}
-     ${previousSlot?`<p class="team-match-previous">Previously · ${html(matchSlot(previousSlot))}</p>`:''}</div>
+      ${previousSlot?`<p class="team-match-previous">Previously · ${html(matchSlot(previousSlot))}</p>`:''}
+      ${!receipt&&(captain||!replies?.arrivals)?dayLink:''}</div>
      ${captain&&!busy&&!pendingReply&&!removing&&!needsRecheck?`<div class="captain-match-strip">
       ${canCheck?`<button type="button" class="secondary" data-match-checklist aria-haspopup="dialog">
        <span aria-hidden="true">${websiteUi.icons.matchup}</span>
@@ -1379,11 +1411,12 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
       {privateReminders:firstPartyBuild&&!free,remindedMatch:remindedLineupVersion?{slot:matchSlot(schedule.nextMatch),
         changed:shared?.version!==remindedLineupVersion}:undefined,
        arrivalControls:replies?.arrivals&&!needsRecheck?courtCheckInControlsHtml(replies.arrivals.own,
-        busy||Boolean(pendingReply||pendingConfirmation),Boolean(pendingCheckIn)):undefined}):''}
+        busy||Boolean(pendingReply||pendingConfirmation),Boolean(pendingCheckIn))+(captain?'':dayLink):undefined}):''}
     ${shared&&ownIndex>=0&&!removing?`<details class="md-plan"><summary>Warm-up &amp; first point</summary>${warmupPlan(shared,owner)}</details>`:''}
     ${captain&&shared&&!removing?`<button type="button" class="secondary" data-draft-published-lineup ${busy||pendingReply?'disabled':''}>Draft published lineup in chat</button>`:''}
     ${replies&&!removing?matchRepliesHtml(replies,busy,Boolean(pendingReply),rosterExpanded,
      Boolean(!free&&captain&&!busy&&!pendingReply&&replies.awaitingTeammates)):''}
+    ${dayEntry?teamSeason:''}
     ${captain&&replies?.team&&schedule.nextMatch&&!removing&&!needsRecheck&&canDraftUpdate()?
      `<button type="button" class="secondary" data-draft-sub ${busy||pendingReply?'disabled':''}>Ask for a sub in chat</button>`:''}
     ${captain&&schedule.nextMatch&&scheduleAnnouncement?.revision===schedule.revision&&!removing?
@@ -1631,10 +1664,17 @@ export function openTeamNextMatch(client:SupabaseClient,owner:string,room:TeamMa
   bindCourtOverview(dialog)
   if(!free)scoreChecks?.mount()
   dialog.querySelector('[data-match-close]')?.addEventListener('click',close)
+  dialog.querySelector<HTMLButtonElement>('[data-day-launch]')?.addEventListener('click',event=>{
+   if(!liveButton(event.currentTarget as HTMLButtonElement)||!dayEntry||document.hidden||needsRecheck||
+      schedule?.revision!==dayEntry.revision||replies?.sharedLineup?.version!==dayEntry.lineupVersion)return
+   if(!today()){void load();return}
+   dispose()
+   onClose(changed,undefined,undefined,dayEntry)
+  })
   dialog.querySelector('[data-match-open-results]')?.addEventListener('click',()=>{
    if(!active()||busy||!openResults)return
    close()
-   openResults(schedule?.revision??undefined)
+   if(disposed)openResults(schedule?.revision??undefined)
   })
   dialog.querySelector<HTMLButtonElement>('[data-match-load]')?.addEventListener('click',event=>{
    if(liveButton(event.currentTarget as HTMLButtonElement))void load()
