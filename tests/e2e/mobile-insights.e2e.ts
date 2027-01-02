@@ -72,12 +72,20 @@ for(const width of [320,390]){
   await page.getByRole('button',{name:'Clear court filters',exact:true}).click();await expect(page.getByRole('img',{name:'Shown court win rate: 75% wins',exact:true})).toBeVisible();await bounded(page)
  })
  test(`format and year records open their original scorecards at ${width}px`,async({page},info)=>{
+  // Yesterday's match is singles. The latest doubles match was three days ago,
+  // across New Year. Keep that boundary independent of the runner's clock.
+  await page.clock.setFixedTime(new Date('2027-01-02T12:00:00Z'))
   await page.setViewportSize({width,height:844});await page.goto(origin+prefix+'?view=results')
   await page.locator('[data-result-view="formats"]').click();await bounded(page);await page.screenshot({path:info.outputPath('native-insights-format-comparison.png'),fullPage:false})
   await page.getByRole('button',{name:'View doubles match sample',exact:true}).click();await expect(page.locator('[data-match-filter="Doubles"]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('.recent-match-list')).toHaveAttribute('open','');await expect(page.locator('.recent-match-list .match-open')).toHaveCount(4)
   await page.locator('.recent-match-list .match-open').first().click();expect((await state(page)).opened).toBe('result-2')
   await page.locator('[data-result-view="years"]').click();const old=page.locator('.lab-breakdown-list>li').filter({has:page.getByRole('heading',{name:'2025',exact:true})});await old.locator('summary').click();await old.getByRole('button',{name:/^Open 2025 scorecard/}).click();expect((await state(page)).opened).toBe('result-5')
-  const current=page.locator('.lab-breakdown-list>li').filter({has:page.getByRole('heading',{name:String(new Date(Date.now()-86400000).getUTCFullYear()),exact:true})});await current.locator('summary').click();await bounded(page);await page.screenshot({path:info.outputPath('native-insights-year-scorecards.png'),fullPage:false})
+  const years=page.locator('.lab-breakdown-list>li')
+  await expect(years.getByRole('heading')).toHaveText(['2026','2025'])
+  const current=years.filter({has:page.getByRole('heading',{name:'2026',exact:true})})
+  await current.locator('summary').click()
+  await bounded(page)
+  await page.screenshot({path:info.outputPath('native-insights-year-scorecards.png'),fullPage:false})
   await page.evaluate(()=>(window as unknown as {insightsFixture:State}).insightsFixture.invalidate());await current.getByRole('button',{name:/^Open .* scorecard/}).first().click();expect((await state(page)).opened).toBe('result-5')
  })
 }

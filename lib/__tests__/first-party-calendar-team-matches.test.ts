@@ -57,5 +57,15 @@ describe('first-party private team calendar dates', () => {
     const shared=await loadSeasonCalendar(db,owner,range,now)
     expect(shared.live).toHaveLength(1)
     expect(shared.season).toMatchObject([{roomId:rooms[0].roomId,choice:'in'}])
+    // Already the following UTC date, still match day in Chicago.
+    const late=new Date('2026-11-15T04:00:00Z')
+    expect((await loadSeasonCalendar(db,owner,range,late)).started).toEqual([])
+    reads.length=0
+    const during=await loadSeasonCalendar(db,owner,range,late,true)
+    expect(during.live).toEqual([])
+    expect(during.season).toEqual([])
+    expect(during.started).toEqual(shared.live)
+    expect(reads).toHaveLength(1)
+    expect((await loadSeasonCalendar(db,owner,range,new Date('2026-11-15T06:00:00Z'),true)).started).toEqual([])
   })
 })
