@@ -7,6 +7,17 @@
 .team-day summary::after{content:'+';margin-left:auto}
 .team-day details[open]>summary::after{content:'−'}
 .team-day .md-tools,.team-day .md-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.5rem}
+.team-day article[data-line] button.day-start {
+ display:flex;align-items:center;justify-content:center;gap:.6rem;
+ background:var(--premium-lime,#b3ec48);color:#07172b;font-weight:750;border:0;border-radius:14px
+}
+.team-day article[data-line] .day-start span {font-size:1.35rem;line-height:1}
+.team-day article[data-phase="playing"] .day-games {
+ color:#edffbc;letter-spacing:.015em;font-variant-numeric:tabular-nums;
+ padding:.65rem .8rem;font-size:1.15rem;line-height:1.4;
+ border-radius:12px;background:linear-gradient(100deg,#24554880,#18355370)
+}
+.team-day article[data-phase="playing"]>.day-form:has(form[data-board="games"])>summary {color:var(--premium-lime,#b3ec48)}
 .team-day [role=status]:empty,.team-day [data-confirm]:empty{display:none}
 .team-day .md-tally,.team-day [data-confirm]:not(:empty),.team-day article{
  padding:clamp(12px,4vw,22px);border-radius:20px;border:1px solid #345477;background:linear-gradient(120deg,#102746,#09182d)

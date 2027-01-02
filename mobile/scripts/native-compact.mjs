@@ -9,7 +9,10 @@ export function poolStrings(source) {
   function visit(node,parent) {
     if(ts.isIdentifier(node))names.add(node.text)
     // Only replace expressions. Keep keys, directives and module specifiers literal.
-    if(ts.isStringLiteral(node)&&node.text.length>=4&&parent.name!==node&&
+    // Standalone templates often contain whole rows of identical markup.
+    // Tagged templates need the actual template object, including raw escapes.
+    if((ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)&&!ts.isTaggedTemplateExpression(parent))&&
+      node.text.length>=4&&parent.name!==node&&
       !ts.isExpressionStatement(parent)&&!ts.isImportDeclaration(parent)&&!ts.isExportDeclaration(parent)&&
       !ts.isImportSpecifier(parent)&&!ts.isExportSpecifier(parent)&&
       !(ts.isCallExpression(parent)&&parent.expression.kind===ts.SyntaxKind.ImportKeyword)){

@@ -96,7 +96,22 @@ export function homeShortcutsHtml(){
   </button>`
  }).join('')}</nav>`
 }
-export function appHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,notifications=false,platform}:{fromLab?:boolean;browseFirst?:boolean;role?:'coach'|'organizer';notifications?:boolean;platform?:string}={}){
+type HubOptions={fromLab?:boolean;browseFirst?:boolean;role?:'coach'|'organizer';notifications?:boolean;platform?:string}
+// Parse static icons and controls once per variant. Only the detached template
+// is reused. Each visit binds its own actions, preferences and live data.
+const hubShells=new Map<AppHub,{key:string;template:HTMLTemplateElement}>()
+export function appHubContent(hub:AppHub,options:HubOptions={}){
+ const key=JSON.stringify([options.fromLab,options.browseFirst,options.role,options.notifications,options.platform])
+ let shell=hubShells.get(hub)
+ if(shell?.key!==key){
+  const template=document.createElement('template')
+  template.innerHTML=buildHubHtml(hub,options)
+  shell={key,template}
+  hubShells.set(hub,shell)
+ }
+ return shell.template.content.cloneNode(true)
+}
+function buildHubHtml(hub:AppHub,{fromLab=false,browseFirst=false,role,notifications=false,platform}:HubOptions){
  const more=hub==='more'&&firstPartyBuild
  const discoveryFirst=hub==='compete'&&browseFirst
  const studioFirst=hub==='coach'&&role==='coach'
@@ -195,17 +210,23 @@ function bindToolFinder(host:HTMLElement,owner?:string){
  const count=host.querySelector<HTMLElement>('[data-tool-count]')!,empty=host.querySelector<HTMLElement>('[data-tools-empty]')!
  const normalize=(value:string)=>value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ')
  const shortcuts=owner&&host.querySelector('[data-more-tools]')?bindMoreShortcuts(host,owner,buttons,()=>render()):null
+ const groups=host.querySelectorAll<HTMLElement>('.app-hub-group')
+ let index:string[]|undefined
  function render(){
   if(!input)return
   const words=normalize(input.value).split(' ').filter(Boolean)
   shortcuts?.arrange(words.length>0)
   let found=0
-  for(const button of buttons){
-   const terms=normalize(button.dataset.toolSearch||'')
-   button.hidden=!words.every(word=>terms.includes(word))
-   if(!button.hidden)found++
+  if(words.length)index??=buttons.map(button=>normalize(button.dataset.toolSearch||''))
+  for(const [i,button] of buttons.entries()){
+   const hidden=words.some(word=>!index![i].includes(word))
+   if(button.hidden!==hidden)button.hidden=hidden
+   if(!hidden)found++
   }
-  for(const group of host.querySelectorAll<HTMLElement>('.app-hub-group'))group.hidden=!group.querySelector('.app-tool:not([hidden])')
+  for(const group of groups){
+   const hidden=!group.querySelector('.app-tool:not([hidden])')
+   if(group.hidden!==hidden)group.hidden=hidden
+  }
   empty.hidden=found!==0
   count.classList.toggle('sr-only',!!shortcuts||words.length===0)
   count.textContent=found+' '+(found===1?'tool':'tools')+(words.length?' found':'')

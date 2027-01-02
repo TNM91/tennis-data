@@ -8674,6 +8674,32 @@ test('App startup reads only the preferred tab during the privacy check and reta
  await expect(page.locator('.app-navigation')).toBeHidden()
 })
 
+test('Late startup approval cannot open the previous member’s tab over a restricted account',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.addInitScript(()=>{
+  const owner='11111111-1111-4111-8111-111111111111'
+  localStorage.setItem('opening-screen:v1:'+owner,'teams')
+  Reflect.set(window,'pairedFamily',()=>new Promise(resolve=>{
+   Reflect.set(window,'releaseOldAccount',()=>resolve({ok:true,owner,band:'adult',offices:[],links:[]}))
+  }))
+ })
+ await page.goto(origin+'/?player-chat=1&chat-inbox-search=1')
+ await page.waitForFunction(()=>typeof Reflect.get(window,'releaseOldAccount')==='function')
+ await page.evaluate(()=>{
+  Reflect.deleteProperty(window,'pairedFamily')
+  Reflect.get(window,'familyFixture').band='teen'
+  Reflect.get(window,'switchNavigationOwner')()
+ })
+ await expect(page.locator('#app')).toHaveAttribute('data-state','private')
+ await page.evaluate(async()=>{
+  Reflect.get(window,'releaseOldAccount')()
+  await new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))
+ })
+ await expect(page.locator('#app')).toHaveAttribute('data-state','private')
+ await expect(page.locator('.app-navigation')).toBeHidden()
+ await expect(page.locator('.lab-today,.inbox-loading,[data-chats-find]')).toHaveCount(0)
+})
+
 test('Opening a native chat skips the contact list and stays usable during a slow read receipt',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?player-chat=1&chat-inbox-search=1')
@@ -8750,13 +8776,32 @@ test('Chats starts independent reads together and retries a failed player list w
 if(process.env.TIQ_VISUAL_REVIEW==='1')test('warm navigation feedback across five tabs and the match brief',async({page},info)=>{
  await useFirstPartyNavigation(page)
  await page.setViewportSize({width:390,height:844})
+ // Time the signed-in fixture separately from warm taps. Record only elapsed
+ // times, never the account or the response to the privacy check.
+ await page.addInitScript(()=>{
+  let loading:number|undefined
+  const observer=new MutationObserver(()=>{
+   const root=document.getElementById('app')
+   if(root?.dataset.state==='loading')loading=performance.now()
+   if(root?.dataset.state!=='ready'||!root.querySelector('.lab-today'))return
+   observer.disconnect()
+   const ready=performance.now()
+   requestAnimationFrame(()=>Reflect.set(window,'labStartupTimings',{
+    launchToLabFrame:[Math.round(performance.now())],
+    loadingToLabReady:loading===undefined?[]:[Math.round(ready-loading)],
+   }))
+  })
+  observer.observe(document,{subtree:true,attributes:true,attributeFilter:['data-state']})
+ })
  await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
  await expect(page.locator('.lab-today')).toBeVisible()
+ await page.waitForFunction(()=>Boolean(Reflect.get(window,'labStartupTimings')))
+ const samples:Record<string,number[]>=await page.evaluate(()=>Reflect.get(window,'labStartupTimings'))
+ expect(samples.loadingToLabReady).toHaveLength(1)
  await page.evaluate(()=>Object.assign(Reflect.get(window,'manualScheduleFixture'),{
   captain:false,revision:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',reply:null,loseNextReply:false,
   nextMatch:{opponent:'Topspin Club',date:'2030-06-09',time:'18:00',facility:'Court 2',timeZone:'America/Chicago'},
  }))
- const samples:Record<string,number[]>={}
  const measure=async(name:string,selector:string)=>{
   const ms=await page.evaluate(async target=>{
    const button=document.querySelector<HTMLElement>(target)!
@@ -9145,6 +9190,7 @@ test('Free captain match brief keeps multi-court editing and a private save reac
 })
 test('Compete shares only a pending team read on a quick return',async({page})=>{
  await useFirstPartyNavigation(page)
+ await page.clock.install()
  await page.goto(origin+'/?manual-team-schedule=1&free-captain=1')
  await expect(page.locator('.lab-today')).toBeVisible()
  await page.evaluate(()=>{Reflect.get(window,'firstPartyTeamFixture').holdTeams=true})
@@ -9159,12 +9205,20 @@ test('Compete shares only a pending team read on a quick return',async({page})=>
  })
  await expect(page.locator('.compete-teams-loading')).toBeVisible()
  const reads=()=>page.evaluate(()=>(Reflect.get(window,'firstPartyTeamFixture').requests as string[]).filter(op=>op==='teams').length)
+ // A slower first read can outlast the ordinary rapid-tap window.
+ await page.clock.fastForward(3000)
+ const teams=page.locator('[data-compete-team-list]')
+ await teams.evaluate(el=>el.setAttribute('data-initial','true'))
+ await tab('compete').click()
+ await expect(teams).toHaveAttribute('data-initial','true')
  await page.evaluate(()=>Reflect.get(window,'firstPartyTeamFixture').releaseTeams())
  await expect(team).toBeVisible()
  expect(await reads()).toBe(1)
+ // A later, deliberate return must still check current membership.
  await tab('more').click()
  await tab('compete').click()
  await expect(team).toBeVisible()
+ await expect(teams).not.toHaveAttribute('data-initial','true')
  expect(await reads()).toBe(2)
 })
 
@@ -20532,6 +20586,53 @@ for(const width of [320,390,820])test('More shortcuts, search and settings round
  await expect(shortcuts).toHaveText(['Calendar','Drills','Account'])
 })
 
+test('More keeps a shortcut draft on a second tap and clears search without rebuilding',async({page})=>{
+ await useFirstPartyNavigation(page)
+ await page.clock.install()
+ await page.goto(origin+'/?player-chat=1')
+ const more=page.locator('.app-navigation [data-screen=more]')
+ await more.click()
+ const editor=page.locator('#more-editor')
+ const options=editor.locator('option')
+ const field=page.getByRole('searchbox',{name:'Find a tool'})
+ await expect(options).toHaveCount(0)
+ await editor.evaluate(el=>el.setAttribute('data-initial','true'))
+ const edit=page.getByRole('button',{name:'Edit shortcuts'})
+ await edit.click()
+ const tools=page.locator('[data-more-key]')
+ const count=await tools.count()
+ expect(count).toBeGreaterThan(3)
+ await expect(options).toHaveCount(count*3)
+ const first=page.getByRole('combobox',{name:'Shortcut 1'})
+ await first.selectOption('teams')
+ await page.clock.fastForward(3000)
+ await more.click()
+ await expect(first).toHaveValue('teams')
+ await editor.getByRole('button',{name:'Save'}).click()
+ await expect(edit).toBeFocused()
+ const strip=page.locator('.more-strip .more-label')
+ await expect(strip).toHaveText(['Chats','Drills','Account'])
+ for(const query of ['drills','chat','unknown-tool']){
+  await field.fill(query)
+  await expect(page.locator('.more-strip button')).toHaveCount(0)
+  await expect(page.locator('#app-tool-results [data-more-key]')).toHaveCount(count)
+  await more.click()
+  await expect(field).toHaveValue('')
+  await expect(page.getByRole('heading',{name:'More',exact:true})).toBeFocused()
+  await expect(strip).toHaveText(['Chats','Drills','Account'])
+  await expect(tools).toHaveCount(count)
+  await expect(editor).toHaveAttribute('data-initial','true')
+ }
+ await edit.click()
+ await expect(options).toHaveCount(count*3)
+ await editor.getByRole('button',{name:'Cancel'}).click()
+ await page.locator('.app-navigation [data-screen=compete]').click()
+ await more.click()
+ await expect(editor).not.toHaveAttribute('data-initial','true')
+ await expect(options).toHaveCount(0)
+ await expect(strip).toHaveText(['Chats','Drills','Account'])
+})
+
 test('More shortcuts keep separate choices for two players and recover from unavailable storage',async({page})=>{
  await useFirstPartyNavigation(page)
  await page.goto(origin+'/?player-chat=1')
@@ -25679,7 +25780,7 @@ test('captain plan review reminder never prompts for an obsolete plan',async({pa
  await expect(review).not.toContainText('Casey')
 })
 
-for(const width of [320,390])test('captain plan review confirms only the saved lineup and shared backups at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('captain plan review confirms only the saved lineup and shared backups at '+width+'px',{tag:extendedNavigationTag},async({page},info)=>{
  const {open,sheet,writes}=await openCaptainPlanAlert(page,width,'current')
  await open.click()
  const trigger=sheet.locator('[data-captain-review]')
@@ -26290,11 +26391,19 @@ for(const width of [320,390])test('My Lab team ticket opens scores directly and 
  }))).toBe(true)
  await expect(board.locator('.md-jump,[data-day="jump/1"]')).toHaveCount(0)
  await expect(board.locator('.md-own')).toHaveText('Your court')
+ const startPlay=board.getByRole('button',{name:'Start play · Doubles 1',exact:true})
+ if(width===320)await expect(startPlay).toBeVisible()
+ else await expect(startPlay).toHaveCount(0)
  await expect(board.locator('article[data-line="1"]')).toBeInViewport({ratio:1})
  expect(await reads()).toEqual({week:before.week,board:before.board+1})
  await bounded(page)
  await checkNativePanel(page,info,'live-board-'+width)
  await page.screenshot({path:info.outputPath('board-'+width+'.png'),scale:'css'})
+ if(width===320){
+  await startPlay.click()
+  await expect(board.locator('article[data-phase=playing]')).toHaveCount(1)
+  await expect(startPlay).toHaveCount(0)
+ }
  await page.getByRole('dialog',{name:'Match Day',exact:true}).getByRole('button',{name:'Close',exact:true}).click()
  await expect.poll(reads).toEqual({week:before.week+1,board:before.board+1})
  await expect(scores).toBeFocused()
@@ -26536,13 +26645,19 @@ test('My Lab team ticket switches at first serve and venue midnight without anot
  const before=await reads()
  const lineup=card.getByText('RSVP & lineup')
  const calendar=card.locator('button[data-calendar-state="event"]')
+ const priority=card.locator('[data-team-action][data-priority]')
+ await expect(priority).toHaveText('RSVP & lineup')
  await calendar.focus()
+ await advanceTeamClock(page,'2030-06-09T22:00:01Z')
+ await expect(priority).toHaveText('Check-in')
+ await expect(calendar).toContainText('Starts within the hour')
  await advanceTeamClock(page,'2030-06-09T22:59:59Z')
  await expect(calendar).toBeFocused()
  await expect(lineup).toBeVisible()
  await advanceTeamClock(page,'2030-06-09T23:00:01Z')
  await expect(lineup).toHaveCount(0)
  await expect(card.getByText('Check-in',{exact:true})).toBeFocused()
+ await expect(priority).toHaveText('Live scores')
  await expect(card.getByText('Live scores',{exact:true})).toBeVisible()
  await expect(page.locator('[data-today-state]')).toContainText('1 event today')
  await bounded(page)
@@ -27236,7 +27351,7 @@ for(const width of [320,390])test('Private board alternatives compare, fill, und
  await expect(board.locator('[data-compare-plan]')).toHaveCount(1)
 })
 
-for(const version of ['control','pressure'])test('Serve target tracker '+version,async({page},info)=>{
+for(const version of ['control','pressure'])test('Serve target tracker '+version,{tag:extendedNavigationTag},async({page},info)=>{
  await page.setViewportSize({width:320,height:844})
  await page.goto(origin+'/?large=1&training-inbox-review=1')
  await page.getByRole('button',{name:'More',exact:true}).click()
@@ -27288,7 +27403,7 @@ for(const version of ['control','pressure'])test('Serve target tracker '+version
 })
 
 for(const title of ['Return Depth Lane','Crosscourt Consistency','Volley Ready Split','Doubles Return First Move']){
- for(const version of ['control','pressure'])test('Placement diagram '+title+' '+version,async({page},info)=>{
+ for(const version of ['control','pressure'])test('Placement diagram '+title+' '+version,{tag:extendedNavigationTag},async({page},info)=>{
   await page.setViewportSize({width:320,height:844})
   await page.goto(origin+'/?large=1&training-inbox-review=1')
   await page.getByRole('button',{name:'More',exact:true}).click()
@@ -30534,7 +30649,7 @@ for(const width of [320,390])test('My Lab recommended drill starts on court at '
  await expect(training).toContainText('Serve Target Call')
  await expect(training).toContainText('Add pressure')
 })
-for(const width of [320,390])test('My Lab quick practice checks date and shows a private recap at '+width+'px',async({page},info)=>{
+for(const width of [320,390])test('My Lab quick practice checks date and shows a private recap at '+width+'px',{tag:extendedNavigationTag},async({page},info)=>{
  await useFirstPartyNavigation(page)
  if(width===390)await page.addInitScript(()=>{
   localStorage.setItem('tiq:practice-goals:11111111-1111-4111-8111-111111111111',JSON.stringify([['level-up-11111111-1111-4111-8111-000000000099','close']]))
@@ -32751,8 +32866,11 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
  expect(new Set(firstRow.map(b=>b.top)).size).toBe(width===320?3:1)
  await inspect('empty')
  const welcome=page.locator('.lab-start')
+ await expect(page.locator('.lab-player-path + .lab-start')).toBeVisible()
  await welcome.locator('summary').click()
  await expect(welcome.getByRole('button')).toHaveCount(4)
+ await expect(welcome.locator('[data-role=teams]')).toContainText('Run one team for free')
+ await expect(welcome.locator('[data-role=coach]')).toContainText('Coach one student for free')
  await welcome.screenshot({path:info.outputPath('welcome-'+width+'.png')})
  await welcome.locator('summary').click()
  const fast=page.getByRole('navigation',{name:'My Lab shortcuts'})
@@ -32815,6 +32933,12 @@ for(const width of [320,430])test('first-party main tab layout at '+width+'px',a
    await expect(order).toBeVisible()
   }
   if(title==='Explore')await expect(page.locator('.explore-other-events [data-nearby-leagues]')).toBeVisible()
+  if(title==='Compete'||title==='More'){
+   const shell=await page.locator('.app-tools-hub').elementHandle()
+   await tab.click()
+   expect(await shell!.evaluate(el=>el.isConnected)).toBe(true)
+   await expect(page.locator('.app-tools-hub h1')).toBeFocused()
+  }
   await inspect(title)
  }
 })

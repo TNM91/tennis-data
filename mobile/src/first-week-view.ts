@@ -3,6 +3,8 @@ import {firstPartyBuild} from './build-scope'
 import {nativeActionIcon} from './native-action-icons'
 import websiteUi from '../generated/website-ui.json'
 import {workspaceState} from './workspaces'
+import {APP_STORY} from '../../lib/product-story'
+import './first-journey.css'
 
 export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boolean,canOpen:()=>boolean,drillTitle:()=>string|undefined,
  open:(action:WeekStep['action']|'studio',button:HTMLButtonElement)=>void,hasMatch:()=>boolean=()=>false,agenda?:HTMLElement){
@@ -22,18 +24,19 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
   `<button type="button" class="secondary" data-role="${role}"${role==='guardian'?' hidden':''}>
    <span class="role-icon" aria-hidden="true">${icon}</span><span><strong>${title}</strong><span data-role-detail>${detail}</span></span><span aria-hidden="true">›</span></button>`
  choices.innerHTML=`<summary><span data-week-label>Get started by role</span><span aria-hidden="true">${nativeActionIcon('down')}</span></summary>
-  <p>Choose a role for a week of tips. Switch or hide the guide anytime.</p>
+  <p>Pick a starting point. Switch or hide your guide anytime.</p>
   ${row('player','Player','Find my TiQ in 6 questions',websiteUi.icons.progress)}
-  ${row('teams','Captain','Create a team or open team chats',websiteUi.icons.teams)}
-  ${row('coach','Coach','Open Coach studio',websiteUi.icons.coach)}
+  ${row('teams','Captain',APP_STORY.captainStart,websiteUi.icons.teams)}
+  ${row('coach','Coach',APP_STORY.coachStart,websiteUi.icons.coach)}
   ${row('guardian','Guardian','Review family links and permissions',nativeActionIcon('members'))}
-  ${row('compete','Organizer','Set up a league or tournament',websiteUi.icons.tournaments)}`
+  ${row('compete','Organizer',APP_STORY.organizerStart,websiteUi.icons.tournaments)}`
  const path=document.createElement('details')
  path.className='lab-player-path'
  path.hidden=true
  path.innerHTML=`<summary><span><small>MY FIRST WEEK</small><strong></strong></span><span aria-hidden="true">${nativeActionIcon('down')}</span></summary>
   <div class="path-options">${goals.map((goal,i)=>`<button type="button" class="secondary" data-goal="${goal}"><span aria-hidden="true">${[websiteUi.icons.progress,websiteUi.icons.teams,websiteUi.icons.matchup][i]}</span>${['Rate my game','Invite a friend','Log a score'][i]}</button>`).join('')}</div>`
- starter.before(guide,choices)
+ const slot=document.createComment('first week')
+ starter.before(slot,guide,choices)
  const guardian=choices.querySelector<HTMLButtonElement>('[data-role=guardian]')!
  const player=choices.querySelector<HTMLElement>('[data-role=player] [data-role-detail]')!
  const summary=choices.querySelector('summary')!
@@ -65,13 +68,24 @@ export function mountFirstWeek(starter:HTMLElement,owner:string,active:()=>boole
     path.open=!selection&&!selected
     selected=personalized
    }
-   if(!personalized&&agenda&&!path.contains(document.activeElement)){
-    if(agenda.hasAttribute('data-upcoming')){
-     if(agenda.nextElementSibling!==path)agenda.after(path)
-    }else if(agenda.previousElementSibling!==path)agenda.before(path)
-   }
    path.querySelector('strong')!.textContent=personalized?'Change my goal':'Pick your first goal'
    path.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(selection?.goal===goals[i])))
+  }
+  // On an open day put the chosen next step ahead of generic practice.
+  // Keep scheduled play first, including when the calendar resolves later.
+  if(agenda&&loaded&&firstPartyBuild&&!choices.open&&
+    ![guide,choices,path].some(box=>box.contains(document.activeElement))){
+   const upcoming=agenda.hasAttribute('data-upcoming')
+   if(!path.hidden&&!selection){
+    if(upcoming){
+     if(agenda.nextElementSibling!==path||path.nextElementSibling!==choices)agenda.after(path,choices)
+    }else if(agenda.previousElementSibling!==choices||choices.previousElementSibling!==path)agenda.before(path,choices)
+   }else if(step&&!upcoming){
+    if(agenda.previousElementSibling!==choices||choices.previousElementSibling!==guide)
+     agenda.before(...(personalized?[path]:[]),guide,choices)
+   }else if(slot.nextSibling!==(personalized?path:guide)||guide.nextElementSibling!==choices){
+    slot.after(...(personalized?[path]:[]),guide,choices)
+   }
   }
   const signature=JSON.stringify(step)
   if(previous===signature)return

@@ -1,7 +1,6 @@
-import {createRoot,type Root} from 'react-dom/client'
+import type {Root} from 'react-dom/client'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Clipboard} from '@capacitor/clipboard'
-import VideoReviewClient from '../../app/video-review/video-review-client'
 import type {VideoReviewPlatform} from '../../components/video/VideoReviewPlatform'
 import {coachVideoStore} from './coach-video-store'
 import {loadCoachWorkspace,type CoachSend} from './coach-workspace-data'
@@ -18,7 +17,26 @@ export function openCoachVideo(client:SupabaseClient,owner:string,current:()=>bo
  const dispose=()=>{if(disposed)return;disposed=true;finish(false);root?.unmount();root=null;host.replaceChildren();void cancelCoachFile(owner).catch(()=>{});dialog.close();dialog.remove();if(current()&&trigger?.isConnected)trigger.focus({preventScroll:true})}
  const requestLeave=(next?:()=>void)=>{void confirm('Close video review? Saved clips and marks remain on this device. Finish recording and save your current draft before closing.').then(ok=>{if(ok&&active()){dispose();next?.()}})}
  const back=()=>{if(decision)finish(false);else requestLeave();return true}
- const begin=async()=>{try{const roster=await loadCoachWorkspace(client,owner,active,'',send);if(!active())return;const store=coachVideoStore(owner,active),saved=await store.readAllClips();if(!active())return;const platform:VideoReviewPlatform={current:active,initialStage:saved.length?'review':'record',store,targets:[...roster.students.filter(s=>s.status!=='paused').map(s=>({id:s.id,name:s.name,label:s.name,detail:s.linked?'Connected student':'Coach roster'})),{id:'guest',name:'Guest player',label:'Guest player',detail:'Private device clip'}],exportFile:(blob,name)=>exportCoachFile(owner,active,blob,name),copy:async text=>{if(!active())throw Error('Account changed');await Clipboard.write({string:text})},confirm};root=createRoot(host);root.render(<VideoReviewClient platform={platform}/>);status.textContent=''}catch{if(active()){status.textContent='Video review could not open. Reconnect and refresh.';host.innerHTML='<button class="secondary" data-retry>Retry video review</button>';host.querySelector('[data-retry]')?.addEventListener('click',()=>{host.replaceChildren();void begin()})}}}
+ const begin=async()=>{try{
+  const [{renderVideo},roster]=await Promise.all([import('./native-renderer'),loadCoachWorkspace(client,owner,active,'',send)])
+  if(!active())return
+  const store=coachVideoStore(owner,active),saved=await store.readAllClips()
+  if(!active())return
+  const platform:VideoReviewPlatform={
+   current:active,initialStage:saved.length?'review':'record',store,
+   targets:[...roster.students.filter(s=>s.status!=='paused').map(s=>({id:s.id,name:s.name,label:s.name,detail:s.linked?'Connected student':'Coach roster'})),
+    {id:'guest',name:'Guest player',label:'Guest player',detail:'Private device clip'}],
+   exportFile:(blob,name)=>exportCoachFile(owner,active,blob,name),
+   copy:async text=>{if(!active())throw Error('Account changed');await Clipboard.write({string:text})},confirm
+  }
+  root=renderVideo(host,platform)
+  status.textContent=''
+ }catch{
+  if(!active())return
+  status.textContent='Video review could not open. Reconnect and refresh.'
+  host.innerHTML='<button class="secondary" data-retry>Retry video review</button>'
+  host.querySelector('[data-retry]')?.addEventListener('click',()=>{host.replaceChildren();void begin()})
+ }}
  dialog.querySelector('[data-video-close]')?.addEventListener('click',()=>requestLeave());dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();dialog.querySelector<HTMLElement>('h1')?.focus();void begin()
  return {dispose,requestLeave,back,isOpen:()=>!disposed}
 }

@@ -84,7 +84,7 @@ export function openPrivateTeam(client:SupabaseClient,owner:string,current:()=>b
     <div class="captain-pro-note"><strong>Need a second team?</strong><p>${html(APP_STORY.pro)}</p>
      ${openAccount?'<button type="button" class="secondary" data-captain-pro>View Pro in Account</button>':''}</div>`:
     pending?'':`${free?`<div class="team-start-card captain-plan-card"><small>Captain</small>
-      <strong>Run one team for free</strong><p>${html(APP_STORY.freeTeam)}</p></div>`:
+      <strong>${html(APP_STORY.captainStart)}</strong><p>${html(APP_STORY.freeTeam)}</p></div>`:
       '<p>Set up a private chat for any team you captain. Enter the details you want your teammates to see.</p>'}
     <form>
      <label>Team name<input name="teamName" value="${html(fields.teamName)}" required maxlength="100" autocomplete="off" enterkeyhint="${free?'go':'next'}" placeholder="e.g. Weekend Aces"></label>

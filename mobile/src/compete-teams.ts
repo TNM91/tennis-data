@@ -60,8 +60,17 @@ export function mountCompeteTeams(section:HTMLElement,client:SupabaseClient,owne
  const list=section.querySelector<HTMLElement>('[data-compete-team-list]')!
  const active=()=>section.isConnected&&current()
  const load=async(restore?:'return'|'retry')=>{
-  list.innerHTML='<p class="compete-teams-loading" role="status" tabindex="-1">Loading your teams…</p>'
-  if(restore==='retry')list.querySelector<HTMLElement>('p')?.focus({preventScroll:true})
+  // Reserve the first row immediately, without flashing or announcing a
+  // loading message on fast reads. An explicit retry gets immediate feedback.
+  const loading=document.createElement('p')
+  loading.className='compete-teams-loading'
+  loading.setAttribute('role','status')
+  loading.tabIndex=-1
+  list.replaceChildren(loading)
+  const announce=()=>{if(active()&&loading.isConnected)loading.textContent='Loading your teams…'}
+  const timer=restore?undefined:window.setTimeout(announce,150)
+  if(restore)announce()
+  if(restore==='retry')loading.focus({preventScroll:true})
   const opener=document.activeElement
   try{
    const teams=await loadCompeteTeams(client,owner,active,!restore)
@@ -101,7 +110,7 @@ export function mountCompeteTeams(section:HTMLElement,client:SupabaseClient,owne
    const retry=list.querySelector<HTMLButtonElement>('[data-compete-team-retry]')!
    retry.onclick=()=>{void load('retry')}
    if(restoreFocus)retry.focus()
-  }
+  }finally{window.clearTimeout(timer)}
  }
  void load(resume?'return':undefined)
 }

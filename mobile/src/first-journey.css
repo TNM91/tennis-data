@@ -1,0 +1,51 @@
+/* Setup uses the same art and type scale as the competition picker. */
+body dialog.competitions-dialog .entry-hero.organizer-banner {
+ position:relative;isolation:isolate;overflow:hidden;background:#081c36;
+ padding:18px 16px;min-height:8.5rem;display:flex;flex-direction:column;justify-content:center
+}
+.entry-hero.organizer-banner>img {
+ position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:right center;z-index:-2
+}
+.entry-hero.organizer-banner::after {
+ content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(95deg,#081b35 4%,#081b35ef 39%,#081b3599 67%,#081b3515)
+}
+body dialog.competitions-dialog .organizer-banner.entry-hero h2 {
+ font-size:clamp(1.3rem,6vw,1.6rem)!important;line-height:1.12!important;
+ margin:0!important;max-width:90%;text-wrap:balance
+}
+body dialog.competitions-dialog .organizer-banner.entry-hero p {
+ max-width:70%;line-height:1.45;color:#eef6ff;font-size:.875rem;text-wrap:pretty
+}
+body dialog.competitions-dialog:is([aria-labelledby="league-draft-title"],[aria-labelledby="tournament-draft-title"]) :is(input:not([type=checkbox],[type=radio]),select) {
+ box-sizing:border-box;min-width:0;width:100%;max-width:100%;min-height:48px;
+ background-color:#091a32;color:#f4f9ff;border:1px solid #43678f;
+ font-size:1rem;border-radius:14px
+}
+body dialog.competitions-dialog :is([data-league-draft-form],[data-tournament-draft]) label {
+ font-size:.875rem;color:#cee3fb
+}
+/* iOS otherwise paints its gray menulist over the navy field. */
+@media (forced-colors:none) {
+ body dialog.competitions-dialog:is([aria-labelledby="league-draft-title"],[aria-labelledby="tournament-draft-title"]) select:not([multiple]) {
+  appearance:none;-webkit-appearance:none;padding-inline:12px 36px;
+  background-image:linear-gradient(45deg,transparent 50%,#b4ddff 50%),linear-gradient(135deg,#b4ddff 50%,transparent 50%);
+  background-position:right 21px center,right 14px center;background-size:7px 7px;background-repeat:no-repeat
+ }
+}
+body[data-screen="compete"] .app-tools-hub .app-hub-group>p.rating-context {
+ margin:0 0 12px;font-size:.875rem;line-height:1.48;color:#bdd4ef
+}
+body[data-screen="lab"] .lab-player-path:not([hidden]) + details.lab-start:not([data-guided]) {
+ margin-top:0;background:transparent;border-color:#344f72
+}
+body[data-screen="lab"] .lab-start .role-icon {color:#94d6ff}
+body[data-screen="lab"] .lab-start button.secondary[data-role]>span:nth-child(2) {text-align:left}
+body[data-screen="lab"] .lab-start button.secondary[data-role]:active {background:#214577}
+body .private-team-setup .free-team-details>summary {
+ display:flex;align-items:center;justify-content:space-between;min-height:46px;
+ font-size:.875rem;font-weight:600;color:#badeff;list-style:none
+}
+.private-team-setup .free-team-details>summary::-webkit-details-marker {display:none}
+.private-team-setup .free-team-details>summary::after {content:"+";font-size:1.2rem}
+.private-team-setup .free-team-details[open]>summary::after {content:"−"}

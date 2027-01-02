@@ -209,6 +209,7 @@ body[data-screen=compete] .compete-teams .compete-teams-loading {
  display:flex;align-items:center;gap:12px;min-block-size:calc(36px + 2.8rem);margin:0;
  padding:14px 16px;background:var(--shell-tile);border:1px solid var(--shell-edge);border-radius:var(--shell-radius);
 }
+body[data-screen=compete] .compete-teams-loading:empty {visibility:hidden}
 body[data-screen=compete] .compete-teams-loading::before {
  content:"";width:12px;height:12px;flex:none;border:2px solid var(--shell-sky);border-radius:50%;
 }

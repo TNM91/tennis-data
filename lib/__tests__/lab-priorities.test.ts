@@ -22,7 +22,8 @@ describe('My Lab court priorities',()=>{
    return nextLabTeamChange(labTeamFixtures({teamMatches},date),date)
   }
   expect(next('2027-03-14T05:10:00Z')).toBe(Date.parse('2027-03-14T06:00:00Z'))
-  expect(next('2027-03-14T06:10:00Z')).toBe(Date.parse('2027-03-14T14:00:00.001Z'))
+  expect(next('2027-03-14T06:10:00Z')).toBe(Date.parse('2027-03-14T13:00:00Z'))
+  expect(next('2027-03-14T13:00:00Z')).toBe(Date.parse('2027-03-14T14:00:00.001Z'))
   expect(next('2027-03-14T14:00:00Z')).toBe(Date.parse('2027-03-14T14:00:00.001Z'))
   expect(next('2027-03-14T14:00:00.001Z')).toBe(Date.parse('2027-03-15T04:00:00Z'))
   expect(next('2027-03-15T04:00:00Z')).toBe(Date.parse('2027-03-15T05:00:00Z'))

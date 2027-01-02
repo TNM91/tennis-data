@@ -325,6 +325,8 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
    const number=board?.locations.find(loc=>loc.court===n)?.number
    const late=phase!=='finished'&&phase!=='playing'?players.filter(p=>board?.late?.includes(p)):[]
    const report=board?.reports.find(r=>r.court===n)
+   const quickStart=cap&&canReport&&!problem&&!report&&!late.length&&!day!.draft&&!board?.notice?.paused&&
+    phase!=='playing'&&phase!=='finished'&&(single||players.includes(owner))
    const status=problem?'Cover needed':report?report.returned?'Correction requested':'In review':phase?phases[phase]:'Not started'
    const shortcut=problem?'Cover needed':report?report.returned?'Correction':'In review':late.length?'Late':
     record?.won===true?'Won':record?.won===false?'Lost':phase?phases[phase]:'Waiting'
@@ -336,10 +338,11 @@ export function mountMatchDay(host:HTMLElement,client:SupabaseClient,owner:strin
     ${late.length?'<strong class="day-warning">Running late · '+late.map(p=>html(lineup.names[p])).join(' &amp; ')+'</strong>':''}
     ${decision?.court===n?'<small class="day-clinch">'+(decision.ours?'Match winner':'Opponent clinched')+'</small>':''}
     ${board?courtTools(day!,n,owner,lineup.names,canReport&&players.includes(owner),problem):''}
-    ${record?.score?`<div class="day-final" data-mine="${players.includes(owner)}"><small>${players.includes(owner)?'Your result':'Court result'}</small><strong>${record.won?'Won':'Lost'} · ${html(record.score)}</strong></div>`:''}${checks}${controls}
+    ${record?.score?`<div class="day-final" data-mine="${players.includes(owner)}"><small>${players.includes(owner)?'Your result':'Court result'}</small><strong>${record.won?'Won':'Lost'} · ${html(record.score)}</strong></div>`:''}${checks}
+    ${quickStart?`<button type="button" class="day-start" data-day="playing/${n}" aria-label="Start play · ${html(labels[i])}">Start play <span aria-hidden="true">›</span></button>`:''}${controls}
     ${cap&&problem?btn('defaultLoss/'+n,'Default this court'):''}
     ${cap&&!problem&&(!report||report.returned)?`<details><summary>${record?.score?'Correct court':'Update court'}</summary>
-      <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>
+      <div class="md-actions">${(['ready','warming','playing'] as const).filter(s=>s!==phase&&!(quickStart&&s==='playing')).map(s=>btn(s+'/'+n,phases[s])).join('')}</div>
       <form data-final="${n}"><label>Final score · our team first<input required maxlength="64" value="${html(record?.score??'')}" placeholder="6-4, 7-5"></label>
       <button type="submit">Finish court</button></form><details><summary>Record a default</summary>${btn('defaultWin/'+n,'Won by default')}${btn('defaultLoss/'+n,'Lost by default')}</details></details>`:''}
     </article>`}

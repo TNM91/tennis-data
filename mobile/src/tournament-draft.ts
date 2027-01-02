@@ -304,7 +304,9 @@ export function openTournamentDraft(
       `<option value="${value}"${draft.format === value ? ' selected' : ''}>${label}</option>`).join('')
     const readOnly = busy || pending !== null || stale
     dialog.innerHTML = `<header class="competition-header"><button type="button" class="secondary" data-draft-back${busy ? ' disabled' : ''}>${state === 'desk' ? html(backLabel) : state === 'settings' ? 'Back to tournament' : 'Back to Tournament Desk'}</button></header>
-      <div class="competition-hero entry-hero"><h2 tabindex="-1" id="tournament-draft-title">${html(title ?? '')}</h2>
+      <div class="competition-hero entry-hero organizer-banner">
+        <img src="./brand/tennis/tournaments-v4.webp" alt="" width="1200" height="400" decoding="async">
+        <h2 tabindex="-1" id="tournament-draft-title">${html(title ?? '')}</h2>
         <p data-draft-subtitle>${state === 'event' ? rehearsal ? 'Private demo tournament' : selected?.testMode ? 'Private test tournament' : selected?.publicId ? 'Published tournament' : 'Private tournament' : state === 'settings' ? html(selected?.draft.name ?? '') :
           `Save a draft for free. Publishing a tournament costs ${competitionFeeLabel('tournament')} per event.`}</p></div>
       ${state === 'desk' ? `<button type="button" data-draft-start${busy ? ' disabled' : ''}>Set up a tournament</button>

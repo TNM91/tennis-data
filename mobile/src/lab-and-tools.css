@@ -205,7 +205,7 @@ body .lab-up-next .lab-fixture button.secondary {
  font-size:.86rem;font-weight:680;line-height:1.22;letter-spacing:-.01em;
  border-radius:13px;border:1px solid #41638c;color:#ecf5ff;background:#081d37
 }
-body .lab-up-next .lab-fixture button[data-team-action=scores] {
+body .lab-up-next .lab-fixture button[data-priority] {
  background:linear-gradient(125deg,#17427b,#102848);border-color:#638db8;color:var(--premium-lime)
 }
 body .lab-up-next .lab-fixture button.secondary:active{background:#204a81}

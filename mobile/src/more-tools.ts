@@ -35,7 +35,7 @@ export function bindMoreShortcuts(host:HTMLElement,owner:string,buttons:HTMLButt
  const heading=panel.querySelector<HTMLElement>('h2')!
  const results=host.querySelector<HTMLElement>('#app-tool-results')!
  const finder=host.querySelector<HTMLElement>('.app-tool-finder')!
- const entries=buttons.map(button=>({button,group:button.parentElement!,key:button.dataset.moreKey!,title:button.querySelector('strong')!.textContent!}))
+ const entries=buttons.map(button=>({button,group:button.parentElement!,key:button.dataset.moreKey!,next:button.nextElementSibling}))
  const byKey=new Map(entries.map(entry=>[entry.key,entry.button]))
  let selected=defaults
  try{
@@ -44,13 +44,21 @@ export function bindMoreShortcuts(host:HTMLElement,owner:string,buttons:HTMLButt
  }catch{/* Fall back to the same three tools on a new or restricted device. */}
 
  // Move the original buttons so each tool keeps its route, focus target and single search result.
+ function restoreOrder(){
+  // Restore only the shortcuts, in reverse order so adjacent tools always
+  // have their original next sibling back in place.
+  for(let i=entries.length-1;i>=0;i--){
+   const {button,group,next}=entries[i]
+   if(button.parentElement===strip)group.insertBefore(button,next)
+  }
+ }
  let searching:boolean|undefined
  function arrange(active:boolean){
   if(searching===active)return
   searching=active
   panel.hidden=active
-  for(const {button,group}of entries)group.append(button)
-  if(!active)for(const key of selected)strip.append(byKey.get(key)!)
+  if(active)restoreOrder()
+  else for(const key of selected)strip.append(byKey.get(key)!)
  }
  let draft=selected.slice()
  function sync(){inputs.forEach((input,i)=>{input.value=draft[i]})}
@@ -59,6 +67,12 @@ export function bindMoreShortcuts(host:HTMLElement,owner:string,buttons:HTMLButt
   status.textContent=message
  }
  function editing(active:boolean){
+  if(active&&!inputs[0].options.length){
+   // The picker is rarely opened. Build its choices only on first edit.
+   const options=document.createDocumentFragment()
+   for(const {key,button}of entries)options.append(new Option(button.querySelector('strong')!.textContent!,key))
+   for(const input of inputs)input.append(options.cloneNode(true))
+  }
   form.hidden=!active
   strip.hidden=edit.hidden=results.hidden=finder.hidden=active
   edit.setAttribute('aria-expanded',String(active))
@@ -71,7 +85,6 @@ export function bindMoreShortcuts(host:HTMLElement,owner:string,buttons:HTMLButt
   }else edit.focus({preventScroll:true})
  }
  for(const [i,input]of inputs.entries()){
-  for(const {key,title}of entries)input.add(new Option(title,key))
   input.onchange=()=>{
    const other=draft.indexOf(input.value)
    if(other!==-1)draft[other]=draft[i]
@@ -91,10 +104,11 @@ export function bindMoreShortcuts(host:HTMLElement,owner:string,buttons:HTMLButt
  form.onsubmit=event=>{
   event.preventDefault()
   if(!panel.isConnected||form.hidden)return
+  restoreOrder()
   selected=draft.slice()
   searching=undefined
-  editing(false)
   render()
+  editing(false)
   try{
    localStorage.setItem(storageKey(owner),JSON.stringify(selected))
    announce('Shortcuts saved on this device.')

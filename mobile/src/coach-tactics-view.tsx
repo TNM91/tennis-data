@@ -1,9 +1,8 @@
-import {createRoot,type Root} from 'react-dom/client'
+import type {Root} from 'react-dom/client'
 import type {SupabaseClient} from '@supabase/supabase-js'
 import {Share} from '@capacitor/share'
 import {Clipboard} from '@capacitor/clipboard'
-import TiqTacticalStudio from '../../components/tactical/TiqTacticalStudio'
-import {TacticalStudioPlatformContext,type TacticalStudioPlatform} from '../../components/tactical/TiqStudioPlatform'
+import type {TacticalStudioPlatform} from '../../components/tactical/TiqStudioPlatform'
 import {readTacticalBoard,type TacticsIntent} from '../../lib/native-tactics-contract'
 import type {TacticalScenario} from '../../lib/tactical/types'
 import {TacticsLibrary} from './coach-tactics-data'
@@ -57,7 +56,11 @@ export function openNativeTactics(client:SupabaseClient,owner:string,current:()=
  const begin=async()=>{
   notice('Opening your court workspace…')
   try{
-   const cached=await Promise.allSettled([store.read('tactics-draft'),store.read('tactics-library')]);if(!active())return
+   const [{renderTactics},cached]=await Promise.all([
+    import('./native-renderer'),
+    Promise.allSettled([store.read('tactics-draft'),store.read('tactics-library')])
+   ])
+   if(!active())return
    let initialDraft:TacticalScenario|null=null,initialLibrary:TacticalScenario[]=[]
    try{if(cached[0].status==='fulfilled'&&cached[0].value!==null)initialDraft=readTacticalBoard(cached[0].value);if(cached[1].status==='fulfilled'&&Array.isArray(cached[1].value))initialLibrary=cached[1].value.slice(0,16).map(readTacticalBoard)}catch{notice('A device copy could not be read. It has been retained; your account library is still available.')}
    if(cached.some(r=>r.status==='rejected'))notice('Device storage is unavailable. Keep this board open or save to your account.')
@@ -73,7 +76,7 @@ export function openNativeTactics(client:SupabaseClient,owner:string,current:()=
      if(active()&&!assignment?.isOpen())assignment=openTacticsAssignment(client,owner,active,button,saved,send)
     },
    }
-   root=createRoot(host);root.render(<TacticalStudioPlatformContext.Provider value={platform}><TiqTacticalStudio/></TacticalStudioPlatformContext.Provider>);notice('');focus()
+   root=renderTactics(host,platform);notice('');focus()
   }catch{if(active()){host.innerHTML='<section class="coach-decision"><h2>Tactics could not open</h2><p>Reconnect and reopen Tactics to keep your boards linked to this account.</p></section>';notice('Your court workspace could not be opened.')}}
  }
  dialog.querySelector('[data-tactics-close]')?.addEventListener('click',()=>requestLeave());dialog.oncancel=e=>{e.preventDefault();back()};document.body.append(dialog);dialog.showModal();focus();void begin()

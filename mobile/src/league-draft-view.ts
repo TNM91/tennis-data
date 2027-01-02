@@ -173,7 +173,8 @@ export function openLeagueDraft(client: SupabaseClient, owner: string, current: 
     dialog.innerHTML = `<header class="competition-header">
         <button type="button" class="secondary" data-league-draft-close${busy ? ' disabled' : ''}>Back to ${trigger.closest('.lab-first-week')?'My Lab':'Compete'}</button>
       </header>
-      <div class="competition-hero entry-hero">
+      <div class="competition-hero entry-hero organizer-banner">
+        <img src="./brand/tennis/leagues-v4.webp" alt="" width="1200" height="400" decoding="async">
         <h2 tabindex="-1" id="league-draft-title">${title}</h2>
         <p>Drafts are free. Publishing will cost ${competitionFeeLabel('league')} per season (up to ${leagueDraftMaxWeeks} weeks).</p>
       </div>

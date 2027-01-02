@@ -96,7 +96,8 @@ const lineupCss='\n'+(await readFile(new URL('src/season-lineup.css',root),'utf8
 for(const file of ['team-reader.css','premium-surfaces.css'])await writeFile(new URL(file,output),lineupCss,{flag:'a'})
 const theme=new URL('premium-surfaces.css',output)
 const sourceCss=await readFile(theme,'utf8')
-const compactTheme=await transform(compact?compactPalette(sourceCss):sourceCss,{loader:'css',minifyWhitespace:true,legalComments:'inline'})
+const launchCss={loader:'css',minifyWhitespace:true,minifySyntax:compact,legalComments:'inline'}
+const compactTheme=await transform(compact?compactPalette(sourceCss):sourceCss,launchCss)
 if(compactTheme.warnings.length)throw Error(compactTheme.warnings[0].text)
 // Offline entry size is deterministic, unlike a CI runner's wall time.
 // Leave room for small features but catch a return to the expanded 488 payload.
@@ -112,7 +113,7 @@ await copyFile(new URL('generated/website-ui.css', root), new URL('website-ui.cs
 if(compact){
   for(const file of ['style.css','website-ui.css','website-parity.css','app-atmosphere.css']){
     const path=new URL(file,output)
-    const result=await transform(await readFile(path,'utf8'),{loader:'css',minifyWhitespace:true,legalComments:'inline'})
+    const result=await transform(await readFile(path,'utf8'),launchCss)
     if(result.warnings.length) throw Error(file+' '+result.warnings[0].text)
     await writeFile(path,result.code)
   }

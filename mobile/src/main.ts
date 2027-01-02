@@ -31,7 +31,7 @@ import {openMyTournamentEntries} from './my-tournament-entries'
 import {openCoachWorkspace} from './coach-workspace-view'
 import {openCoachConnection} from './coach-connection-view'
 import {openNativeTactics} from './coach-tactics-view'
-import {navigationHtml,currentTab,appHubHtml,homeShortcutsHtml,bindAppDestinations,type AppScreen,type AppHub,type AppDestination} from './app-navigation'
+import {navigationHtml,currentTab,appHubContent,homeShortcutsHtml,bindAppDestinations,type AppScreen,type AppHub,type AppDestination} from './app-navigation'
 import {mountCompeteTeams,type CompeteTeamDestination} from './compete-teams'
 import {bindCompeteFinder} from './compete-finder'
 import './chats-discovery.css'
@@ -867,8 +867,35 @@ function openTeamRoom(initialScope?:TeamChatDestination,fromCompete?:CompeteTeam
 }
 
 navigation.querySelector<HTMLButtonElement>('[data-screen="teams"]')!.onclick=()=>openTeamRoom()
-navigation.querySelector<HTMLButtonElement>('[data-screen="compete"]')!.onclick=()=>{if(!connection?.isSaving())guardNavigation(()=>showHub('compete'))}
-navigation.querySelector<HTMLButtonElement>('[data-screen="more"]')!.onclick=()=>{if(!connection?.isSaving())guardNavigation(()=>showHub('more'))}
+let tabVisit:{owner:string;version:number;at:number}|undefined
+function openHubTab(tab:'compete'|'more'){
+ if(connection?.isSaving())return
+ guardNavigation(()=>{
+  if(!session)return
+  const visit=tabVisit
+  const panel=hub===tab?app.querySelector<HTMLElement>('.app-tools-hub'):null
+  if(panel?.dataset.hub===tab&&visit?.version===revision&&visit.owner===session.user.id&&
+    !document.querySelector('dialog[open]')){
+   // A second tap must not discard a shortcut draft or restart a slow read.
+   if(tab==='more'&&panel.querySelector('#more-editor:not([hidden])'))return
+   const reuse=tab==='more'||performance.now()-visit.at<2500||panel.querySelector('.compete-teams-loading')
+   if(reuse&&
+     !panel.querySelector('[role=alert]:not(:empty),[aria-expanded=true],details[open],[data-compete-team-retry],[data-retry]')){
+    const input=panel.querySelector<HTMLInputElement>('input[type=search]')
+    if(input&&(input.value||panel.querySelector('#compete-results:not([hidden])'))){
+     input.value=''
+     input.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    window.scrollTo(0,0)
+    panel.querySelector<HTMLElement>('h1')?.focus({preventScroll:true})
+    return
+   }
+  }
+  showHub(tab)
+ })
+}
+navigation.querySelector<HTMLButtonElement>('[data-screen="compete"]')!.onclick=()=>openHubTab('compete')
+navigation.querySelector<HTMLButtonElement>('[data-screen="more"]')!.onclick=()=>openHubTab('more')
 async function launchDataImports(owner: string, current: () => boolean) {
  // Keep the condition at the import so the first-party build can omit the module entirely.
  if (typeof TIQ_FIRST_PARTY_BUILD === 'undefined' || !TIQ_FIRST_PARTY_BUILD) {
@@ -953,11 +980,15 @@ function showHub(next:AppHub,{fromLab=false,returnTeam,browseFirst=false,role}:{
  teamRoom?.dispose();teamRoom=null;comparison?.dispose();comparison=null;following?.dispose();following=null
  explore?.dispose();explore=null;profileOpen=false;connection?.dispose();connection=null
  recovery?.dispose();recovery=null;details?.dispose();details=null
- ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready';app.innerHTML=appHubHtml(next,{fromLab,browseFirst,role:role??(next==='coach'&&preferCoachLane(session.user.id)?'coach':undefined),
-  notifications:next==='more'&&nativePush.supportsCoachAlerts(),platform:next==='more'?Capacitor.getPlatform():undefined})
+ ++revision;selectNavigation(next,fromLab?'lab':undefined);app.dataset.state='ready'
+ app.replaceChildren(appHubContent(next,{fromLab,browseFirst,role:role??(next==='coach'&&preferCoachLane(session.user.id)?'coach':undefined),
+  notifications:next==='more'&&nativePush.supportsCoachAlerts(),platform:next==='more'?Capacitor.getPlatform():undefined}))
  const back=app.querySelector<HTMLButtonElement>('[data-coach-back]')
  if(back)back.onclick=()=>{void lab('coach')}
  const owner=session.user.id,visit=revision,current=()=>visit===revision&&owner===session?.user.id
+ // Only ordinary tab visits are reusable, including a saved opening tab.
+ // A tap from organizer mode or a return to a specific team opens the default view.
+ tabVisit=!role&&!fromLab&&!returnTeam&&!browseFirst?{owner,version:visit,at:performance.now()}:undefined
  const nextMatch=app.querySelector<HTMLElement>('[data-compete-next-match]')
  let refreshCompeteCalendar:((changed:boolean)=>void)|undefined
  if(nextMatch){
@@ -1773,7 +1804,7 @@ function checkPrivacy(next:Session,preselection?:'teen'|'adult'){
    if(data.band==='adult'){
     const approved=privacyOwner??next
     privacyOwner=null
-    applySession('SIGNED_IN',approved,opening)
+    applySession('SIGNED_IN',approved,{opening})
    }else if(data.band==='unknown'){
     ageScreen(app,band=>void check(band),()=>home('unknown'),true)
    }else home(data.band)
@@ -1840,7 +1871,7 @@ function openPreferredSpace(owner:string){
  const trigger=brand?.parentElement??app
  if(prefs.start&&!nativePush.hasPendingGuardian(owner)&&!appLinks.peek()&&!document.querySelector('dialog[open]'))enterSpace(owner,trigger,prefs.start)
 }
-function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTab|null>){
+function applySession(_event:string,next:Session|null,verified?:{opening?:Promise<OpeningTab|null>}){
  void recapReminders?.setOwner(next?.user.id??null)
   const ownerChanged=next?.user.id!==session?.user.id
  if(ownerChanged||!next)recapIncoming.hidden=true
@@ -1870,8 +1901,7 @@ function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTa
   session = next
   if(ownerChanged){openingOwner=null;clearAccountEntryViews()}
   const authRevision=++revision
-  // Schedule outside the auth callback's lock before making another SDK call.
-  setTimeout(() => {
+  const openSession=()=>{
     if(next?.user.id!==session?.user.id||authRevision!==revision)return
     void (async()=>{
       const resume=guestExploreResume?.owner===next?.user.id?guestExploreResume?.visit:undefined
@@ -1880,7 +1910,7 @@ function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTa
         if(resume&&!appLinks.peek()){openingOwner=session.user.id;openExplore(resume)}
         else if(openingOwner!==session.user.id){
           const owner=session.user.id,current=()=>owner===session?.user.id&&authRevision===revision
-          const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await (opening??resolveOpeningScreen(owner,current).catch(()=>null))
+          const destination=appLinks.peek()||recapReminders?.pendingOwner()===owner?'lab':await (verified?.opening??resolveOpeningScreen(owner,current).catch(()=>null))
           if(!current()||!destination)return
           openingOwner=owner
           // After the account and privacy checks, a direct invite needs no Lab requests.
@@ -1896,7 +1926,12 @@ function applySession(_event:string,next:Session|null,opening?:Promise<OpeningTa
       }else login()
       if(next?.user.id===session?.user.id){setNativeSession(session);authReady=true;if(session&&(resume||resumeLink))resumeAppLink();coachHandoff.resume();activityHandoff.resume();resumeSunday()}
     })()
-  }, 0)
+  }
+  // Direct auth callbacks must leave the SDK lock before any more SDK calls.
+  // The verified path already left it in enterPrivacyCheck and awaited family
+  // and workspace checks. Recheck the revision before the next paint.
+  if(verified)queueMicrotask(openSession)
+  else setTimeout(openSession,0)
 }
 client.auth.getSession().catch(() => {
   storageUnavailable=true

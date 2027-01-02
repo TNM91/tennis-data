@@ -41,7 +41,9 @@ export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'star
   const start=agendaStart(item)
   if(item.date<today||item.time&&!Number.isFinite(start))return []
   const day=item.date===today
-  return [{item,team,day,started:day&&start<now.getTime(),start:calendarOrder(item,start,day)}]
+  const started=day&&start<now.getTime()
+  const arrival=day&&!started&&start-now.getTime()<=3_600_000
+  return [{item,team,day,started,arrival,start:calendarOrder(item,start,day)}]
  }).sort((a,b)=>Number(b.day)-Number(a.day)||a.start-b.start)
 }
 
@@ -51,8 +53,8 @@ export function labTeamFixtures(calendar:Pick<NativeCalendar,'teamMatches'|'star
 export function nextLabTeamChange(fixtures:ReturnType<typeof labTeamFixtures>,now:Date){
  let next=Infinity
  const zones=new Set<string>()
- for(const {team,day,started,start} of fixtures){
-  if(day&&!started&&team.match.time)next=Math.min(next,start+1)
+ for(const {team,day,started,arrival,start} of fixtures){
+  if(day&&!started&&team.match.time)next=Math.min(next,arrival?start+1:start-3_600_000)
   const zone=team.match.timeZone
   if(zones.has(zone))continue
   zones.add(zone)

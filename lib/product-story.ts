@@ -8,6 +8,9 @@ export const PRODUCT_MOTTO = 'More Tennis. One App.'
 export const APP_STORY = {
   promise: 'Know who’s in, where to play and what to practice next.',
   player: 'Play for free. Captain one team. Coach one student.',
+  captainStart: 'Run one team for free',
+  coachStart: 'Coach one student for free',
+  organizerStart: 'Draft a league or tournament for free',
   tiq: 'Rate six skills to get your TiQ, a private estimate of your game, and a drill to try next.',
   freeTeam: 'Invite teammates, import your schedule, collect replies and publish your lineup.',
   freeCoach: 'Coach one student free. Assign a drill, review their check-in and plan the next lesson.',

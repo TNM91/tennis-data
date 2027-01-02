@@ -423,7 +423,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    // Dock the featured match under its calendar button. Keep a started
    // fixture separate so tomorrow’s opponent is never shown twice.
    const primary=fixtures[0]
-   const ticket=({item,team,day,started}:typeof fixtures[number],first:boolean)=>{
+   const ticket=({item,team,day,started,arrival}:typeof fixtures[number],first:boolean)=>{
     const row=document.createElement('div')
     row.className='lab-fixture'
     row.dataset.eventKey=item.key
@@ -443,6 +443,10 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
     const add=(key:TeamAction,label:string)=>{
      const b=document.createElement('button')
      b.type='button';b.className='secondary';b.dataset.teamAction=key
+     if(key===(started?'scores':arrival?'check-in':'lineup')){
+      b.dataset.priority=''
+      b.setAttribute('aria-description',started?'Past the scheduled start':arrival?'Match starts within the hour':'Before your match')
+     }
      b.textContent=label
      b.onclick=()=>{if(active()&&b.isConnected)shortcuts?.team?.(b,team,key,returnFromTeam)}
      actions.append(b)
@@ -508,7 +512,7 @@ export function createCalendarHighlights(client:SupabaseClient,currentOwner:()=>
    const teamPractice=event.source==='team'&&event.kind==='practice'
    const needsReply=needsCalendarReply(event)
    action.toggleAttribute('data-reply-needed',Boolean(needsReply))
-   if(featured)action.textContent='View in Calendar'
+   if(featured)action.textContent=featured.arrival?'Starts within the hour · View in Calendar':'View in Calendar'
    else if(replyLabel)action.textContent=teamPractice?'RSVP to practice':event.readiness.startsWith('Schedule changed')?'Review schedule change':'Review & reply'
    else if(teamPractice||event.groupPractice)action.textContent=(needsReply?'RSVP':'View practice')+' · '+event.readiness
    else if(matchOnly||event.source==='competition'&&calendar?.competitions.some(item=>item.id===event?.id&&item.eventType==='match'))action.textContent=(needsReply?'Review match':'View match')+' · '+event.readiness
